@@ -1,0 +1,403 @@
+package com.bilal.woodworks.ui.screens.materialcost
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BookmarkAdded
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bilal.woodworks.R
+import com.bilal.woodworks.data.local.prefs.AppSettings
+import com.bilal.woodworks.domain.model.FinishType
+import com.bilal.woodworks.domain.model.LabourMode
+import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import com.bilal.woodworks.ui.viewmodel.EditorViewModel
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MaterialCostScreen(
+    uiState: EditorUiState,
+    settings: AppSettings,
+    viewModel: EditorViewModel,
+    onBack: () -> Unit,
+    onOpenCuttingLayout: () -> Unit,
+    onOpenQuotation: () -> Unit
+) {
+    val design = uiState.design
+    val cost = uiState.costBreakdown
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val quoteSavedMsg = stringResource(R.string.quotation_saved_msg)
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.material_cost_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        if (design == null || cost == null) {
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            return@Scaffold
+        }
+
+        val cur = settings.currencySymbol
+        var cs by remember(design.costSettings) { mutableStateOf(design.costSettings) }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Solid Wood Section
+            if (cost.solidWoodLines.isNotEmpty()) {
+                SectionCard(title = stringResource(R.string.solid_wood_section)) {
+                    cost.solidWoodLines.forEach { line ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(line.materialName, fontWeight = FontWeight.Medium)
+                                Text("$cur ${line.cost.roundToInt()}", fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = "Net: ${String.format("%.2f", line.netCft)} CFT  +  ${line.wastagePercent.roundToInt()}% wastage = ${String.format("%.2f", line.billableCft)} CFT @ $cur ${line.ratePerCft.roundToInt()}/CFT",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            var wastText by remember(line.materialId, line.wastagePercent) {
+                                mutableStateOf(line.wastagePercent.roundToInt().toString())
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = wastText,
+                                    onValueChange = {
+                                        wastText = it
+                                        it.toDoubleOrNull()?.let { w ->
+                                            val updatedMap = cs.solidWoodWastageOverrides + (line.materialId to w.coerceIn(0.0, 50.0))
+                                            cs = cs.copy(solidWoodWastageOverrides = updatedMap)
+                                            viewModel.updateCostSettings(cs)
+                                        }
+                                    },
+                                    label = { Text(stringResource(R.string.wastage_percent)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier.width(130.dp)
+                                )
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    }
+                }
+            }
+
+            // Sheet Materials (Whole sheets from Optimiser)
+            if (cost.sheetLines.isNotEmpty()) {
+                SectionCard(title = stringResource(R.string.sheet_section)) {
+                    cost.sheetLines.forEach { sheet ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${sheet.materialName} (${sheet.thicknessMm.roundToInt()}mm)", fontWeight = FontWeight.Medium)
+                                Text(
+                                    "${sheet.sheetsRequired} sheets @ $cur ${sheet.ratePerSheet.roundToInt()}  •  Leftover ${String.format("%.1f", sheet.leftoverSqFt)} sq ft",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text("$cur ${sheet.cost.roundToInt()}", fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    TextButton(onClick = onOpenCuttingLayout) {
+                        Text(stringResource(R.string.cutting_layout_btn))
+                    }
+                }
+            }
+
+            // Edge Banding
+            if (cost.edgeBandingRft > 0.0) {
+                SectionCard(title = stringResource(R.string.edge_banding_section)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("${String.format("%.1f", cost.edgeBandingRft)} RFT @ $cur ${cost.edgeBandingRate.roundToInt()}")
+                        Text("$cur ${cost.edgeBandingCost.roundToInt()}", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Hardware
+            SectionCard(title = stringResource(R.string.hardware_section)) {
+                cost.hardwareLines.forEach { hw ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(hw.item.name, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "@ $cur ${hw.unitRate.roundToInt()} = $cur ${hw.cost.roundToInt()}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { viewModel.overrideHardwareQty(hw.item.id, hw.item.quantity - 1) },
+                                modifier = Modifier.defaultMinSize(48.dp, 48.dp)
+                            ) {
+                                Icon(Icons.Default.Remove, contentDescription = "-")
+                            }
+                            Text("${hw.item.quantity}", fontWeight = FontWeight.Bold)
+                            IconButton(
+                                onClick = { viewModel.overrideHardwareQty(hw.item.id, hw.item.quantity + 1) },
+                                modifier = Modifier.defaultMinSize(48.dp, 48.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = "+")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Finishing
+            SectionCard(title = stringResource(R.string.finishing_section)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FinishType.entries.forEach { ft ->
+                        val rateId = when (ft) {
+                            FinishType.POLISH -> "finish_polish"
+                            FinishType.PAINT -> "finish_paint"
+                            FinishType.LACQUER -> "finish_lacquer"
+                            FinishType.NONE -> "none"
+                        }
+                        FilterChip(
+                            selected = design.finishingSpec.finishType == ft,
+                            onClick = {
+                                viewModel.updateFinishingSpec(design.finishingSpec.copy(finishType = ft, rateId = rateId))
+                            },
+                            label = { Text(ft.name) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${String.format("%.1f", cost.finishingSqFt)} sq ft @ $cur ${cost.finishingRatePerSqFt.roundToInt()}")
+                    Text("$cur ${cost.finishingCost.roundToInt()}", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Labour, Transport, Profit, Discount
+            SectionCard(title = stringResource(R.string.labour_section)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        LabourMode.FIXED to R.string.labour_mode_fixed,
+                        LabourMode.PER_SQFT to R.string.labour_mode_sqft,
+                        LabourMode.PER_DAY to R.string.labour_mode_day
+                    ).forEach { (mode, resId) ->
+                        FilterChip(
+                            selected = cs.labourMode == mode,
+                            onClick = {
+                                cs = cs.copy(labourMode = mode)
+                                viewModel.updateCostSettings(cs)
+                            },
+                            label = { Text(stringResource(resId)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumericCostField(
+                        label = "Labour Rate",
+                        value = cs.labourRate,
+                        onValueChange = {
+                            cs = cs.copy(labourRate = it)
+                            viewModel.updateCostSettings(cs)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (cs.labourMode == LabourMode.PER_DAY) {
+                        NumericCostField(
+                            label = "Days",
+                            value = cs.labourDays,
+                            onValueChange = {
+                                cs = cs.copy(labourDays = it)
+                                viewModel.updateCostSettings(cs)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumericCostField(
+                        label = stringResource(R.string.transport_charges),
+                        value = cs.transportCharge,
+                        onValueChange = {
+                            cs = cs.copy(transportCharge = it)
+                            viewModel.updateCostSettings(cs)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    NumericCostField(
+                        label = stringResource(R.string.other_charges),
+                        value = cs.otherCharges,
+                        onValueChange = {
+                            cs = cs.copy(otherCharges = it)
+                            viewModel.updateCostSettings(cs)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumericCostField(
+                        label = stringResource(R.string.profit_percent),
+                        value = cs.profitPercent,
+                        onValueChange = {
+                            cs = cs.copy(profitPercent = it)
+                            viewModel.updateCostSettings(cs)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    NumericCostField(
+                        label = stringResource(R.string.discount_amount),
+                        value = cs.discountAmount,
+                        onValueChange = {
+                            cs = cs.copy(discountAmount = it)
+                            viewModel.updateCostSettings(cs)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Grand Total Summary Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(stringResource(R.string.subtotal_label))
+                        Text("$cur ${cost.baseSubtotal.roundToInt()}")
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${stringResource(R.string.profit_percent)} (${cost.profitPercent.roundToInt()}%)")
+                        Text("$cur ${cost.profitAmount.roundToInt()}")
+                    }
+                    if (cost.discountAmount > 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(R.string.discount_amount))
+                            Text("- $cur ${cost.discountAmount.roundToInt()}")
+                        }
+                    }
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(stringResource(R.string.final_total_label), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "$cur ${cost.finalTotal.roundToInt()}",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            viewModel.saveQuotationSnapshot(settings.defaultTerms)
+                            snackbarHostState.showSnackbar(quoteSavedMsg)
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 50.dp)
+                        .testTag("save_quotation_snapshot_btn")
+                ) {
+                    Icon(Icons.Default.BookmarkAdded, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.save_quotation_snapshot))
+                }
+                FilledTonalButton(
+                    onClick = onOpenQuotation,
+                    modifier = Modifier.defaultMinSize(minHeight = 50.dp)
+                ) {
+                    Text(stringResource(R.string.quotation_btn))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(8.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun NumericCostField(
+    label: String,
+    value: Double,
+    onValueChange: (Double) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var text by remember(value) { mutableStateOf(if (value == 0.0) "0" else value.roundToInt().toString()) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = {
+            text = it
+            it.toDoubleOrNull()?.let(onValueChange)
+        },
+        label = { Text(label) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        singleLine = true,
+        modifier = modifier
+    )
+}

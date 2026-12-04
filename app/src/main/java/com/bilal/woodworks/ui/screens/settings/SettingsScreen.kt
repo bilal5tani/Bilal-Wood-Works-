@@ -1,0 +1,444 @@
+package com.bilal.woodworks.ui.screens.settings
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.bilal.woodworks.R
+import com.bilal.woodworks.data.local.db.MaterialRateEntity
+import com.bilal.woodworks.data.local.db.ShopRuleEntity
+import com.bilal.woodworks.data.local.prefs.AppSettings
+import com.bilal.woodworks.domain.model.MaterialCategory
+import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.components.UnitSelectorRow
+import com.bilal.woodworks.ui.theme.ThemeMode
+import com.bilal.woodworks.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.roundToInt
+
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    rates: List<MaterialRateEntity>,
+    shopRules: List<ShopRuleEntity>,
+    viewModel: MainViewModel
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val backupSuccessMsg = stringResource(R.string.backup_success)
+    val restoreSuccessMsg = stringResource(R.string.restore_success)
+
+    var shopName by remember(settings.shopName) { mutableStateOf(settings.shopName) }
+    var shopPhone by remember(settings.shopPhone) { mutableStateOf(settings.shopPhone) }
+    var shopAddress by remember(settings.shopAddress) { mutableStateOf(settings.shopAddress) }
+    var currency by remember(settings.currencySymbol) { mutableStateOf(settings.currencySymbol) }
+    var terms by remember(settings.defaultTerms) { mutableStateOf(settings.defaultTerms) }
+    var editingRate by remember { mutableStateOf<MaterialRateEntity?>(null) }
+    var showAddRateDialog by remember { mutableStateOf(false) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                val dir = File(context.filesDir, "shop").apply { mkdirs() }
+                val dest = File(dir, "shop_logo.png")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(dest).use { output -> input.copyTo(output) }
+                }
+                viewModel.updateShopProfile(shopName, shopPhone, shopAddress, currency, terms, dest.absolutePath)
+            }
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val json = viewModel.exportBackup()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    }
+                }
+                snackbarHostState.showSnackbar(backupSuccessMsg)
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val json = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }
+                if (json != null) {
+                    val res = viewModel.importBackup(json)
+                    snackbarHostState.showSnackbar(
+                        if (res.isSuccess) restoreSuccessMsg else "Restore failed: ${res.exceptionOrNull()?.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Language & Theme & Units
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(stringResource(R.string.language_label), style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !settings.isUrdu,
+                                onClick = { viewModel.setLanguage(false) },
+                                label = { Text(stringResource(R.string.language_english)) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lang_en_chip")
+                            )
+                            FilterChip(
+                                selected = settings.isUrdu,
+                                onClick = { viewModel.setLanguage(true) },
+                                label = { Text(stringResource(R.string.language_urdu)) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lang_ur_chip")
+                            )
+                        }
+
+                        Text(stringResource(R.string.theme_label), style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                ThemeMode.LIGHT to R.string.theme_light,
+                                ThemeMode.DARK to R.string.theme_dark,
+                                ThemeMode.SYSTEM to R.string.theme_system
+                            ).forEach { (mode, resId) ->
+                                FilterChip(
+                                    selected = settings.themeMode == mode,
+                                    onClick = { viewModel.setThemeMode(mode) },
+                                    label = { Text(stringResource(resId)) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                )
+                            }
+                        }
+
+                        Text(stringResource(R.string.default_unit_label), style = MaterialTheme.typography.titleSmall)
+                        UnitSelectorRow(
+                            selectedUnit = settings.defaultUnit,
+                            onSelectUnit = { viewModel.setDefaultUnit(it) }
+                        )
+                    }
+                }
+            }
+
+            // Shop Profile
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.shop_profile_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(value = shopName, onValueChange = { shopName = it }, label = { Text(stringResource(R.string.shop_name_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = shopPhone, onValueChange = { shopPhone = it }, label = { Text(stringResource(R.string.shop_phone_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = shopAddress, onValueChange = { shopAddress = it }, label = { Text(stringResource(R.string.shop_address_label)) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = currency, onValueChange = { currency = it }, label = { Text(stringResource(R.string.currency_symbol_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = terms, onValueChange = { terms = it }, label = { Text(stringResource(R.string.terms_label)) }, minLines = 2, modifier = Modifier.fillMaxWidth())
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Icon(Icons.Default.Image, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Shop Logo")
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.updateShopProfile(shopName, shopPhone, shopAddress, currency, terms)
+                                },
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(stringResource(R.string.action_save))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Shop Rules Editor
+            item {
+                shopRules.firstOrNull()?.let { rule ->
+                    var maxDoor by remember(rule.maxDoorWidthMm) { mutableStateOf(rule.maxDoorWidthMm.roundToInt().toString()) }
+                    var maxShelf by remember(rule.maxShelfSpanMm) { mutableStateOf(rule.maxShelfSpanMm.roundToInt().toString()) }
+                    var kerf by remember(rule.sawKerfMm) { mutableStateOf(rule.sawKerfMm.toString()) }
+                    var trim by remember(rule.edgeTrimMm) { mutableStateOf(rule.edgeTrimMm.toString()) }
+
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.shop_rules_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(value = maxDoor, onValueChange = { maxDoor = it }, label = { Text(stringResource(R.string.max_door_width_label) + " (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = maxShelf, onValueChange = { maxShelf = it }, label = { Text(stringResource(R.string.max_shelf_span_label) + " (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(value = kerf, onValueChange = { kerf = it }, label = { Text(stringResource(R.string.saw_kerf_label) + " (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = trim, onValueChange = { trim = it }, label = { Text(stringResource(R.string.edge_trim_label) + " (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.saveShopRule(
+                                        rule.copy(
+                                            maxDoorWidthMm = maxDoor.toDoubleOrNull() ?: rule.maxDoorWidthMm,
+                                            maxShelfSpanMm = maxShelf.toDoubleOrNull() ?: rule.maxShelfSpanMm,
+                                            sawKerfMm = kerf.toDoubleOrNull() ?: rule.sawKerfMm,
+                                            edgeTrimMm = trim.toDoubleOrNull() ?: rule.edgeTrimMm
+                                        )
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(stringResource(R.string.action_save))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Local Backup & Restore
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.backup_restore_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { exportBackupLauncher.launch("woodcraft_backup_${System.currentTimeMillis()}.json") },
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Icon(Icons.Default.UploadFile, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.export_backup_btn))
+                            }
+                            OutlinedButton(
+                                onClick = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.import_backup_btn))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Material Rates Section Header + Sample Rate Disclaimer
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Material & Hardware Rates", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        FilledTonalButton(
+                            onClick = { showAddRateDialog = true },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.add_custom_rate))
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.sample_rates_disclaimer),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+
+            items(rates, key = { it.id }) { rate ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (settings.isUrdu) rate.nameUrdu else rate.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (rate.isSampleRate) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = MaterialTheme.shapes.small
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.sample_rate_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                "${rate.category.name} • ${settings.currencySymbol} ${rate.rate.roundToInt()} / ${rate.unit}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = { editingRate = rate },
+                            modifier = Modifier.defaultMinSize(48.dp, 48.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.action_edit))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editingRate?.let { rate ->
+        var rateStr by remember { mutableStateOf(rate.rate.roundToInt().toString()) }
+        var wastageStr by remember { mutableStateOf(rate.wastagePercent.roundToInt().toString()) }
+        AlertDialog(
+            onDismissRequest = { editingRate = null },
+            title = { Text(rate.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = rateStr,
+                        onValueChange = { rateStr = it },
+                        label = { Text("Rate (${settings.currencySymbol} / ${rate.unit})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                    if (rate.category == MaterialCategory.SOLID_WOOD) {
+                        OutlinedTextField(
+                            value = wastageStr,
+                            onValueChange = { wastageStr = it },
+                            label = { Text(stringResource(R.string.wastage_percent)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.saveMaterialRate(
+                        rate.copy(
+                            rate = rateStr.toDoubleOrNull() ?: rate.rate,
+                            wastagePercent = wastageStr.toDoubleOrNull() ?: rate.wastagePercent
+                        )
+                    )
+                    editingRate = null
+                }) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingRate = null }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+
+    if (showAddRateDialog) {
+        var name by remember { mutableStateOf("") }
+        var category by remember { mutableStateOf(MaterialCategory.SOLID_WOOD) }
+        var rateStr by remember { mutableStateOf("") }
+        var thickStr by remember { mutableStateOf("25.4") }
+
+        AlertDialog(
+            onDismissRequest = { showAddRateDialog = false },
+            title = { Text(stringResource(R.string.add_custom_rate)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Material Name") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(MaterialCategory.SOLID_WOOD, MaterialCategory.SHEET, MaterialCategory.HARDWARE).forEach { cat ->
+                            FilterChip(
+                                selected = category == cat,
+                                onClick = { category = cat },
+                                label = { Text(cat.name) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(value = rateStr, onValueChange = { rateStr = it }, label = { Text("Rate (${settings.currencySymbol})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(value = thickStr, onValueChange = { thickStr = it }, label = { Text("Default Thickness (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val unit = when (category) {
+                        MaterialCategory.SOLID_WOOD -> "CFT"
+                        MaterialCategory.SHEET -> "SHEET"
+                        MaterialCategory.HARDWARE -> "PIECE"
+                        else -> "SQFT"
+                    }
+                    viewModel.addCustomRate(
+                        name = name,
+                        category = category,
+                        unit = unit,
+                        rate = rateStr.toDoubleOrNull() ?: 0.0,
+                        thicknessMm = thickStr.toDoubleOrNull() ?: 19.0
+                    )
+                    showAddRateDialog = false
+                }) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddRateDialog = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+}

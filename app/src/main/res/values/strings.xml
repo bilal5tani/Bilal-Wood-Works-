@@ -1,0 +1,333 @@
+<resources>
+    <string name="app_name">WoodCraft 3D</string>
+
+    <!-- Navigation & Common -->
+    <string name="nav_home">Home</string>
+    <string name="nav_new_design">New</string>
+    <string name="nav_clients">Clients</string>
+    <string name="nav_settings">Rates</string>
+    <string name="action_back">Back</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_add">Add</string>
+    <string name="action_copy">Save as Copy</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_redo">Redo</string>
+    <string name="action_share">Share</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_close">Close</string>
+    <string name="coming_soon_badge">Coming Soon</string>
+
+    <!-- Home Screen -->
+    <string name="home_subtitle">3D Woodwork Design &amp; Costing Studio</string>
+    <string name="home_start_new">Start New Design</string>
+    <string name="home_recent_designs">Recent Designs</string>
+    <string name="home_upcoming_deliveries">Upcoming Deliveries</string>
+    <string name="home_stat_orders">Active Orders</string>
+    <string name="home_stat_quotes">Pending Quotes</string>
+    <string name="home_stat_designs">Saved Designs</string>
+    <string name="home_empty_designs">No designs yet. Tap Start New Design to build your first 3D almari, table, or door.</string>
+    <string name="home_empty_deliveries">No upcoming delivery dates set.</string>
+
+    <!-- New Design Screen -->
+    <string name="new_design_title">Choose Product</string>
+    <string name="product_almari">Almari / Wardrobe</string>
+    <string name="product_almari_desc">Compartments, shelves, drawers, hanger rod &amp; doors</string>
+    <string name="product_table">Table</string>
+    <string name="product_table_desc">Top shape, legs, apron rails, drawers &amp; lower shelf</string>
+    <string name="product_door">Door with Chowkhat</string>
+    <string name="product_door_desc">Panel, flush, jali or glass leaf with chowkhat frame</string>
+    <string name="product_chair">Chair</string>
+    <string name="product_stool">Stool</string>
+    <string name="product_bed">Bed</string>
+    <string name="product_window">Window with Frame</string>
+    <string name="product_kitchen">Kitchen Cabinet</string>
+    <string name="product_rack">Shelf / Rack</string>
+    <string name="product_free_design">Free Design Editor</string>
+    <string name="product_free_design_desc">Custom boards, legs, snapping &amp; free 3D layout</string>
+    <string name="product_photo_design">Photo to Design (AI)</string>
+    <string name="product_photo_design_desc">Upload or capture a furniture photo to generate an editable 3D layout</string>
+    <string name="ai_badge">AI</string>
+    <string name="home_photo_ai_short">Photo AI</string>
+    <string name="coming_soon_phase_2">Available in Phase 2</string>
+    <string name="coming_soon_phase_3">Coming Soon in Phase 3</string>
+    <string name="coming_soon_phase_4">Coming Soon in Phase 4</string>
+    <string name="design_name_label">Design Title</string>
+    <string name="select_client_label">Client &amp; Order (Optional)</string>
+    <string name="create_and_open_3d">Create &amp; Open 3D Editor</string>
+
+    <!-- Units -->
+    <string name="unit_ft_in_sutar">Ft / In / Sutar</string>
+    <string name="unit_in_sutar">In / Sutar</string>
+    <string name="unit_mm">Millimeters (mm)</string>
+    <string name="unit_feet_short">ft</string>
+    <string name="unit_inch_short">in</string>
+    <string name="unit_sutar_short">sutar</string>
+    <string name="unit_mm_short">mm</string>
+    <string name="dim_height">Height</string>
+    <string name="dim_width">Width</string>
+    <string name="dim_depth">Depth</string>
+    <string name="dim_thickness">Board Thickness</string>
+    <string name="dim_length">Length</string>
+
+    <!-- 3D Editor -->
+    <string name="editor_title">3D Editor</string>
+    <string name="view_3d">3D</string>
+    <string name="view_front">Front</string>
+    <string name="view_side">Side</string>
+    <string name="view_top">Top</string>
+    <string name="toggle_doors_open">Open Doors</string>
+    <string name="toggle_doors_close">Close Doors</string>
+    <string name="toggle_drawers_open">Open Drawers</string>
+    <string name="toggle_drawers_close">Close Drawers</string>
+    <string name="toggle_dimensions">Dimensions</string>
+    <string name="exploded_view">Exploded</string>
+    <string name="toggle_fullscreen">Full Screen</string>
+    <string name="exit_fullscreen">Exit Full Screen</string>
+    <string name="capture_snapshot">Snapshot</string>
+    <string name="snapshot_saved">3D snapshot saved for quotation</string>
+    <string name="compartment_edit_btn">Compartment / Section Edit</string>
+    <string name="material_cost_btn">Material &amp; Cost</string>
+    <string name="cutting_layout_btn">Cutting Layout</string>
+    <string name="quotation_btn">Quotation PDF</string>
+    <string name="selected_part_title">Selected Part</string>
+    <string name="tap_part_hint">Tap any part in 3D to edit material, thickness, or edge banding</string>
+    <string name="cost_delta_label">Change</string>
+    <string name="revision_notice">Linked to saved quote: editing creates Revision %1$d</string>
+    <string name="copy_created">Saved as new copy</string>
+    <string name="shop_suggestion_title">Shop Rule Suggestion</string>
+    <string name="add_partition_suggestion">Add Partition</string>
+    <string name="add_door_suggestion">Add Door</string>
+    <string name="dismiss_suggestion">Keep Current</string>
+    <string name="edge_banding_label">Edge Banding</string>
+    <string name="grain_direction_label">Grain Direction</string>
+
+    <!-- Compartment / Section Edit -->
+    <string name="compartment_screen_title">Compartment &amp; Section Edit</string>
+    <string name="door_panel_screen_title">Door &amp; Chowkhat Edit</string>
+    <string name="table_parts_screen_title">Table Structure Edit</string>
+    <string name="locked_label">Locked</string>
+    <string name="unlocked_label">Unlocked</string>
+    <string name="lock_width">Lock Width</string>
+    <string name="unlock_width">Unlock Width</string>
+    <string name="add_compartment">Add Khana</string>
+    <string name="copy_compartment">Copy Khana</string>
+    <string name="remove_compartment">Remove</string>
+    <string name="shelves_count">Shelves</string>
+    <string name="drawers_count">Drawers</string>
+    <string name="hanger_rod">Hanger Rod</string>
+    <string name="door_type_label">Door Type</string>
+    <string name="door_count_label">Door Count</string>
+    <string name="plus_1_inch">+1 in</string>
+    <string name="minus_1_inch">-1 in</string>
+    <string name="plus_1_sutar">+1 sut</string>
+    <string name="minus_1_sutar">-1 sut</string>
+    <string name="inner_balance_ok">Inner widths + boards = Overall width</string>
+
+    <!-- Material & Cost -->
+    <string name="material_cost_title">Material &amp; Cost</string>
+    <string name="solid_wood_section">Solid Wood (CFT)</string>
+    <string name="sheet_section">Sheet Materials (Optimised)</string>
+    <string name="edge_banding_section">Edge Banding (RFT)</string>
+    <string name="hardware_section">Hardware</string>
+    <string name="finishing_section">Finishing (Sq Ft)</string>
+    <string name="labour_section">Labour &amp; Charges</string>
+    <string name="wastage_percent">Wastage %</string>
+    <string name="labour_mode_sqft">Per Sq Ft</string>
+    <string name="labour_mode_day">Per Day</string>
+    <string name="labour_mode_fixed">Fixed</string>
+    <string name="transport_charges">Transport</string>
+    <string name="other_charges">Other Charges</string>
+    <string name="profit_percent">Profit %</string>
+    <string name="discount_amount">Discount</string>
+    <string name="subtotal_label">Subtotal</string>
+    <string name="final_total_label">Final Total</string>
+    <string name="save_quotation_snapshot">Save Quotation Snapshot</string>
+    <string name="quotation_saved_msg">Quotation revision saved with frozen rates</string>
+
+    <!-- Cutting Layout -->
+    <string name="cutting_layout_title">Sheet Cutting Layout</string>
+    <string name="sheets_required">%1$d sheets required</string>
+    <string name="leftover_area">Leftover: %1$s sq ft (%2$d%% used)</string>
+    <string name="sheet_number">Sheet %1$d</string>
+    <string name="oversize_warning">Part exceeds usable sheet size!</string>
+    <string name="no_sheets_needed">No sheet materials in this design (solid wood / glass only).</string>
+
+    <!-- Quotation PDF -->
+    <string name="quotation_preview_title">Quotation PDF Preview</string>
+    <string name="pdf_client_mode">Client PDF</string>
+    <string name="pdf_workshop_mode">Workshop PDF</string>
+    <string name="pdf_client_desc">Shows 3D view, dimensions, final price, advance, balance &amp; terms. Hides internal cost &amp; profit.</string>
+    <string name="pdf_workshop_desc">Includes full cutting list, cutting diagrams, material CFT &amp; hardware list.</string>
+    <string name="generate_and_share_pdf">Generate &amp; Share PDF</string>
+    <string name="advance_amount">Advance</string>
+    <string name="balance_amount">Balance</string>
+    <string name="delivery_date_label">Delivery Date</string>
+    <string name="terms_label">Terms &amp; Conditions</string>
+
+    <!-- Clients & Orders -->
+    <string name="clients_title">Clients &amp; Orders</string>
+    <string name="add_client">Add Client</string>
+    <string name="client_name">Client Name</string>
+    <string name="client_phone">Phone Number</string>
+    <string name="client_address">Address</string>
+    <string name="add_order">New Order</string>
+    <string name="order_status_quotation">Quotation</string>
+    <string name="order_status_approved">Approved</string>
+    <string name="order_status_in_progress">In Progress</string>
+    <string name="order_status_ready">Ready</string>
+    <string name="order_status_delivered">Delivered</string>
+    <string name="add_payment">Record Payment</string>
+    <string name="payment_is_advance">Mark as Advance</string>
+    <string name="delivery_reminder">Delivery Reminder</string>
+    <string name="empty_clients">No clients added yet. Tap Add Client to create one.</string>
+
+    <!-- Rates & Settings -->
+    <string name="settings_title">Rates &amp; Settings</string>
+    <string name="sample_rate_badge">Sample Rate</string>
+    <string name="sample_rates_disclaimer">Pre-filled rates are sample estimates only. Update with your local market rates.</string>
+    <string name="language_label">Language</string>
+    <string name="language_english">English</string>
+    <string name="language_urdu">اردو (Urdu RTL)</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Warm Light</string>
+    <string name="theme_dark">Warm Dark</string>
+    <string name="default_unit_label">Default Input Unit</string>
+    <string name="shop_profile_title">Shop Profile</string>
+    <string name="shop_name_label">Shop Name</string>
+    <string name="shop_phone_label">Shop Phone</string>
+    <string name="shop_address_label">Shop Address</string>
+    <string name="currency_symbol_label">Currency Symbol</string>
+    <string name="shop_rules_title">Shop Rules &amp; Sheet Defaults</string>
+    <string name="sheet_length_label">Sheet Length</string>
+    <string name="sheet_width_label">Sheet Width</string>
+    <string name="saw_kerf_label">Saw Kerf</string>
+    <string name="edge_trim_label">Edge Trim</string>
+    <string name="max_door_width_label">Max Door Width</string>
+    <string name="max_shelf_span_label">Max Shelf Span</string>
+    <string name="backup_restore_title">Offline Backup &amp; Restore</string>
+    <string name="export_backup_btn">Export Backup (.json)</string>
+    <string name="import_backup_btn">Restore Backup (.json)</string>
+    <string name="backup_success">Backup exported successfully</string>
+    <string name="restore_success">Backup restored successfully</string>
+    <string name="add_custom_rate">Add Material Rate</string>
+
+    <!-- Phase 2 Products & Editors -->
+    <string name="product_chair_desc">Seat size &amp; height, back style, slats &amp; arms</string>
+    <string name="product_stool_desc">Square or round seat, height, legs &amp; support rails</string>
+    <string name="product_bed_desc">Single/Queen/King, headboard, footboard, slats &amp; storage drawers</string>
+    <string name="product_window_desc">Chowkhat frame, synced panes, glass, jali &amp; MS grill</string>
+    <string name="product_kitchen_desc">Synced base units, shelves, drawers, doors &amp; countertop</string>
+    <string name="product_rack_desc">Synced columns &amp; rows with optional back panel</string>
+    <string name="chair_edit_title">Chair Structure Edit</string>
+    <string name="stool_edit_title">Stool Structure Edit</string>
+    <string name="bed_edit_title">Bed Structure Edit</string>
+    <string name="window_edit_title">Window Panes &amp; Grill Edit</string>
+    <string name="kitchen_edit_title">Kitchen Units Edit</string>
+    <string name="rack_edit_title">Rack Rows &amp; Columns Edit</string>
+    <string name="add_kitchen_unit">Add Unit</string>
+    <string name="copy_kitchen_unit">Copy Unit</string>
+    <string name="countertop_size_label">Countertop Overhang &amp; Thickness</string>
+    <string name="add_row">Add Row</string>
+    <string name="add_column">Add Column</string>
+    <string name="add_pane">Add Pane</string>
+
+    <!-- Phase 3 Free Design Editor -->
+    <string name="free_design_starter_label">Starter Layout</string>
+    <string name="free_starter_box">Simple Box Frame</string>
+    <string name="free_starter_workbench">Workbench / Table Frame</string>
+    <string name="free_starter_blank">Blank Canvas</string>
+    <string name="free_layout_btn">Parts &amp; Layout</string>
+    <string name="free_design_edit_title">Free Design Layout</string>
+    <string name="convert_to_free_design">Open in Free Design</string>
+    <string name="convert_free_design_msg">Switch this template to Free Design Mode so you can add custom boards, legs, mirrors, doors, or freely move and snap any part. You can still Undo.</string>
+    <string name="add_custom_part">Add Part</string>
+    <string name="part_preset_shelf">Horizontal Shelf / Board</string>
+    <string name="part_preset_partition">Vertical Partition / Side</string>
+    <string name="part_preset_back">Back / Front Panel</string>
+    <string name="part_preset_leg">Solid Wood Leg / Post</string>
+    <string name="part_preset_rail_x">Cross Rail (Left-Right)</string>
+    <string name="part_preset_rail_z">Side Rail (Front-Back)</string>
+    <string name="part_preset_door">Hinged Door</string>
+    <string name="part_preset_sliding_door">Sliding Door</string>
+    <string name="part_preset_drawer">Drawer with Box</string>
+    <string name="part_preset_rod">Hanger Rod</string>
+    <string name="part_preset_glass">Clear Glass Panel</string>
+    <string name="part_preset_mirror">Mirror Panel</string>
+    <string name="part_preset_jali">Jali / Mesh Panel</string>
+    <string name="part_position_label">3D Position &amp; Nudge</string>
+    <string name="part_orientation_label">Board Orientation</string>
+    <string name="orient_flat">Flat (Shelf/Top)</string>
+    <string name="orient_side">Upright Side</string>
+    <string name="orient_front">Upright Front/Door</string>
+    <string name="orient_rail_x">Beam Left-Right</string>
+    <string name="orient_rail_z">Beam Front-Back</string>
+    <string name="orient_flat_z">Flat Front-Back</string>
+    <string name="snap_settings_label">Smart Snapping</string>
+    <string name="snap_magnetic_toggle">Magnetic Snap</string>
+    <string name="snap_to_floor">Floor</string>
+    <string name="snap_to_left">Snap Left</string>
+    <string name="snap_to_right">Snap Right</string>
+    <string name="snap_on_top">On Top</string>
+    <string name="snap_under">Under</string>
+    <string name="snap_front_flush">Front Flush</string>
+    <string name="snap_back_flush">Back Flush</string>
+    <string name="snap_center_x">Center X</string>
+    <string name="snap_center_z">Center Z</string>
+    <string name="mirror_x">Mirror X</string>
+    <string name="lock_part">Lock Part</string>
+    <string name="unlock_part">Unlock Part</string>
+    <string name="part_name_label">Part Name</string>
+    <string name="part_qty_label">Quantity</string>
+    <string name="empty_free_parts">No parts yet. Tap Add Part to place boards, legs, doors, or drawers.</string>
+
+    <!-- Phase 4 Photo to Design (AI) -->
+    <string name="photo_design_screen_title">Photo to Design (AI)</string>
+    <string name="ai_estimate_banner_notice">Internet is used only for AI photo analysis. All AI sizes &amp; parts are estimates — always verify in 3D before cutting or quoting.</string>
+    <string name="ai_photo_preview_desc">Selected furniture photo preview</string>
+    <string name="ai_pick_photo_prompt">Choose a photo or capture furniture to estimate 3D layout</string>
+    <string name="ai_choose_gallery">Gallery</string>
+    <string name="ai_take_photo">Camera</string>
+    <string name="ai_hint_label">Carpenter Notes / Measurements (Optional)</string>
+    <string name="ai_hint_placeholder">e.g. 6ft wide 3-door almari, 2ft deep, mirror in middle</string>
+    <string name="ai_analyze_btn">Analyze Photo with AI</string>
+    <string name="ai_analyzing_progress">Analyzing Photo…</string>
+    <string name="ai_analyzing_detail">Reading structure, compartments, materials &amp; dimensions…</string>
+    <string name="ai_streaming_chars">Generating blueprint (%1$d chars)…</string>
+    <string name="ai_error_title">AI Analysis Failed</string>
+    <string name="ai_retry_btn">Retry</string>
+    <string name="ai_result_title">AI Design Estimate</string>
+    <string name="ai_parts_hardware_summary">%1$d parts  •  %2$d hardware items detected</string>
+    <string name="ai_verify_dimensions_label">Verify &amp; Adjust Dimensions</string>
+    <string name="ai_open_in_3d_btn">Save &amp; Open in 3D Editor</string>
+    <string name="editor_ai_estimate_notice">AI Estimate — verify dimensions, board thickness &amp; hardware in 3D before cutting or quoting.</string>
+
+    <!-- Product-Specific Add Part & CAD Upgrades -->
+    <string name="add_part_for_product">Add Part — %1$s</string>
+    <string name="part_preset_table_top">Table Top</string>
+    <string name="part_preset_countertop">Countertop Slab</string>
+    <string name="part_preset_bed_slat">Bed Slat</string>
+    <string name="part_preset_headboard">Headboard / Footboard</string>
+    <string name="part_preset_chair_seat">Seat Board</string>
+    <string name="part_preset_chair_backrest">Backrest Slat</string>
+    <string name="part_preset_grill_bar">Safety Grill Bar</string>
+
+    <!-- Cutting Layout Enhancements -->
+    <string name="auto_rotate_cutting">Auto-Rotate (Max Fit)</string>
+    <string name="cut_progress_summary">%1$d / %2$d cut</string>
+    <string name="usable_offcut_label">Largest Offcut: %1$s × %2$s</string>
+    <string name="mark_cut_desc">Mark part as cut</string>
+    <string name="cut_done_badge">Cut ✓</string>
+
+    <!-- 3D Pan, Zoom, Wireframe & Edge Edit -->
+    <string name="zoom_selected_part">Zoom Part</string>
+    <string name="reset_3d_view">Reset View</string>
+    <string name="toggle_wireframe">Wireframe</string>
+    <string name="toggle_edge_edit">Resize Edges</string>
+    <string name="gesture_hint_pan_zoom">1 finger: Orbit • 2 fingers: Move &amp; Zoom • Double-tap part: Focus</string>
+    <string name="edge_edit_hint">Drag any colored edge grip like a window border to resize</string>
+</resources>

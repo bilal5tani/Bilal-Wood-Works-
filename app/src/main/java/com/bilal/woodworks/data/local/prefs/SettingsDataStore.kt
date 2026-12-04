@@ -1,0 +1,108 @@
+package com.bilal.woodworks.data.local.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "woodcraft_prefs")
+
+@Serializable
+data class AppSettings(
+    val isUrdu: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val defaultUnit: UnitSystem = UnitSystem.FEET_INCHES_SUTAR,
+    val shopName: String = "Al-Noor Woodworks",
+    val shopPhone: String = "+92 300 0000000",
+    val shopAddress: String = "Furniture Market, Main Road",
+    val shopLogoPath: String? = null,
+    val currencySymbol: String = "Rs.",
+    val defaultTerms: String = "50% advance to start work. Balance on delivery. Delivery timeline 12-15 working days."
+)
+
+class SettingsDataStore(private val context: Context) {
+
+    private object Keys {
+        val IS_URDU = booleanPreferencesKey("is_urdu")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val DEFAULT_UNIT = stringPreferencesKey("default_unit")
+        val SHOP_NAME = stringPreferencesKey("shop_name")
+        val SHOP_PHONE = stringPreferencesKey("shop_phone")
+        val SHOP_ADDRESS = stringPreferencesKey("shop_address")
+        val SHOP_LOGO_PATH = stringPreferencesKey("shop_logo_path")
+        val CURRENCY_SYMBOL = stringPreferencesKey("currency_symbol")
+        val DEFAULT_TERMS = stringPreferencesKey("default_terms")
+    }
+
+    val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+        AppSettings(
+            isUrdu = prefs[Keys.IS_URDU] ?: false,
+            themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+                ?: ThemeMode.LIGHT,
+            defaultUnit = prefs[Keys.DEFAULT_UNIT]?.let { runCatching { UnitSystem.valueOf(it) }.getOrNull() }
+                ?: UnitSystem.FEET_INCHES_SUTAR,
+            shopName = prefs[Keys.SHOP_NAME] ?: "Al-Noor Woodworks",
+            shopPhone = prefs[Keys.SHOP_PHONE] ?: "+92 300 0000000",
+            shopAddress = prefs[Keys.SHOP_ADDRESS] ?: "Furniture Market, Main Road",
+            shopLogoPath = prefs[Keys.SHOP_LOGO_PATH],
+            currencySymbol = prefs[Keys.CURRENCY_SYMBOL] ?: "Rs.",
+            defaultTerms = prefs[Keys.DEFAULT_TERMS]
+                ?: "50% advance to start work. Balance on delivery. Delivery timeline 12-15 working days."
+        )
+    }
+
+    suspend fun getCurrent(): AppSettings = settingsFlow.first()
+
+    suspend fun setLanguage(isUrdu: Boolean) {
+        context.dataStore.edit { it[Keys.IS_URDU] = isUrdu }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setDefaultUnit(unit: UnitSystem) {
+        context.dataStore.edit { it[Keys.DEFAULT_UNIT] = unit.name }
+    }
+
+    suspend fun updateShopProfile(
+        shopName: String,
+        shopPhone: String,
+        shopAddress: String,
+        currencySymbol: String,
+        defaultTerms: String,
+        logoPath: String? = null
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SHOP_NAME] = shopName
+            prefs[Keys.SHOP_PHONE] = shopPhone
+            prefs[Keys.SHOP_ADDRESS] = shopAddress
+            prefs[Keys.CURRENCY_SYMBOL] = currencySymbol
+            prefs[Keys.DEFAULT_TERMS] = defaultTerms
+            if (logoPath != null) prefs[Keys.SHOP_LOGO_PATH] = logoPath
+        }
+    }
+
+    suspend fun restoreAll(settings: AppSettings) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.IS_URDU] = settings.isUrdu
+            prefs[Keys.THEME_MODE] = settings.themeMode.name
+            prefs[Keys.DEFAULT_UNIT] = settings.defaultUnit.name
+            prefs[Keys.SHOP_NAME] = settings.shopName
+            prefs[Keys.SHOP_PHONE] = settings.shopPhone
+            prefs[Keys.SHOP_ADDRESS] = settings.shopAddress
+            prefs[Keys.CURRENCY_SYMBOL] = settings.currencySymbol
+            prefs[Keys.DEFAULT_TERMS] = settings.defaultTerms
+            if (settings.shopLogoPath != null) prefs[Keys.SHOP_LOGO_PATH] = settings.shopLogoPath
+        }
+    }
+}

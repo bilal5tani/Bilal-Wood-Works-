@@ -1,0 +1,432 @@
+package com.bilal.woodworks.ui.screens.newdesign
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.bilal.woodworks.R
+import com.bilal.woodworks.data.local.db.ClientEntity
+import com.bilal.woodworks.data.local.db.OrderEntity
+import com.bilal.woodworks.domain.model.CustomStarterMode
+import com.bilal.woodworks.domain.model.ProductType
+import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.components.UnitDimensionInput
+import com.bilal.woodworks.ui.components.UnitSelectorRow
+
+@Composable
+fun NewDesignScreen(
+    defaultUnit: UnitSystem,
+    clients: List<ClientEntity>,
+    orders: List<OrderEntity>,
+    preselectedOrderId: String?,
+    onCreateDesign: (
+        productType: ProductType,
+        title: String,
+        widthMm: Double,
+        heightMm: Double,
+        depthMm: Double,
+        thicknessMm: Double,
+        orderId: String?,
+        customStarterMode: CustomStarterMode
+    ) -> Unit,
+    onOpenPhotoDesign: (String?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var selectedType by remember { mutableStateOf(ProductType.ALMARI) }
+    var customStarterMode by remember { mutableStateOf(CustomStarterMode.BOX_FRAME) }
+    var unitSystem by remember(defaultUnit) { mutableStateOf(defaultUnit) }
+    var title by remember { mutableStateOf("3-Door Almari") }
+
+    var widthMm by remember { mutableDoubleStateOf(1828.8) }
+    var heightMm by remember { mutableDoubleStateOf(2133.6) }
+    var depthMm by remember { mutableDoubleStateOf(609.6) }
+    var thicknessMm by remember { mutableDoubleStateOf(19.0) }
+    var selectedOrderId by remember { mutableStateOf(preselectedOrderId) }
+    var orderMenuExpanded by remember { mutableStateOf(false) }
+
+    fun applyTemplateDefaults(type: ProductType) {
+        selectedType = type
+        when (type) {
+            ProductType.ALMARI -> {
+                title = "3-Door Almari"
+                widthMm = 1828.8; heightMm = 2133.6; depthMm = 609.6; thicknessMm = 19.0
+            }
+            ProductType.TABLE -> {
+                title = "Custom Wood Table"
+                widthMm = 1524.0; heightMm = 762.0; depthMm = 914.4; thicknessMm = 25.4
+            }
+            ProductType.DOOR_CHOWKHAT -> {
+                title = "Door with Chowkhat"
+                widthMm = 1066.8; heightMm = 2133.6; depthMm = 127.0; thicknessMm = 38.1
+            }
+            ProductType.CHAIR -> {
+                title = "Dining / Study Chair"
+                widthMm = 457.2; heightMm = 914.4; depthMm = 457.2; thicknessMm = 25.4
+            }
+            ProductType.STOOL -> {
+                title = "Workshop / Bar Stool"
+                widthMm = 381.0; heightMm = 609.6; depthMm = 381.0; thicknessMm = 25.4
+            }
+            ProductType.BED -> {
+                title = "King Size Bed"
+                widthMm = 1828.8; heightMm = 1066.8; depthMm = 2032.0; thicknessMm = 25.4
+            }
+            ProductType.WINDOW_FRAME -> {
+                title = "Window with Chowkhat"
+                widthMm = 1524.0; heightMm = 1219.2; depthMm = 101.6; thicknessMm = 31.75
+            }
+            ProductType.KITCHEN_CABINET -> {
+                title = "Base Kitchen Cabinet"
+                widthMm = 2438.4; heightMm = 863.6; depthMm = 609.6; thicknessMm = 19.0
+            }
+            ProductType.SHELF_RACK -> {
+                title = "Multi-Tier Shelf Rack"
+                widthMm = 1219.2; heightMm = 1828.8; depthMm = 355.6; thicknessMm = 19.0
+            }
+            ProductType.CUSTOM -> {
+                title = "Custom Woodwork"
+                widthMm = 1219.2; heightMm = 1828.8; depthMm = 457.2; thicknessMm = 19.0
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.new_design_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+
+        // Phase 1 & Phase 2 Active Templates
+        ProductTemplateCard(
+            title = stringResource(R.string.product_almari),
+            desc = stringResource(R.string.product_almari_desc),
+            icon = Icons.Default.DoorSliding,
+            selected = selectedType == ProductType.ALMARI,
+            badge = null,
+            onClick = { applyTemplateDefaults(ProductType.ALMARI) },
+            testTag = "template_almari"
+        )
+        ProductTemplateCard(
+            title = stringResource(R.string.product_table),
+            desc = stringResource(R.string.product_table_desc),
+            icon = Icons.Default.TableRestaurant,
+            selected = selectedType == ProductType.TABLE,
+            badge = null,
+            onClick = { applyTemplateDefaults(ProductType.TABLE) },
+            testTag = "template_table"
+        )
+        ProductTemplateCard(
+            title = stringResource(R.string.product_door),
+            desc = stringResource(R.string.product_door_desc),
+            icon = Icons.Default.MeetingRoom,
+            selected = selectedType == ProductType.DOOR_CHOWKHAT,
+            badge = null,
+            onClick = { applyTemplateDefaults(ProductType.DOOR_CHOWKHAT) },
+            testTag = "template_door"
+        )
+        ProductTemplateCard(
+            title = stringResource(R.string.product_chair),
+            desc = stringResource(R.string.product_chair_desc),
+            icon = Icons.Default.Chair,
+            selected = selectedType == ProductType.CHAIR,
+            badge = null,
+            onClick = { applyTemplateDefaults(ProductType.CHAIR) },
+            testTag = "template_chair"
+        )
+        ProductTemplateCard(
+            title = stringResource(R.string.product_stool),
+            desc = stringResource(R.string.product_stool_desc),
+            icon = Icons.Default.EventSeat,
+            selected = selectedType == ProductType.STOOL,
+            badge = null,
+            onClick = { applyTemplateDefaults(ProductType.STOOL) },
+            testTag = "template_stool"
+        )
+        ProductTemplateCard(
+            title = stringResource(R.string.product_bed),
+            desc = stringResource(R.string.product_bed_desc),
+            icon = Icons.Default.Bed,
+            selected = selectedType == ProductType.BED,
+            badge = null,
+            onClick = { applyTemplateDefaults(ProductType.BED) },
+            testTag = "template_bed"
+        )
+        ProductTemplateCard(
+            title = stringResource(R.string.product_window),
+            desc = stringResource(R.string.product_window_desc),
+            icon = Icons.Default.Window,
+            selected = selectedType == ProductType.WINDOW_FRAME,
+            badge = null,
+            onClick = { applyTemplateDefaults(ProductType.WINDOW_FRAME) },
+            testTag = "template_window"
+        )
+        ProductTemplateCard(
+            title = stringResource(R.string.product_kitchen),
+            desc = stringResource(R.string.product_kitchen_desc),
+            icon = Icons.Default.Kitchen,
+            selected = selectedType == ProductType.KITCHEN_CABINET,
+            badge = null,
+            onClick = { applyTemplateDefaults(ProductType.KITCHEN_CABINET) },
+            testTag = "template_kitchen"
+        )
+        ProductTemplateCard(
+            title = stringResource(R.string.product_rack),
+            desc = stringResource(R.string.product_rack_desc),
+            icon = Icons.Default.ViewModule,
+            selected = selectedType == ProductType.SHELF_RACK,
+            badge = null,
+            onClick = { applyTemplateDefaults(ProductType.SHELF_RACK) },
+            testTag = "template_rack"
+        )
+
+        // Phase 3 Active: Free Design Editor
+        val freeTitle = stringResource(R.string.product_free_design)
+        val photoTitle = stringResource(R.string.product_photo_design)
+        ProductTemplateCard(
+            title = freeTitle,
+            desc = stringResource(R.string.product_free_design_desc),
+            icon = Icons.Default.DesignServices,
+            selected = selectedType == ProductType.CUSTOM,
+            badge = null,
+            onClick = { applyTemplateDefaults(ProductType.CUSTOM) },
+            testTag = "template_free_design"
+        )
+        // Phase 4 Active: Photo to Design (AI)
+        ProductTemplateCard(
+            title = photoTitle,
+            desc = stringResource(R.string.product_photo_design_desc),
+            icon = Icons.Default.PhotoCamera,
+            selected = false,
+            badge = stringResource(R.string.ai_badge),
+            onClick = { onOpenPhotoDesign(selectedOrderId) },
+            testTag = "template_photo_design"
+        )
+
+        HorizontalDivider()
+
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text(stringResource(R.string.design_name_label)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("new_design_title_input")
+        )
+
+        // Optional Client / Order Picker
+        if (orders.isNotEmpty()) {
+            Box {
+                val linkedOrder = orders.firstOrNull { it.id == selectedOrderId }
+                val linkedClient = clients.firstOrNull { it.id == linkedOrder?.clientId }
+                OutlinedButton(
+                    onClick = { orderMenuExpanded = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Icon(Icons.Default.Person, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        linkedOrder?.let { "${linkedClient?.name ?: ""} — ${it.title}" }
+                            ?: stringResource(R.string.select_client_label)
+                    )
+                }
+                DropdownMenu(
+                    expanded = orderMenuExpanded,
+                    onDismissRequest = { orderMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("None") },
+                        onClick = {
+                            selectedOrderId = null
+                            orderMenuExpanded = false
+                        }
+                    )
+                    orders.forEach { order ->
+                        val cName = clients.firstOrNull { it.id == order.clientId }?.name ?: ""
+                        DropdownMenuItem(
+                            text = { Text("$cName — ${order.title}") },
+                            onClick = {
+                                selectedOrderId = order.id
+                                orderMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        UnitSelectorRow(
+            selectedUnit = unitSystem,
+            onSelectUnit = { unitSystem = it }
+        )
+
+        UnitDimensionInput(
+            label = stringResource(R.string.dim_width),
+            valueMm = widthMm,
+            unitSystem = unitSystem,
+            onValueMmChange = { widthMm = it },
+            testTagPrefix = "new_width"
+        )
+        UnitDimensionInput(
+            label = stringResource(R.string.dim_height),
+            valueMm = heightMm,
+            unitSystem = unitSystem,
+            onValueMmChange = { heightMm = it },
+            testTagPrefix = "new_height"
+        )
+        UnitDimensionInput(
+            label = stringResource(R.string.dim_depth),
+            valueMm = depthMm,
+            unitSystem = unitSystem,
+            onValueMmChange = { depthMm = it },
+            testTagPrefix = "new_depth"
+        )
+        UnitDimensionInput(
+            label = stringResource(R.string.dim_thickness),
+            valueMm = thicknessMm,
+            unitSystem = unitSystem,
+            onValueMmChange = { thicknessMm = it },
+            testTagPrefix = "new_thickness"
+        )
+
+        if (selectedType == ProductType.CUSTOM) {
+            Text(
+                text = stringResource(R.string.free_design_starter_label),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CustomStarterMode.entries.forEach { mode ->
+                    val label = when (mode) {
+                        CustomStarterMode.BOX_FRAME -> stringResource(R.string.free_starter_box)
+                        CustomStarterMode.WORKBENCH -> stringResource(R.string.free_starter_workbench)
+                        CustomStarterMode.BLANK -> stringResource(R.string.free_starter_blank)
+                    }
+                    FilterChip(
+                        selected = customStarterMode == mode,
+                        onClick = {
+                            customStarterMode = mode
+                            if (mode == CustomStarterMode.WORKBENCH && heightMm > 1000.0) {
+                                heightMm = 762.0
+                                depthMm = 609.6
+                                thicknessMm = 25.4
+                            }
+                        },
+                        label = { Text(label) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("starter_${mode.name.lowercase()}")
+                    )
+                }
+            }
+        }
+
+        Button(
+            onClick = {
+                onCreateDesign(
+                    selectedType,
+                    title.ifBlank { selectedType.name },
+                    widthMm,
+                    heightMm,
+                    depthMm,
+                    thicknessMm,
+                    selectedOrderId,
+                    customStarterMode
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 52.dp)
+                .testTag("create_design_button")
+        ) {
+            Icon(Icons.Default.ViewInAr, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.create_and_open_3d))
+        }
+    }
+}
+
+@Composable
+private fun ProductTemplateCard(
+    title: String,
+    desc: String,
+    icon: ImageVector,
+    selected: Boolean,
+    badge: String?,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surface
+        ),
+        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                icon,
+                contentDescription = title,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (badge != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.small
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = desc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}

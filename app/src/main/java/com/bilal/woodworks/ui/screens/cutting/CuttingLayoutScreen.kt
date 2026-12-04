@@ -1,0 +1,489 @@
+package com.bilal.woodworks.ui.screens.cutting
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Rotate90DegreesCcw
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.bilal.woodworks.R
+import com.bilal.woodworks.domain.calc.PackedSheet
+import com.bilal.woodworks.domain.calc.SheetOptimizationGroup
+import com.bilal.woodworks.domain.calc.SheetPlacement
+import com.bilal.woodworks.domain.units.UnitConverter
+import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import kotlin.math.roundToInt
+
+private val DISTINCT_PART_PALETTE = listOf(
+    Color(0xFFE69F00), // Warm Amber
+    Color(0xFF3B82F6), // Bright Cobalt
+    Color(0xFF10B981), // Emerald
+    Color(0xFFEC4899), // Rose Pink
+    Color(0xFF8B5CF6), // Violet
+    Color(0xFF06B6D4), // Cyan
+    Color(0xFFF97316), // Burnt Orange
+    Color(0xFF84CC16), // Lime Olive
+    Color(0xFF6366F1), // Indigo
+    Color(0xFFE11D48), // Crimson
+    Color(0xFF14B8A6), // Teal
+    Color(0xFFA855F7)  // Purple
+)
+
+private fun colorForPlacement(p: SheetPlacement): Color =
+    DISTINCT_PART_PALETTE[p.colorIndex.mod(DISTINCT_PART_PALETTE.size)]
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CuttingLayoutScreen(
+    uiState: EditorUiState,
+    onBack: () -> Unit,
+    onToggleAutoRotate: () -> Unit = {},
+    onToggleCutChecked: (String) -> Unit = {}
+) {
+    val result = uiState.cuttingResult
+    val design = uiState.design
+    val completedKeys = design?.completedCutKeys ?: emptySet()
+    val autoRotateEnabled = design?.autoRotateCutting ?: false
+
+    val allPlacements = remember(result) {
+        result.groups.flatMap { g -> g.sheets.flatMap { it.placements } }
+    }
+    val totalCuts = allPlacements.size
+    val completedCount = remember(allPlacements, completedKeys) {
+        allPlacements.count { it.placementKey in completedKeys }
+    }
+    var highlightedKey by remember { mutableStateOf<String?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.cutting_layout_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    }
+                },
+                actions = {
+                    if (totalCuts > 0) {
+                        Surface(
+                            color = if (completedCount == totalCuts) {
+                                Color(0xFF16A34A).copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.padding(end = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (completedCount == totalCuts) Color(0xFF15803D) else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.cut_progress_summary, completedCount, totalCuts),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        if (result.groups.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(stringResource(R.string.no_sheets_needed), style = MaterialTheme.typography.bodyLarge)
+            }
+            return@Scaffold
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item(key = "cutting_controls_header") {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Default.Rotate90DegreesCcw,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.auto_rotate_cutting),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Switch(
+                            checked = autoRotateEnabled,
+                            onCheckedChange = { onToggleAutoRotate() },
+                            modifier = Modifier.testTag("cutting_auto_rotate_switch")
+                        )
+                    }
+                }
+            }
+
+            items(result.groups, key = { "${it.materialId}_${it.thicknessMm}" }) { group ->
+                GroupCuttingCard(
+                    group = group,
+                    uiState = uiState,
+                    completedKeys = completedKeys,
+                    highlightedKey = highlightedKey,
+                    onHighlight = { key -> highlightedKey = if (highlightedKey == key) null else key },
+                    onToggleCutChecked = onToggleCutChecked
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupCuttingCard(
+    group: SheetOptimizationGroup,
+    uiState: EditorUiState,
+    completedKeys: Set<String>,
+    highlightedKey: String?,
+    onHighlight: (String) -> Unit,
+    onToggleCutChecked: (String) -> Unit
+) {
+    val leftoverSqFt = String.format("%.1f", UnitConverter.mmToSqFt(group.totalLeftoverAreaSqMm))
+    val avgUsage = if (group.sheets.isNotEmpty()) group.sheets.map { it.efficiencyPercent }.average().roundToInt() else 0
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "${group.materialName} (${group.thicknessMm.roundToInt()}mm)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "${stringResource(R.string.sheets_required, group.totalSheets)}  •  ${stringResource(R.string.leftover_area, leftoverSqFt, avgUsage)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Sheet: ${group.sheetLengthMm.roundToInt()}×${group.sheetWidthMm.roundToInt()}mm | Kerf: ${group.sawKerfMm}mm | Trim: ${group.edgeTrimMm}mm",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            group.oversizedParts.forEach { warn ->
+                Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
+                    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "${stringResource(R.string.oversize_warning)} ${warn.partName} (${warn.partLengthMm.roundToInt()}×${warn.partWidthMm.roundToInt()}mm)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+
+            group.sheets.forEach { sheet ->
+                SheetDiagramCard(
+                    sheet = sheet,
+                    uiState = uiState,
+                    completedKeys = completedKeys,
+                    highlightedKey = highlightedKey,
+                    onHighlight = onHighlight,
+                    onToggleCutChecked = onToggleCutChecked
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetDiagramCard(
+    sheet: PackedSheet,
+    uiState: EditorUiState,
+    completedKeys: Set<String>,
+    highlightedKey: String?,
+    onHighlight: (String) -> Unit,
+    onToggleCutChecked: (String) -> Unit
+) {
+    val sheetBg = MaterialTheme.colorScheme.surfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val textMeasurer = rememberTextMeasurer()
+
+    val usageColor = when {
+        sheet.efficiencyPercent >= 85 -> Color(0xFF15803D)
+        sheet.efficiencyPercent >= 65 -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.tertiary
+    }
+    val sheetDoneCount = sheet.placements.count { it.placementKey in completedKeys }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "${stringResource(R.string.sheet_number, sheet.sheetNumber)} — ${sheet.efficiencyPercent}% used (${sheetDoneCount}/${sheet.placements.size} cut)",
+                style = MaterialTheme.typography.labelLarge,
+                color = usageColor,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (sheet.largestOffcutLengthMm >= 50.0 && sheet.largestOffcutWidthMm >= 50.0) {
+                Text(
+                    text = stringResource(
+                        R.string.usable_offcut_label,
+                        UnitConverter.format(sheet.largestOffcutLengthMm, uiState.activeUnit),
+                        UnitConverter.format(sheet.largestOffcutWidthMm, uiState.activeUnit)
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio((sheet.sheetLengthMm / sheet.sheetWidthMm).toFloat().coerceIn(1.2f, 2.5f))
+                .clip(RoundedCornerShape(8.dp))
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val scale = minOf(size.width / sheet.sheetLengthMm.toFloat(), size.height / sheet.sheetWidthMm.toFloat())
+                val drawW = sheet.sheetLengthMm.toFloat() * scale
+                val drawH = sheet.sheetWidthMm.toFloat() * scale
+
+                drawRect(color = sheetBg, size = Size(drawW, drawH))
+                drawRect(color = primaryColor, size = Size(drawW, drawH), style = Stroke(width = 3f))
+
+                // Trim margin guide
+                val trimPx = sheet.edgeTrimMm.toFloat() * scale
+                drawRect(
+                    color = primaryColor.copy(alpha = 0.35f),
+                    topLeft = Offset(trimPx, trimPx),
+                    size = Size((drawW - 2 * trimPx).coerceAtLeast(1f), (drawH - 2 * trimPx).coerceAtLeast(1f)),
+                    style = Stroke(width = 1.5f)
+                )
+
+                sheet.placements.forEachIndexed { idx, p ->
+                    val px = p.xMm.toFloat() * scale
+                    val py = p.yMm.toFloat() * scale
+                    val pw = p.placedLengthMm.toFloat() * scale
+                    val ph = p.placedWidthMm.toFloat() * scale
+                    val isCut = p.placementKey in completedKeys
+                    val isHighlighted = p.placementKey == highlightedKey
+                    val baseColor = colorForPlacement(p)
+
+                    // Base part color fill
+                    drawRect(
+                        color = if (isCut) Color(0xFF16A34A).copy(alpha = 0.35f) else baseColor.copy(alpha = 0.78f),
+                        topLeft = Offset(px, py),
+                        size = Size(pw, ph)
+                    )
+
+                    // Diagonal cut-done hatch overlay for cut pieces
+                    if (isCut) {
+                        clipRect(left = px, top = py, right = px + pw, bottom = py + ph) {
+                            val step = 18f
+                            var hx = px - ph
+                            while (hx < px + pw + ph) {
+                                drawLine(
+                                    color = Color(0xFF14532D).copy(alpha = 0.45f),
+                                    start = Offset(hx, py + ph),
+                                    end = Offset(hx + ph, py),
+                                    strokeWidth = 2f
+                                )
+                                hx += step
+                            }
+                        }
+                    }
+
+                    // Crisp outline (highlighted amber/white glow if selected)
+                    drawRect(
+                        color = when {
+                            isHighlighted -> Color(0xFF111827)
+                            isCut -> Color(0xFF15803D)
+                            else -> Color(0xFF1F2937)
+                        },
+                        topLeft = Offset(px, py),
+                        size = Size(pw, ph),
+                        style = Stroke(width = if (isHighlighted) 5f else 2f)
+                    )
+
+                    // Label (#index + optional rotated icon + check mark) inside piece if wide enough
+                    if (pw > 26f && ph > 18f) {
+                        val badge = buildString {
+                            append("#${idx + 1}")
+                            if (p.rotated) append(" ↻")
+                            if (isCut) append(" ✓")
+                        }
+                        val labelText = if (pw > 95f && ph > 36f) {
+                            "$badge ${p.partName.take(14)}"
+                        } else {
+                            badge
+                        }
+                        val measured = textMeasurer.measure(
+                            text = AnnotatedString(labelText),
+                            style = TextStyle(
+                                color = if (isCut) Color(0xFF052E16) else Color.White,
+                                fontSize = if (pw > 70f) 10.sp else 8.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                        val tx = px + ((pw - measured.size.width) / 2f).coerceAtLeast(2f)
+                        val ty = py + ((ph - measured.size.height) / 2f).coerceAtLeast(2f)
+                        clipRect(left = px + 2f, top = py + 2f, right = px + pw - 2f, bottom = py + ph - 2f) {
+                            drawText(measured, topLeft = Offset(tx, ty))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Color-matched interactive cut checklist rows
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            sheet.placements.forEachIndexed { idx, p ->
+                val lStr = UnitConverter.format(p.placedLengthMm, uiState.activeUnit)
+                val wStr = UnitConverter.format(p.placedWidthMm, uiState.activeUnit)
+                val isCut = p.placementKey in completedKeys
+                val isHighlighted = p.placementKey == highlightedKey
+                val swatchColor = colorForPlacement(p)
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = when {
+                        isCut -> Color(0xFF16A34A).copy(alpha = 0.14f)
+                        isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (isHighlighted || isCut) {
+                                Modifier.border(
+                                    1.dp,
+                                    if (isCut) Color(0xFF16A34A) else MaterialTheme.colorScheme.primary,
+                                    RoundedCornerShape(10.dp)
+                                )
+                            } else Modifier
+                        )
+                        .clickable { onHighlight(p.placementKey) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape)
+                        )
+                        Text(
+                            text = "#${idx + 1}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = p.partName,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                textDecoration = if (isCut) TextDecoration.LineThrough else TextDecoration.None
+                            )
+                            Text(
+                                text = "$lStr × $wStr" + if (p.rotated) "  •  Rotated 90° ↻" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (p.rotated) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (isCut) {
+                            Text(
+                                text = stringResource(R.string.cut_done_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF15803D)
+                            )
+                        }
+                        Checkbox(
+                            checked = isCut,
+                            onCheckedChange = { onToggleCutChecked(p.placementKey) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("cut_check_${p.placementKey}")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

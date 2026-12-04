@@ -1,0 +1,333 @@
+<resources>
+    <string name="app_name">وڈ کرافٹ 3D</string>
+
+    <!-- Navigation & Common -->
+    <string name="nav_home">ہوم</string>
+    <string name="nav_new_design">نیا ڈیزائن</string>
+    <string name="nav_clients">کلائنٹس</string>
+    <string name="nav_settings">ریٹس</string>
+    <string name="action_back">واپس</string>
+    <string name="action_save">محفوظ کریں</string>
+    <string name="action_cancel">منسوخ</string>
+    <string name="action_delete">حذف کریں</string>
+    <string name="action_edit">ترمیم</string>
+    <string name="action_add">شامل کریں</string>
+    <string name="action_copy">کاپی محفوظ کریں</string>
+    <string name="action_duplicate">نقل بنائیں</string>
+    <string name="action_undo">ان ڈو</string>
+    <string name="action_redo">ری ڈو</string>
+    <string name="action_share">شیئر کریں</string>
+    <string name="action_apply">لاگو کریں</string>
+    <string name="action_close">بند کریں</string>
+    <string name="coming_soon_badge">جلد آرہا ہے</string>
+
+    <!-- Home Screen -->
+    <string name="home_subtitle">تھری ڈی فرنیچر ڈیزائن اور لاگت اسٹوڈیو</string>
+    <string name="home_start_new">نیا ڈیزائن شروع کریں</string>
+    <string name="home_recent_designs">حالیہ ڈیزائن</string>
+    <string name="home_upcoming_deliveries">آنے والی ڈیلیوریز</string>
+    <string name="home_stat_orders">جاری آرڈرز</string>
+    <string name="home_stat_quotes">زیر غور کوٹیشنز</string>
+    <string name="home_stat_designs">محفوظ ڈیزائن</string>
+    <string name="home_empty_designs">ابھی کوئی ڈیزائن موجود نہیں۔ الماری، میز یا دروازہ بنانے کے لیے نیا ڈیزائن شروع کریں۔</string>
+    <string name="home_empty_deliveries">کوئی ڈیلیوری تاریخ مقرر نہیں کی گئی۔</string>
+
+    <!-- New Design Screen -->
+    <string name="new_design_title">پروڈکٹ منتخب کریں</string>
+    <string name="product_almari">الماری / وارڈروب</string>
+    <string name="product_almari_desc">خانے، شیلف، دراز، ہینگر راڈ اور دروازے</string>
+    <string name="product_table">میز / ٹیبل</string>
+    <string name="product_table_desc">ٹاپ کی شکل، پائے، پٹیاں، دراز اور نچلی شیلف</string>
+    <string name="product_door">دروازہ مع چوکھٹ</string>
+    <string name="product_door_desc">پینل، فلش، جالی یا شیشے کا دروازہ مع چوکھٹ</string>
+    <string name="product_chair">کرسی</string>
+    <string name="product_stool">اسٹول</string>
+    <string name="product_bed">بیڈ</string>
+    <string name="product_window">کھڑکی مع فریم</string>
+    <string name="product_kitchen">کچن کیبنٹ</string>
+    <string name="product_rack">شیلف / ریک</string>
+    <string name="product_free_design">فری ڈیزائن ایڈیٹر</string>
+    <string name="product_free_design_desc">اپنی مرضی کے تختے، پائے، سنیپنگ اور مکمل 3D لے آؤٹ</string>
+    <string name="product_photo_design">تصویر سے ڈیزائن (AI)</string>
+    <string name="product_photo_design_desc">فرنیچر کی تصویر سے قابلِ ترمیم 3D لے آؤٹ بنائیں</string>
+    <string name="ai_badge">AI</string>
+    <string name="home_photo_ai_short">تصویر AI</string>
+    <string name="coming_soon_phase_2">فیز 2 میں دستیاب ہوگا</string>
+    <string name="coming_soon_phase_3">فیز 3 میں جلد آرہا ہے</string>
+    <string name="coming_soon_phase_4">فیز 4 میں جلد آرہا ہے</string>
+    <string name="design_name_label">ڈیزائن کا نام</string>
+    <string name="select_client_label">کلائنٹ اور آرڈر (اختیاری)</string>
+    <string name="create_and_open_3d">بنائیں اور 3D ایڈیٹر کھولیں</string>
+
+    <!-- Units -->
+    <string name="unit_ft_in_sutar">فٹ / انچ / سوتر</string>
+    <string name="unit_in_sutar">انچ / سوتر</string>
+    <string name="unit_mm">ملی میٹر (mm)</string>
+    <string name="unit_feet_short">فٹ</string>
+    <string name="unit_inch_short">انچ</string>
+    <string name="unit_sutar_short">سوتر</string>
+    <string name="unit_mm_short">ملی میٹر</string>
+    <string name="dim_height">اونچائی</string>
+    <string name="dim_width">چوڑائی</string>
+    <string name="dim_depth">گہرائی</string>
+    <string name="dim_thickness">تختے کی موٹائی</string>
+    <string name="dim_length">لمبائی</string>
+
+    <!-- 3D Editor -->
+    <string name="editor_title">3D ایڈیٹر</string>
+    <string name="view_3d">3D</string>
+    <string name="view_front">سامنے</string>
+    <string name="view_side">سائیڈ</string>
+    <string name="view_top">اوپر</string>
+    <string name="toggle_doors_open">دروازے کھولیں</string>
+    <string name="toggle_doors_close">دروازے بند کریں</string>
+    <string name="toggle_drawers_open">دراز کھولیں</string>
+    <string name="toggle_drawers_close">دراز بند کریں</string>
+    <string name="toggle_dimensions">پیمائش</string>
+    <string name="exploded_view">کھلا منظر</string>
+    <string name="toggle_fullscreen">فل اسکرین</string>
+    <string name="exit_fullscreen">فل اسکرین بند کریں</string>
+    <string name="capture_snapshot">تصویر لیں</string>
+    <string name="snapshot_saved">کوٹیشن کے لیے 3D تصویر محفوظ ہوگئی</string>
+    <string name="compartment_edit_btn">خانے / حصے کی ترمیم</string>
+    <string name="material_cost_btn">میٹریل اور لاگت</string>
+    <string name="cutting_layout_btn">کٹنگ لے آؤٹ</string>
+    <string name="quotation_btn">کوٹیشن PDF</string>
+    <string name="selected_part_title">منتخب حصہ</string>
+    <string name="tap_part_hint">میٹریل، موٹائی یا ایج بینڈنگ بدلنے کے لیے 3D میں کسی حصے کو ٹچ کریں</string>
+    <string name="cost_delta_label">فرق</string>
+    <string name="revision_notice">محفوظ کوٹیشن سے منسلک: تبدیلی سے نیا ریویژن %1$d بنے گا</string>
+    <string name="copy_created">نئی کاپی محفوظ ہوگئی</string>
+    <string name="shop_suggestion_title">شاپ رول تجویز</string>
+    <string name="add_partition_suggestion">پارٹیشن شامل کریں</string>
+    <string name="add_door_suggestion">دروازہ شامل کریں</string>
+    <string name="dismiss_suggestion">موجودہ برقرار رکھیں</string>
+    <string name="edge_banding_label">ایج بینڈنگ</string>
+    <string name="grain_direction_label">لکڑی کے ریشے کا رخ</string>
+
+    <!-- Compartment / Section Edit -->
+    <string name="compartment_screen_title">خانے کی ترمیم</string>
+    <string name="door_panel_screen_title">دروازہ اور چوکھٹ ترمیم</string>
+    <string name="table_parts_screen_title">میز کی ساخت کی ترمیم</string>
+    <string name="locked_label">لاک</string>
+    <string name="unlocked_label">ان لاک</string>
+    <string name="lock_width">چوڑائی لاک کریں</string>
+    <string name="unlock_width">چوڑائی ان لاک کریں</string>
+    <string name="add_compartment">نیا خانہ</string>
+    <string name="copy_compartment">خانہ کاپی</string>
+    <string name="remove_compartment">حذف</string>
+    <string name="shelves_count">شیلفیں</string>
+    <string name="drawers_count">دراز</string>
+    <string name="hanger_rod">ہینگر راڈ</string>
+    <string name="door_type_label">دروازے کی قسم</string>
+    <string name="door_count_label">دروازوں کی تعداد</string>
+    <string name="plus_1_inch">+1 انچ</string>
+    <string name="minus_1_inch">-1 انچ</string>
+    <string name="plus_1_sutar">+1 سوتر</string>
+    <string name="minus_1_sutar">-1 سوتر</string>
+    <string name="inner_balance_ok">اندرونی چوڑائی + تختے = کل چوڑائی</string>
+
+    <!-- Material & Cost -->
+    <string name="material_cost_title">میٹریل اور لاگت</string>
+    <string name="solid_wood_section">ٹھوس لکڑی (کیوبک فٹ)</string>
+    <string name="sheet_section">شیٹ میٹریل (کٹنگ کے مطابق)</string>
+    <string name="edge_banding_section">ایج بینڈنگ (رننگ فٹ)</string>
+    <string name="hardware_section">ہارڈویئر</string>
+    <string name="finishing_section">پالش اور فنشنگ (مربع فٹ)</string>
+    <string name="labour_section">مزدوری اور دیگر اخراجات</string>
+    <string name="wastage_percent">ضیاع %</string>
+    <string name="labour_mode_sqft">فی مربع فٹ</string>
+    <string name="labour_mode_day">یومیہ</string>
+    <string name="labour_mode_fixed">مقررہ</string>
+    <string name="transport_charges">کرایہ / ٹرانسپورٹ</string>
+    <string name="other_charges">دیگر اخراجات</string>
+    <string name="profit_percent">منافع %</string>
+    <string name="discount_amount">رعایت</string>
+    <string name="subtotal_label">ذیلی کل</string>
+    <string name="final_total_label">کل رقم</string>
+    <string name="save_quotation_snapshot">کوٹیشن محفوظ کریں</string>
+    <string name="quotation_saved_msg">موجودہ ریٹس کے ساتھ کوٹیشن محفوظ ہوگئی</string>
+
+    <!-- Cutting Layout -->
+    <string name="cutting_layout_title">شیٹ کٹنگ لے آؤٹ</string>
+    <string name="sheets_required">%1$d شیٹس درکار ہیں</string>
+    <string name="leftover_area">بچا ہوا حصہ: %1$s مربع فٹ (%2$d%% استعمال)</string>
+    <string name="sheet_number">شیٹ %1$d</string>
+    <string name="oversize_warning">یہ حصہ شیٹ کے سائز سے بڑا ہے!</string>
+    <string name="no_sheets_needed">اس ڈیزائن میں شیٹ میٹریل شامل نہیں (صرف ٹھوس لکڑی یا شیشہ)۔</string>
+
+    <!-- Quotation PDF -->
+    <string name="quotation_preview_title">کوٹیشن PDF پیش نظارہ</string>
+    <string name="pdf_client_mode">کلائنٹ PDF</string>
+    <string name="pdf_workshop_mode">ورکشاپ PDF</string>
+    <string name="pdf_client_desc">3D تصویر، پیمائش، کل قیمت، ایڈوانس، بقایا اور شرائط۔ منافع اور تفصیلی لاگت خفیہ رہتی ہے۔</string>
+    <string name="pdf_workshop_desc">مکمل کٹنگ لسٹ، کٹنگ ڈایاگرام، لکڑی CFT اور ہارڈویئر کی فہرست شامل ہے۔</string>
+    <string name="generate_and_share_pdf">PDF بنائیں اور شیئر کریں</string>
+    <string name="advance_amount">ایڈوانس</string>
+    <string name="balance_amount">بقایا</string>
+    <string name="delivery_date_label">ڈیلیوری کی تاریخ</string>
+    <string name="terms_label">شرائط و ضوابط</string>
+
+    <!-- Clients & Orders -->
+    <string name="clients_title">کلائنٹس اور آرڈرز</string>
+    <string name="add_client">نیا کلائنٹ</string>
+    <string name="client_name">کلائنٹ کا نام</string>
+    <string name="client_phone">فون نمبر</string>
+    <string name="client_address">پتہ</string>
+    <string name="add_order">نیا آرڈر</string>
+    <string name="order_status_quotation">کوٹیشن</string>
+    <string name="order_status_approved">منظور شدہ</string>
+    <string name="order_status_in_progress">تیاری جاری</string>
+    <string name="order_status_ready">تیار ہے</string>
+    <string name="order_status_delivered">ڈیلیور ہوگیا</string>
+    <string name="add_payment">ادائیگی درج کریں</string>
+    <string name="payment_is_advance">ایڈوانس کے طور پر درج کریں</string>
+    <string name="delivery_reminder">ڈیلیوری یاددہانی</string>
+    <string name="empty_clients">ابھی کوئی کلائنٹ شامل نہیں۔ نیا کلائنٹ شامل کریں۔</string>
+
+    <!-- Rates & Settings -->
+    <string name="settings_title">ریٹس اور سیٹنگز</string>
+    <string name="sample_rate_badge">نمونہ ریٹ</string>
+    <string name="sample_rates_disclaimer">پہلے سے موجود ریٹس صرف نمونہ ہیں۔ براہِ کرم اپنی مارکیٹ کے مطابق تبدیل کریں۔</string>
+    <string name="language_label">زبان</string>
+    <string name="language_english">English</string>
+    <string name="language_urdu">اردو (RTL)</string>
+    <string name="theme_label">تھیم</string>
+    <string name="theme_system">سسٹم</string>
+    <string name="theme_light">روشن لکڑی</string>
+    <string name="theme_dark">گہری لکڑی</string>
+    <string name="default_unit_label">بنیادی پیمائش یونٹ</string>
+    <string name="shop_profile_title">دکان کی معلومات</string>
+    <string name="shop_name_label">دکان / ورکشاپ کا نام</string>
+    <string name="shop_phone_label">فون نمبر</string>
+    <string name="shop_address_label">پتہ</string>
+    <string name="currency_symbol_label">کرنسی علامت</string>
+    <string name="shop_rules_title">شاپ رولز اور شیٹ سیٹنگز</string>
+    <string name="sheet_length_label">شیٹ کی لمبائی</string>
+    <string name="sheet_width_label">شیٹ کی چوڑائی</string>
+    <string name="saw_kerf_label">آری کا کٹ (Saw Kerf)</string>
+    <string name="edge_trim_label">کنارے کی صفائی (Trim)</string>
+    <string name="max_door_width_label">دروازے کی زیادہ سے زیادہ چوڑائی</string>
+    <string name="max_shelf_span_label">شیلف کی زیادہ سے زیادہ لمبائی</string>
+    <string name="backup_restore_title">آف لائن بیک اپ اور بحالی</string>
+    <string name="export_backup_btn">بیک اپ محفوظ کریں (.json)</string>
+    <string name="import_backup_btn">بیک اپ بحال کریں (.json)</string>
+    <string name="backup_success">بیک اپ کامیابی سے محفوظ ہوگیا</string>
+    <string name="restore_success">بیک اپ کامیابی سے بحال ہوگیا</string>
+    <string name="add_custom_rate">نیا میٹریل ریٹ شامل کریں</string>
+
+    <!-- Phase 2 Products & Editors -->
+    <string name="product_chair_desc">سیٹ کا سائز اور اونچائی، بیک اسٹائل، پٹیاں اور بازو</string>
+    <string name="product_stool_desc">چوکور یا گول سیٹ، اونچائی، پائے اور سپورٹ پٹیاں</string>
+    <string name="product_bed_desc">سنگل/کوئین/کنگ سائز، ہیڈ بورڈ، فٹ بورڈ، پٹیاں اور دراز</string>
+    <string name="product_window_desc">چوکھٹ، پینز، شیشہ، جالی اور حفاظتی گرل</string>
+    <string name="product_kitchen_desc">کچن یونٹس، شیلف، دراز، دروازے اور کاؤنٹر ٹاپ</string>
+    <string name="product_rack_desc">قطاریں، کالم اور بیک پینل</string>
+    <string name="chair_edit_title">کرسی کی ساخت کی ترمیم</string>
+    <string name="stool_edit_title">اسٹول کی ساخت کی ترمیم</string>
+    <string name="bed_edit_title">بیڈ کی ساخت کی ترمیم</string>
+    <string name="window_edit_title">کھڑکی کے پینز اور گرل ترمیم</string>
+    <string name="kitchen_edit_title">کچن یونٹس کی ترمیم</string>
+    <string name="rack_edit_title">ریک قطاریں اور کالم ترمیم</string>
+    <string name="add_kitchen_unit">نیا یونٹ</string>
+    <string name="copy_kitchen_unit">یونٹ کاپی</string>
+    <string name="countertop_size_label">کاؤنٹر ٹاپ سائز اور موٹائی</string>
+    <string name="add_row">نئی قطار</string>
+    <string name="add_column">نیا کالم</string>
+    <string name="add_pane">نیا پین</string>
+
+    <!-- Phase 3 Free Design Editor -->
+    <string name="free_design_starter_label">ابتدائی ڈھانچہ</string>
+    <string name="free_starter_box">سادہ باکس فریم</string>
+    <string name="free_starter_workbench">ورک بینچ / میز فریم</string>
+    <string name="free_starter_blank">خالی کینوس</string>
+    <string name="free_layout_btn">حصے اور لے آؤٹ</string>
+    <string name="free_design_edit_title">فری ڈیزائن لے آؤٹ</string>
+    <string name="convert_to_free_design">فری ڈیزائن میں کھولیں</string>
+    <string name="convert_free_design_msg">اس ٹیمپلیٹ کو فری ڈیزائن موڈ میں تبدیل کریں تاکہ آپ نئے تختے، پائے، شیشہ، دروازے شامل کر سکیں یا کسی بھی حصے کو آزادانہ حرکت اور سنیپ کر سکیں۔ آپ بعد میں ان ڈو کر سکتے ہیں۔</string>
+    <string name="add_custom_part">نیا حصہ شامل کریں</string>
+    <string name="part_preset_shelf">افقی شیلف / تختہ</string>
+    <string name="part_preset_partition">عمودی پارٹیشن / سائیڈ</string>
+    <string name="part_preset_back">بیک / فرنٹ پینل</string>
+    <string name="part_preset_leg">ٹھوس لکڑی کا پایا</string>
+    <string name="part_preset_rail_x">سامنے کی پٹی (بائیں-دائیں)</string>
+    <string name="part_preset_rail_z">سائیڈ پٹی (آگے-پیچھے)</string>
+    <string name="part_preset_door">قبضے والا دروازہ</string>
+    <string name="part_preset_sliding_door">سلائیڈنگ دروازہ</string>
+    <string name="part_preset_drawer">دراز مع باکس</string>
+    <string name="part_preset_rod">ہینگر راڈ</string>
+    <string name="part_preset_glass">شفاف شیشہ پینل</string>
+    <string name="part_preset_mirror">آئینہ پینل</string>
+    <string name="part_preset_jali">جالی / گرل پینل</string>
+    <string name="part_position_label">3D پوزیشن اور حرکت</string>
+    <string name="part_orientation_label">تختے کا رخ</string>
+    <string name="orient_flat">چپٹا (شیلف/ٹاپ)</string>
+    <string name="orient_side">کھڑی سائیڈ</string>
+    <string name="orient_front">سامنے کھڑا/دروازہ</string>
+    <string name="orient_rail_x">پٹی بائیں-دائیں</string>
+    <string name="orient_rail_z">پٹی آگے-پیچھے</string>
+    <string name="orient_flat_z">چپٹی پٹی آگے-پیچھے</string>
+    <string name="snap_settings_label">سمارٹ سنیپنگ</string>
+    <string name="snap_magnetic_toggle">مقناطیسی سنیپ</string>
+    <string name="snap_to_floor">فرش پر</string>
+    <string name="snap_to_left">بائیں ملائیں</string>
+    <string name="snap_to_right">دائیں ملائیں</string>
+    <string name="snap_on_top">اوپر رکھیں</string>
+    <string name="snap_under">نیچے ملائیں</string>
+    <string name="snap_front_flush">فرنٹ برابر</string>
+    <string name="snap_back_flush">بیک برابر</string>
+    <string name="snap_center_x">درمیان X</string>
+    <string name="snap_center_z">درمیان Z</string>
+    <string name="mirror_x">عکس (Mirror X)</string>
+    <string name="lock_part">حصہ لاک کریں</string>
+    <string name="unlock_part">حصہ ان لاک کریں</string>
+    <string name="part_name_label">حصے کا نام</string>
+    <string name="part_qty_label">تعداد</string>
+    <string name="empty_free_parts">ابھی کوئی حصہ موجود نہیں۔ تختے، پائے، دروازے یا دراز شامل کرنے کے لیے نیا حصہ شامل کریں دبائیں۔</string>
+
+    <!-- Phase 4 Photo to Design (AI) -->
+    <string name="photo_design_screen_title">تصویر سے ڈیزائن (AI)</string>
+    <string name="ai_estimate_banner_notice">انٹرنیٹ صرف AI تصویر تجزیہ کے لیے استعمال ہوتا ہے۔ AI پیمائش اور حصے صرف اندازے ہیں — کٹنگ یا کوٹیشن سے پہلے 3D میں ضرور تصدیق کریں۔</string>
+    <string name="ai_photo_preview_desc">منتخب فرنیچر تصویر</string>
+    <string name="ai_pick_photo_prompt">3D لے آؤٹ بنانے کے لیے گیلری سے تصویر منتخب کریں یا کیمرے سے لیں</string>
+    <string name="ai_choose_gallery">گیلری</string>
+    <string name="ai_take_photo">کیمرہ</string>
+    <string name="ai_hint_label">کارپینٹر نوٹس / پیمائش (اختیاری)</string>
+    <string name="ai_hint_placeholder">مثلاً 6 فٹ چوڑی 3 دروازوں والی الماری، 2 فٹ گہری</string>
+    <string name="ai_analyze_btn">AI سے تصویر کا تجزیہ کریں</string>
+    <string name="ai_analyzing_progress">تجزیہ جاری ہے…</string>
+    <string name="ai_analyzing_detail">ساخت، خانے، میٹریل اور پیمائش کا اندازہ لگایا جا رہا ہے…</string>
+    <string name="ai_streaming_chars">ڈیزائن تیار ہو رہا ہے (%1$d حروف)…</string>
+    <string name="ai_error_title">AI تجزیہ ناکام ہوگیا</string>
+    <string name="ai_retry_btn">دوبارہ کوشش کریں</string>
+    <string name="ai_result_title">AI ڈیزائن اندازہ</string>
+    <string name="ai_parts_hardware_summary">%1$d حصے  •  %2$d ہارڈویئر آئٹمز</string>
+    <string name="ai_verify_dimensions_label">پیمائش چیک اور درست کریں</string>
+    <string name="ai_open_in_3d_btn">محفوظ کریں اور 3D ایڈیٹر میں کھولیں</string>
+    <string name="editor_ai_estimate_notice">AI اندازہ — کٹنگ یا کوٹیشن سے پہلے 3D میں تمام پیمائش، موٹائی اور ہارڈویئر کی تصدیق کریں۔</string>
+
+    <!-- Product-Specific Add Part & CAD Upgrades -->
+    <string name="add_part_for_product">نیا حصہ — %1$s</string>
+    <string name="part_preset_table_top">میز کا ٹاپ</string>
+    <string name="part_preset_countertop">کاؤنٹر ٹاپ سلیب</string>
+    <string name="part_preset_bed_slat">بیڈ پٹی</string>
+    <string name="part_preset_headboard">ہیڈ بورڈ / فٹ بورڈ</string>
+    <string name="part_preset_chair_seat">سیٹ بورڈ</string>
+    <string name="part_preset_chair_backrest">بیک ریسٹ پٹی</string>
+    <string name="part_preset_grill_bar">حفاظتی گرل سلاخ</string>
+
+    <!-- Cutting Layout Enhancements -->
+    <string name="auto_rotate_cutting">آٹو روٹیٹ (کم ضیاع)</string>
+    <string name="cut_progress_summary">%1$d / %2$d کٹ مکمل</string>
+    <string name="usable_offcut_label">بچا ہوا ٹکڑا: %1$s × %2$s</string>
+    <string name="mark_cut_desc">کٹ مکمل نشان لگائیں</string>
+    <string name="cut_done_badge">کٹ مکمل ✓</string>
+
+    <!-- 3D Pan, Zoom, Wireframe & Edge Edit -->
+    <string name="zoom_selected_part">حصہ زوم</string>
+    <string name="reset_3d_view">مکمل ماڈل</string>
+    <string name="toggle_wireframe">وائر فریم</string>
+    <string name="toggle_edge_edit">کنارے سے سائز بدلیں</string>
+    <string name="gesture_hint_pan_zoom">1 انگلی: گھمائیں • 2 انگلیاں: ماڈل ہلائیں اور زوم • ڈبل ٹیپ: زوم</string>
+    <string name="edge_edit_hint">ونڈو کے کنارے کی طرح کسی بھی ہینڈل کو کھینچ کر سائز بدلیں</string>
+</resources>

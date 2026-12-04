@@ -1,0 +1,6 @@
+{
+  "name": "WoodCraft 3D",
+  "description": "Offline-first 3D carpentry design, smart parametric resize, sheet cutting layout optimizer, and client quotation app in Urdu and English.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

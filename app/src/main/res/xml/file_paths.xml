@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="shared_pdfs" path="quotations/" />
+    <cache-path name="shared_backups" path="backups/" />
+    <files-path name="design_previews" path="previews/" />
+    <files-path name="shop_assets" path="shop/" />
+    <cache-path name="ai_photos" path="ai_photos/" />
+</paths>

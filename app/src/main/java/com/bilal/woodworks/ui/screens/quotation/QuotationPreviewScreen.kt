@@ -1,0 +1,226 @@
+package com.bilal.woodworks.ui.screens.quotation
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.bilal.woodworks.R
+import com.bilal.woodworks.data.local.prefs.AppSettings
+import com.bilal.woodworks.data.pdf.PdfQuotationGenerator
+import com.bilal.woodworks.data.pdf.QuotationPdfType
+import com.bilal.woodworks.domain.units.UnitConverter
+import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import com.bilal.woodworks.ui.viewmodel.EditorViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuotationPreviewScreen(
+    uiState: EditorUiState,
+    settings: AppSettings,
+    viewModel: EditorViewModel,
+    onBack: () -> Unit
+) {
+    val design = uiState.design
+    val cost = uiState.costBreakdown
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var pdfType by remember { mutableStateOf(QuotationPdfType.CLIENT) }
+    var terms by remember(settings.defaultTerms) { mutableStateOf(settings.defaultTerms) }
+    var advanceInput by remember(uiState.advancePaid) { mutableStateOf(uiState.advancePaid.roundToInt().toString()) }
+    var isGenerating by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.quotation_preview_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        if (design == null || cost == null) {
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            return@Scaffold
+        }
+
+        val cur = settings.currencySymbol
+        val advance = advanceInput.toDoubleOrNull() ?: 0.0
+        val balance = (cost.finalTotal - advance).coerceAtLeast(0.0)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Mode Switcher: Client PDF vs Workshop PDF
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                FilterChip(
+                    selected = pdfType == QuotationPdfType.CLIENT,
+                    onClick = { pdfType = QuotationPdfType.CLIENT },
+                    label = { Text(stringResource(R.string.pdf_client_mode)) },
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                )
+                FilterChip(
+                    selected = pdfType == QuotationPdfType.WORKSHOP,
+                    onClick = { pdfType = QuotationPdfType.WORKSHOP },
+                    label = { Text(stringResource(R.string.pdf_workshop_mode)) },
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                )
+            }
+
+            Text(
+                text = if (pdfType == QuotationPdfType.CLIENT) stringResource(R.string.pdf_client_desc)
+                else stringResource(R.string.pdf_workshop_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // Preview Summary Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(settings.shopName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("${settings.shopPhone} • ${settings.shopAddress}", style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    Text(design.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "W: ${UnitConverter.format(design.spec.overallWidthMm, uiState.activeUnit)} × " +
+                            "H: ${UnitConverter.format(design.spec.overallHeightMm, uiState.activeUnit)} × " +
+                            "D: ${UnitConverter.format(design.spec.overallDepthMm, uiState.activeUnit)}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    uiState.linkedClient?.let { c ->
+                        Text("Client: ${c.name} (${c.phone})", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    HorizontalDivider()
+
+                    if (pdfType == QuotationPdfType.CLIENT) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(R.string.final_total_label), fontWeight = FontWeight.Bold)
+                            Text("$cur ${cost.finalTotal.roundToInt()}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(R.string.advance_amount))
+                            Text("$cur ${advance.roundToInt()}")
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(R.string.balance_amount), fontWeight = FontWeight.SemiBold)
+                            Text("$cur ${balance.roundToInt()}", fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Text("Cutting List Items: ${design.parts.size}", fontWeight = FontWeight.SemiBold)
+                        cost.sheetLines.forEach { s ->
+                            Text("• ${s.materialName}: ${s.sheetsRequired} sheets", style = MaterialTheme.typography.bodySmall)
+                        }
+                        cost.solidWoodLines.forEach { w ->
+                            Text("• ${w.materialName}: ${String.format("%.2f", w.billableCft)} CFT", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("Hardware items: ${cost.hardwareLines.size}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            if (pdfType == QuotationPdfType.CLIENT) {
+                OutlinedTextField(
+                    value = advanceInput,
+                    onValueChange = { advanceInput = it },
+                    label = { Text(stringResource(R.string.advance_amount)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = terms,
+                    onValueChange = { terms = it },
+                    label = { Text(stringResource(R.string.terms_label)) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Button(
+                onClick = {
+                    isGenerating = true
+                    scope.launch {
+                        // Freeze quotation snapshot first
+                        viewModel.saveQuotationSnapshot(terms)
+                        val pdfFile = withContext(Dispatchers.IO) {
+                            PdfQuotationGenerator.generatePdf(
+                                context = context,
+                                pdfType = pdfType,
+                                settings = settings,
+                                design = design,
+                                breakdown = cost,
+                                cuttingResult = uiState.cuttingResult,
+                                unitSystem = uiState.activeUnit,
+                                client = uiState.linkedClient,
+                                order = uiState.linkedOrder,
+                                advancePaid = advance,
+                                previewImagePath = uiState.designEntity?.previewImagePath,
+                                terms = terms
+                            )
+                        }
+                        isGenerating = false
+                        val uri = FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            pdfFile
+                        )
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/pdf"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, "${design.title} - ${settings.shopName}")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.action_share)))
+                    }
+                },
+                enabled = !isGenerating,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 52.dp)
+                    .testTag("generate_share_pdf_btn")
+            ) {
+                if (isGenerating) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.generate_and_share_pdf))
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Default.Share, contentDescription = null)
+                }
+            }
+        }
+    }
+}
