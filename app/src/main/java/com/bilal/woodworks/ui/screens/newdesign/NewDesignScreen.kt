@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.ClientEntity
@@ -26,6 +27,7 @@ import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.components.UnitDimensionInput
 import com.bilal.woodworks.ui.components.UnitSelectorRow
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NewDesignScreen(
     defaultUnit: UnitSystem,
@@ -107,6 +109,7 @@ fun NewDesignScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -318,9 +321,10 @@ fun NewDesignScreen(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CustomStarterMode.entries.forEach { mode ->
                     val label = when (mode) {
@@ -338,7 +342,7 @@ fun NewDesignScreen(
                                 thicknessMm = 25.4
                             }
                         },
-                        label = { Text(label) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("starter_${mode.name.lowercase()}")
@@ -360,6 +364,7 @@ fun NewDesignScreen(
                     customStarterMode
                 )
             },
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 52.dp)
@@ -367,7 +372,12 @@ fun NewDesignScreen(
         ) {
             Icon(Icons.Default.ViewInAr, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.create_and_open_3d))
+            Text(
+                stringResource(R.string.create_and_open_3d),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

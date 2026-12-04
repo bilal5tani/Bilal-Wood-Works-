@@ -328,6 +328,51 @@
     <string name="reset_3d_view">Reset View</string>
     <string name="toggle_wireframe">Wireframe</string>
     <string name="toggle_edge_edit">Resize Edges</string>
+    <string name="toggle_move_part">Move 3D</string>
     <string name="gesture_hint_pan_zoom">1 finger: Orbit • 2 fingers: Move &amp; Zoom • Double-tap part: Focus</string>
     <string name="edge_edit_hint">Drag any colored edge grip like a window border to resize</string>
+    <string name="move_part_hint">Drag Red (X), Green (Y), Blue (Z) arrows or center handle to move part</string>
+
+    <!-- 3ds Max Material Palette & Auto/Manual Adjust -->
+    <string name="create_materials_title">3D Material &amp; Object Builder</string>
+    <string name="auto_fit_new_parts">Auto-Adjust to Product</string>
+    <string name="manual_place_new_parts">Manual Place &amp; Move</string>
+    <string name="auto_adjust_part">Auto-Adjust</string>
+    <string name="more_product_parts">Product Parts</string>
+    <string name="manual_xyz_pos">Manual 3D Position (X / Y / Z)</string>
+    <string name="apply_position">Apply Move</string>
+    <string name="prim_length_wood">Length (Wood)</string>
+    <string name="prim_post_leg">Post / Leg</string>
+    <string name="prim_plywood">Plywood</string>
+    <string name="prim_mdf">MDF Sheet</string>
+    <string name="prim_laminate_uv">UV / Laminate</string>
+    <string name="prim_pvc_sheet">PVC Sheet</string>
+    <string name="prim_pvc_patti">PVC Patti</string>
+    <string name="prim_back_6mm">Back 6mm</string>
+    <string name="prim_glass">Glass</string>
+    <string name="prim_mirror">Mirror</string>
+    <string name="prim_jali">Jali / Grill</string>
+    <string name="prim_rod">SS Rod</string>
+
+    <!-- In-Viewer Tool Tray, Improved Move Arrows & Viewer Settings -->
+    <string name="viewer_tools_tray">Tools</string>
+    <string name="viewer_show_tray">Show Tools</string>
+    <string name="viewer_hide_tray">Hide Tools</string>
+    <string name="tool_orbit_select">Select / Orbit</string>
+    <string name="viewer_settings_title">3D Viewer Settings</string>
+    <string name="viewer_settings_btn">Settings</string>
+    <string name="viewer_grid_toggle">Show 3D Floor Grid</string>
+    <string name="viewer_grid_short">Grid</string>
+    <string name="viewer_grid_spacing">Grid Cell Spacing</string>
+    <string name="viewer_axes_toggle">Show Origin Axes (X / Y / Z)</string>
+    <string name="viewer_dimensions_toggle">Show Dimensions HUD</string>
+    <string name="viewer_theme_label">Viewport Background Theme</string>
+    <string name="viewer_theme_warm">Warm Studio</string>
+    <string name="viewer_theme_light">Clean CAD</string>
+    <string name="viewer_theme_dark">Dark Studio</string>
+    <string name="viewer_lighting_label">Studio Lighting Brightness</string>
+    <string name="viewer_sensitivity_label">Orbit &amp; Pan Sensitivity</string>
+    <string name="viewer_snap_label">Magnetic Snap (Free Design)</string>
+    <string name="move_step_label">Step</string>
+    <string name="move_nudge_hint">Drag 3D arrows or tap precision arrows below</string>
 </resources>

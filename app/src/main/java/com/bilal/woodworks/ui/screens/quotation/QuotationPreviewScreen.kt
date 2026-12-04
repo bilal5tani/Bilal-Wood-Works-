@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.bilal.woodworks.R
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun QuotationPreviewScreen(
     uiState: EditorUiState,
@@ -82,18 +83,22 @@ fun QuotationPreviewScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Mode Switcher: Client PDF vs Workshop PDF
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 FilterChip(
                     selected = pdfType == QuotationPdfType.CLIENT,
                     onClick = { pdfType = QuotationPdfType.CLIENT },
-                    label = { Text(stringResource(R.string.pdf_client_mode)) },
-                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                    label = { Text(stringResource(R.string.pdf_client_mode), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 )
                 FilterChip(
                     selected = pdfType == QuotationPdfType.WORKSHOP,
                     onClick = { pdfType = QuotationPdfType.WORKSHOP },
-                    label = { Text(stringResource(R.string.pdf_workshop_mode)) },
-                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                    label = { Text(stringResource(R.string.pdf_workshop_mode), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 )
             }
 
@@ -206,6 +211,7 @@ fun QuotationPreviewScreen(
                     }
                 },
                 enabled = !isGenerating,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 52.dp)
@@ -216,7 +222,12 @@ fun QuotationPreviewScreen(
                 } else {
                     Icon(Icons.Default.PictureAsPdf, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.generate_and_share_pdf))
+                    Text(
+                        stringResource(R.string.generate_and_share_pdf),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(Modifier.width(6.dp))
                     Icon(Icons.Default.Share, contentDescription = null)
                 }

@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.bilal.woodworks.data.local.db.*
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.data.local.prefs.SettingsDataStore
+import com.bilal.woodworks.data.local.prefs.ViewportTheme
 import com.bilal.woodworks.domain.calc.CostBreakdown
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.DesignModel
@@ -64,6 +65,26 @@ class WoodCraftRepository(
     val ratesFlow: Flow<List<MaterialRateEntity>> = db.materialRateDao().observeAll()
     val shopRulesFlow: Flow<List<ShopRuleEntity>> = db.shopRuleDao().observeAll()
     val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
+
+    suspend fun updateViewerSettings(
+        showGrid: Boolean? = null,
+        gridSpacingMm: Int? = null,
+        showAxes: Boolean? = null,
+        showDimensions: Boolean? = null,
+        viewportTheme: ViewportTheme? = null,
+        lightingBrightness: Float? = null,
+        cameraSensitivity: Float? = null
+    ) {
+        settingsStore.updateViewerSettings(
+            showGrid = showGrid,
+            gridSpacingMm = gridSpacingMm,
+            showAxes = showAxes,
+            showDimensions = showDimensions,
+            viewportTheme = viewportTheme,
+            lightingBrightness = lightingBrightness,
+            cameraSensitivity = cameraSensitivity
+        )
+    }
 
     val domainRatesMapFlow: Flow<Map<String, MaterialRateInfo>> = ratesFlow.map { list ->
         list.associate { entity ->

@@ -5,6 +5,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.bilal.woodworks.domain.units.UnitSystem
@@ -17,6 +19,13 @@ import kotlinx.serialization.Serializable
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "woodcraft_prefs")
 
 @Serializable
+enum class ViewportTheme {
+    WARM_STUDIO,
+    LIGHT_CAD,
+    DARK_STUDIO
+}
+
+@Serializable
 data class AppSettings(
     val isUrdu: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.LIGHT,
@@ -26,7 +35,14 @@ data class AppSettings(
     val shopAddress: String = "Furniture Market, Main Road",
     val shopLogoPath: String? = null,
     val currencySymbol: String = "Rs.",
-    val defaultTerms: String = "50% advance to start work. Balance on delivery. Delivery timeline 12-15 working days."
+    val defaultTerms: String = "50% advance to start work. Balance on delivery. Delivery timeline 12-15 working days.",
+    val viewerShowGrid: Boolean = true,
+    val viewerGridSpacingMm: Int = 150,
+    val viewerShowAxes: Boolean = true,
+    val viewerShowDimensions: Boolean = true,
+    val viewerTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
+    val viewerLightingBrightness: Float = 1.0f,
+    val viewerCameraSensitivity: Float = 1.0f
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -41,6 +57,13 @@ class SettingsDataStore(private val context: Context) {
         val SHOP_LOGO_PATH = stringPreferencesKey("shop_logo_path")
         val CURRENCY_SYMBOL = stringPreferencesKey("currency_symbol")
         val DEFAULT_TERMS = stringPreferencesKey("default_terms")
+        val VIEWER_SHOW_GRID = booleanPreferencesKey("viewer_show_grid")
+        val VIEWER_GRID_SPACING_MM = intPreferencesKey("viewer_grid_spacing_mm")
+        val VIEWER_SHOW_AXES = booleanPreferencesKey("viewer_show_axes")
+        val VIEWER_SHOW_DIMENSIONS = booleanPreferencesKey("viewer_show_dimensions")
+        val VIEWER_THEME = stringPreferencesKey("viewer_theme")
+        val VIEWER_LIGHTING_BRIGHTNESS = floatPreferencesKey("viewer_lighting_brightness")
+        val VIEWER_CAMERA_SENSITIVITY = floatPreferencesKey("viewer_camera_sensitivity")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -56,7 +79,15 @@ class SettingsDataStore(private val context: Context) {
             shopLogoPath = prefs[Keys.SHOP_LOGO_PATH],
             currencySymbol = prefs[Keys.CURRENCY_SYMBOL] ?: "Rs.",
             defaultTerms = prefs[Keys.DEFAULT_TERMS]
-                ?: "50% advance to start work. Balance on delivery. Delivery timeline 12-15 working days."
+                ?: "50% advance to start work. Balance on delivery. Delivery timeline 12-15 working days.",
+            viewerShowGrid = prefs[Keys.VIEWER_SHOW_GRID] ?: true,
+            viewerGridSpacingMm = (prefs[Keys.VIEWER_GRID_SPACING_MM] ?: 150).coerceIn(25, 600),
+            viewerShowAxes = prefs[Keys.VIEWER_SHOW_AXES] ?: true,
+            viewerShowDimensions = prefs[Keys.VIEWER_SHOW_DIMENSIONS] ?: true,
+            viewerTheme = prefs[Keys.VIEWER_THEME]?.let { runCatching { ViewportTheme.valueOf(it) }.getOrNull() }
+                ?: ViewportTheme.WARM_STUDIO,
+            viewerLightingBrightness = (prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] ?: 1.0f).coerceIn(0.6f, 1.5f),
+            viewerCameraSensitivity = (prefs[Keys.VIEWER_CAMERA_SENSITIVITY] ?: 1.0f).coerceIn(0.5f, 1.8f)
         )
     }
 
@@ -72,6 +103,26 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setDefaultUnit(unit: UnitSystem) {
         context.dataStore.edit { it[Keys.DEFAULT_UNIT] = unit.name }
+    }
+
+    suspend fun updateViewerSettings(
+        showGrid: Boolean? = null,
+        gridSpacingMm: Int? = null,
+        showAxes: Boolean? = null,
+        showDimensions: Boolean? = null,
+        viewportTheme: ViewportTheme? = null,
+        lightingBrightness: Float? = null,
+        cameraSensitivity: Float? = null
+    ) {
+        context.dataStore.edit { prefs ->
+            showGrid?.let { prefs[Keys.VIEWER_SHOW_GRID] = it }
+            gridSpacingMm?.let { prefs[Keys.VIEWER_GRID_SPACING_MM] = it.coerceIn(25, 600) }
+            showAxes?.let { prefs[Keys.VIEWER_SHOW_AXES] = it }
+            showDimensions?.let { prefs[Keys.VIEWER_SHOW_DIMENSIONS] = it }
+            viewportTheme?.let { prefs[Keys.VIEWER_THEME] = it.name }
+            lightingBrightness?.let { prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] = it.coerceIn(0.6f, 1.5f) }
+            cameraSensitivity?.let { prefs[Keys.VIEWER_CAMERA_SENSITIVITY] = it.coerceIn(0.5f, 1.8f) }
+        }
     }
 
     suspend fun updateShopProfile(
@@ -103,6 +154,13 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.CURRENCY_SYMBOL] = settings.currencySymbol
             prefs[Keys.DEFAULT_TERMS] = settings.defaultTerms
             if (settings.shopLogoPath != null) prefs[Keys.SHOP_LOGO_PATH] = settings.shopLogoPath
+            prefs[Keys.VIEWER_SHOW_GRID] = settings.viewerShowGrid
+            prefs[Keys.VIEWER_GRID_SPACING_MM] = settings.viewerGridSpacingMm
+            prefs[Keys.VIEWER_SHOW_AXES] = settings.viewerShowAxes
+            prefs[Keys.VIEWER_SHOW_DIMENSIONS] = settings.viewerShowDimensions
+            prefs[Keys.VIEWER_THEME] = settings.viewerTheme.name
+            prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] = settings.viewerLightingBrightness
+            prefs[Keys.VIEWER_CAMERA_SENSITIVITY] = settings.viewerCameraSensitivity
         }
     }
 }

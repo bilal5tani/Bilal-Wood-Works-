@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -182,6 +183,7 @@ fun PhotoDesignScreen(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
@@ -189,7 +191,12 @@ fun PhotoDesignScreen(
                         ) {
                             Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.ai_choose_gallery), maxLines = 1)
+                            Text(
+                                stringResource(R.string.ai_choose_gallery),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
                         OutlinedButton(
@@ -198,6 +205,7 @@ fun PhotoDesignScreen(
                                 pendingCameraUri = uri
                                 takePictureLauncher.launch(uri)
                             },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
@@ -205,7 +213,12 @@ fun PhotoDesignScreen(
                         ) {
                             Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.ai_take_photo), maxLines = 1)
+                            Text(
+                                stringResource(R.string.ai_take_photo),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -271,6 +284,7 @@ fun PhotoDesignScreen(
             Button(
                 onClick = { viewModel.analyzeSelectedPhoto(isUrdu = isUrdu) },
                 enabled = state.selectedBitmap != null && !isLoading,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 52.dp)
@@ -280,7 +294,10 @@ fun PhotoDesignScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (isLoading) stringResource(R.string.ai_analyzing_progress)
-                    else stringResource(R.string.ai_analyze_btn)
+                    else stringResource(R.string.ai_analyze_btn),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 

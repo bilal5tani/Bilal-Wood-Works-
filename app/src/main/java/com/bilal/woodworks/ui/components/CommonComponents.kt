@@ -275,6 +275,7 @@ fun BlockedReasonBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShopSuggestionBanner(
     suggestion: ShopRuleSuggestion,
@@ -312,25 +313,32 @@ fun ShopSuggestionBanner(
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 if (suggestion.type != SuggestionType.PART_EXCEEDS_SHEET) {
                     Button(
                         onClick = onAccept,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text(
                             if (suggestion.type == SuggestionType.DOOR_TOO_WIDE)
                                 stringResource(R.string.add_door_suggestion)
                             else
-                                stringResource(R.string.add_partition_suggestion)
+                                stringResource(R.string.add_partition_suggestion),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
                 OutlinedButton(
                     onClick = onDismiss,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text(stringResource(R.string.dismiss_suggestion))
+                    Text(stringResource(R.string.dismiss_suggestion), maxLines = 1, softWrap = false)
                 }
             }
         }

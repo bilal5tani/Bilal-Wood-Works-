@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.bilal.woodworks.data.local.db.*
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.data.local.prefs.SettingsDataStore
+import com.bilal.woodworks.data.local.prefs.ViewportTheme
 import com.bilal.woodworks.data.repository.WoodCraftRepository
 import com.bilal.woodworks.domain.calc.*
 import com.bilal.woodworks.domain.model.*
@@ -274,8 +275,15 @@ data class EditorUiState(
     val activeUnit: UnitSystem = UnitSystem.FEET_INCHES_SUTAR,
     val isWireframeMode: Boolean = false,
     val isEdgeEditMode: Boolean = false,
+    val isMovePartMode: Boolean = false,
     val focusPartTrigger: Int = 0,
-    val resetCameraTrigger: Int = 0
+    val resetCameraTrigger: Int = 0,
+    val viewerShowGrid: Boolean = true,
+    val viewerGridSpacingMm: Int = 150,
+    val viewerShowAxes: Boolean = true,
+    val viewerTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
+    val viewerLightingBrightness: Float = 1.0f,
+    val viewerCameraSensitivity: Float = 1.0f
 )
 
 class EditorViewModel(
@@ -301,7 +309,18 @@ class EditorViewModel(
     init {
         viewModelScope.launch {
             settings.collect { s ->
-                _state.update { it.copy(activeUnit = s.defaultUnit) }
+                _state.update {
+                    it.copy(
+                        activeUnit = s.defaultUnit,
+                        showDimensions = s.viewerShowDimensions,
+                        viewerShowGrid = s.viewerShowGrid,
+                        viewerGridSpacingMm = s.viewerGridSpacingMm,
+                        viewerShowAxes = s.viewerShowAxes,
+                        viewerTheme = s.viewerTheme,
+                        viewerLightingBrightness = s.viewerLightingBrightness,
+                        viewerCameraSensitivity = s.viewerCameraSensitivity
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -682,13 +701,54 @@ class EditorViewModel(
         applyMutation(converted)
     }
 
-    fun addFreePart(preset: FreePartPreset) {
+    fun addFreePart(preset: FreePartPreset, autoAdjust: Boolean = true) {
         val current = _state.value.design ?: return
-        val (outcome, addedId) = FreeDesignEngine.addPartFromPreset(current, preset, shopRules.value)
+        val (outcome, addedId) = FreeDesignEngine.addPartFromPreset(
+            design = current,
+            preset = preset,
+            rules = shopRules.value,
+            autoAdjustToProduct = autoAdjust
+        )
         handleOutcome(outcome)
         if (outcome is ResizeOutcome.Success && addedId != null) {
-            _state.update { it.copy(selectedPartId = addedId) }
+            _state.update {
+                it.copy(
+                    selectedPartId = addedId,
+                    isMovePartMode = if (!autoAdjust) true else it.isMovePartMode,
+                    isEdgeEditMode = if (!autoAdjust) false else it.isEdgeEditMode
+                )
+            }
         }
+    }
+
+    fun addFreePrimitive(primitive: FreePrimitiveType, autoAdjust: Boolean = true) {
+        val current = _state.value.design ?: return
+        val (outcome, addedId) = FreeDesignEngine.addPrimitivePart(
+            design = current,
+            primitive = primitive,
+            rules = shopRules.value,
+            autoAdjustToProduct = autoAdjust
+        )
+        handleOutcome(outcome)
+        if (outcome is ResizeOutcome.Success && addedId != null) {
+            _state.update {
+                it.copy(
+                    selectedPartId = addedId,
+                    isMovePartMode = if (!autoAdjust) true else it.isMovePartMode,
+                    isEdgeEditMode = if (!autoAdjust) false else it.isEdgeEditMode
+                )
+            }
+        }
+    }
+
+    fun autoAdjustFreePart(partId: String) {
+        val current = _state.value.design ?: return
+        handleOutcome(FreeDesignEngine.autoAdjustPartToProduct(current, partId, shopRules.value))
+    }
+
+    fun moveFreePartTo(partId: String, xMm: Double, yMm: Double, zMm: Double) {
+        val current = _state.value.design ?: return
+        handleOutcome(FreeDesignEngine.movePartTo(current, partId, xMm, yMm, zMm, shopRules.value))
     }
 
     fun updateFreePartGeometry(
@@ -858,11 +918,50 @@ class EditorViewModel(
     }
 
     fun toggleDimensions() {
-        _state.update { it.copy(showDimensions = !it.showDimensions) }
+        val next = !_state.value.showDimensions
+        _state.update { it.copy(showDimensions = next) }
+        viewModelScope.launch { repository.updateViewerSettings(showDimensions = next) }
+    }
+
+    fun setViewerShowGrid(show: Boolean) {
+        _state.update { it.copy(viewerShowGrid = show) }
+        viewModelScope.launch { repository.updateViewerSettings(showGrid = show) }
+    }
+
+    fun setViewerGridSpacingMm(spacingMm: Int) {
+        val clamped = spacingMm.coerceIn(25, 600)
+        _state.update { it.copy(viewerGridSpacingMm = clamped) }
+        viewModelScope.launch { repository.updateViewerSettings(gridSpacingMm = clamped) }
+    }
+
+    fun setViewerShowAxes(show: Boolean) {
+        _state.update { it.copy(viewerShowAxes = show) }
+        viewModelScope.launch { repository.updateViewerSettings(showAxes = show) }
+    }
+
+    fun setViewerTheme(theme: ViewportTheme) {
+        _state.update { it.copy(viewerTheme = theme) }
+        viewModelScope.launch { repository.updateViewerSettings(viewportTheme = theme) }
+    }
+
+    fun setViewerLightingBrightness(brightness: Float) {
+        val clamped = brightness.coerceIn(0.6f, 1.5f)
+        _state.update { it.copy(viewerLightingBrightness = clamped) }
+        viewModelScope.launch { repository.updateViewerSettings(lightingBrightness = clamped) }
+    }
+
+    fun setViewerCameraSensitivity(sensitivity: Float) {
+        val clamped = sensitivity.coerceIn(0.5f, 1.8f)
+        _state.update { it.copy(viewerCameraSensitivity = clamped) }
+        viewModelScope.launch { repository.updateViewerSettings(cameraSensitivity = clamped) }
     }
 
     fun setCameraPreset(preset: CameraPreset) {
         _state.update { it.copy(cameraPreset = preset) }
+    }
+
+    fun selectOrbitTool() {
+        _state.update { it.copy(isEdgeEditMode = false, isMovePartMode = false) }
     }
 
     fun toggleWireframeMode() {
@@ -870,7 +969,23 @@ class EditorViewModel(
     }
 
     fun toggleEdgeEditMode() {
-        _state.update { it.copy(isEdgeEditMode = !it.isEdgeEditMode) }
+        _state.update {
+            val next = !it.isEdgeEditMode
+            it.copy(
+                isEdgeEditMode = next,
+                isMovePartMode = if (next) false else it.isMovePartMode
+            )
+        }
+    }
+
+    fun toggleMovePartMode() {
+        _state.update {
+            val next = !it.isMovePartMode
+            it.copy(
+                isMovePartMode = next,
+                isEdgeEditMode = if (next) false else it.isEdgeEditMode
+            )
+        }
     }
 
     fun requestZoomToSelectedPart() {

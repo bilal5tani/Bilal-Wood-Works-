@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.*
@@ -45,6 +46,7 @@ fun ClientsOrdersScreen(
     var showAddClient by remember { mutableStateOf(false) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.statusBars,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddClient = true },
@@ -139,7 +141,7 @@ fun ClientsOrdersScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ClientDetailScreen(
     client: ClientEntity?,
@@ -253,18 +255,34 @@ fun ClientDetailScreen(
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Button(
                                 onClick = { onNewDesignForOrder(order.id) },
-                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text(stringResource(R.string.home_start_new), maxLines = 1)
+                                Text(
+                                    stringResource(R.string.home_start_new),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             FilledTonalButton(
                                 onClick = { paymentOrderTarget = order },
-                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text(stringResource(R.string.add_payment), maxLines = 1)
+                                Text(
+                                    stringResource(R.string.add_payment),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }

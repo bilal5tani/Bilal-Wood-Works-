@@ -29,13 +29,153 @@ import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FreeMaterialPaletteCard(
+    autoAdjustNewParts: Boolean,
+    onAutoAdjustChange: (Boolean) -> Unit,
+    onAddPrimitive: (FreePrimitiveType, Boolean) -> Unit,
+    onOpenProductPresets: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val items = listOf(
+        Triple(FreePrimitiveType.LENGTH_TIMBER, R.string.prim_length_wood, Icons.Default.Straighten),
+        Triple(FreePrimitiveType.POST_LEG, R.string.prim_post_leg, Icons.Default.ViewWeek),
+        Triple(FreePrimitiveType.PLYWOOD_SHEET, R.string.prim_plywood, Icons.Default.Layers),
+        Triple(FreePrimitiveType.MDF_SHEET, R.string.prim_mdf, Icons.Default.ViewAgenda),
+        Triple(FreePrimitiveType.LAMINATE_UV_SHEET, R.string.prim_laminate_uv, Icons.Default.AutoAwesomeMosaic),
+        Triple(FreePrimitiveType.PVC_SHEET, R.string.prim_pvc_sheet, Icons.Default.Shield),
+        Triple(FreePrimitiveType.PVC_TRIM_STRIP, R.string.prim_pvc_patti, Icons.Default.HorizontalRule),
+        Triple(FreePrimitiveType.BACK_SHEET_6MM, R.string.prim_back_6mm, Icons.Default.CheckBoxOutlineBlank),
+        Triple(FreePrimitiveType.GLASS_PANEL, R.string.prim_glass, Icons.Default.Window),
+        Triple(FreePrimitiveType.MIRROR_PANEL, R.string.prim_mirror, Icons.Default.Flip),
+        Triple(FreePrimitiveType.JALI_PANEL, R.string.prim_jali, Icons.Default.GridOn),
+        Triple(FreePrimitiveType.HARDWARE_ROD, R.string.prim_rod, Icons.Default.LinearScale)
+    )
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Default.Widgets,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.create_materials_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                FilledTonalButton(
+                    onClick = onOpenProductPresets,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("palette_more_parts_btn")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        stringResource(R.string.more_product_parts),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Auto-Adjust vs Manual Place toggle
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilterChip(
+                    selected = autoAdjustNewParts,
+                    onClick = { onAutoAdjustChange(true) },
+                    leadingIcon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = {
+                        Text(
+                            stringResource(R.string.auto_fit_new_parts),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("mode_auto_adjust_parts")
+                )
+                FilterChip(
+                    selected = !autoAdjustNewParts,
+                    onClick = { onAutoAdjustChange(false) },
+                    leadingIcon = { Icon(Icons.Default.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = {
+                        Text(
+                            stringResource(R.string.manual_place_new_parts),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("mode_manual_place_parts")
+                )
+            }
+
+            // Separate buttons for every core material / 3ds Max-style primitive
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items.forEach { (primitive, labelRes, icon) ->
+                    OutlinedButton(
+                        onClick = { onAddPrimitive(primitive, autoAdjustNewParts) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("prim_${primitive.name.lowercase()}")
+                    ) {
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(labelRes),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddFreePartPresetDialog(
     productType: ProductType = ProductType.CUSTOM,
     starterMode: CustomStarterMode = CustomStarterMode.BLANK,
+    initialAutoAdjust: Boolean = true,
     onDismiss: () -> Unit,
-    onSelectPreset: (FreePartPreset) -> Unit
+    onSelectPreset: (FreePartPreset, Boolean) -> Unit
 ) {
+    var autoAdjust by remember { mutableStateOf(initialAutoAdjust) }
     val labelMap = mapOf(
         FreePartPreset.SHELF_BOARD to R.string.part_preset_shelf,
         FreePartPreset.VERTICAL_PARTITION to R.string.part_preset_partition,
@@ -87,17 +227,35 @@ fun AddFreePartPresetDialog(
         text = {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 380.dp)
+                    .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = autoAdjust,
+                        onClick = { autoAdjust = true },
+                        label = { Text(stringResource(R.string.auto_fit_new_parts), maxLines = 1, softWrap = false) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    )
+                    FilterChip(
+                        selected = !autoAdjust,
+                        onClick = { autoAdjust = false },
+                        label = { Text(stringResource(R.string.manual_place_new_parts), maxLines = 1, softWrap = false) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    )
+                }
                 allowedPresets.forEach { preset ->
                     val labelRes = labelMap[preset] ?: R.string.add_custom_part
                     OutlinedButton(
                         onClick = {
-                            onSelectPreset(preset)
+                            onSelectPreset(preset, autoAdjust)
                             onDismiss()
                         },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -121,6 +279,9 @@ fun AddFreePartPresetDialog(
                         Spacer(Modifier.width(10.dp))
                         Text(
                             text = stringResource(labelRes),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -130,18 +291,21 @@ fun AddFreePartPresetDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(R.string.action_cancel), maxLines = 1, softWrap = false)
             }
         }
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FreePartGeometryControls(
     part: WoodPart,
     spec: ProductSpec.CustomSpec,
     unitSystem: UnitSystem,
     viewModel: EditorViewModel,
+    isMovePartMode: Boolean = false,
+    onToggleMovePartMode: (() -> Unit)? = null,
     showDimensionsEditor: Boolean = true
 ) {
     val orientation = FreeDesignEngine.getOrientation(part)
@@ -149,32 +313,56 @@ fun FreePartGeometryControls(
     val nudgeSmall = UnitConverter.MM_PER_SUTAR
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Quick action row: Duplicate, Mirror X, Lock, Delete
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Quick action row: Move 3D, Auto-Adjust, Duplicate, Mirror X, Lock, Delete
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (onToggleMovePartMode != null) {
+                FilterChip(
+                    selected = isMovePartMode,
+                    onClick = onToggleMovePartMode,
+                    leadingIcon = { Icon(Icons.Default.ControlCamera, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    label = { Text(stringResource(R.string.toggle_move_part), maxLines = 1, softWrap = false) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("free_move_3d_chip")
+                )
+            }
+            FilledTonalButton(
+                onClick = { viewModel.autoAdjustFreePart(part.id) },
+                enabled = !part.isLocked,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("auto_adjust_part_btn")
+            ) {
+                Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.auto_adjust_part), maxLines = 1, softWrap = false)
+            }
             FilledTonalButton(
                 onClick = { viewModel.duplicateFreePart(part.id) },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("free_duplicate_part_btn")
             ) {
                 Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.action_duplicate))
+                Text(stringResource(R.string.action_duplicate), maxLines = 1, softWrap = false)
             }
             FilledTonalButton(
                 onClick = { viewModel.mirrorFreePartX(part.id) },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("free_mirror_part_btn")
             ) {
                 Icon(Icons.Default.Flip, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.mirror_x))
+                Text(stringResource(R.string.mirror_x), maxLines = 1, softWrap = false)
             }
             FilterChip(
                 selected = part.isLocked,
@@ -190,7 +378,9 @@ fun FreePartGeometryControls(
                     Text(
                         stringResource(
                             if (part.isLocked) R.string.unlock_part else R.string.lock_part
-                        )
+                        ),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 },
                 modifier = Modifier
@@ -200,6 +390,7 @@ fun FreePartGeometryControls(
             OutlinedButton(
                 onClick = { viewModel.removeFreePart(part.id) },
                 enabled = !part.isLocked,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -207,7 +398,7 @@ fun FreePartGeometryControls(
             ) {
                 Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.action_delete))
+                Text(stringResource(R.string.action_delete), maxLines = 1, softWrap = false)
             }
         }
 
@@ -238,11 +429,12 @@ fun FreePartGeometryControls(
                 OutlinedButton(
                     onClick = { viewModel.snapFreePart(part.id, target) },
                     enabled = !part.isLocked,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("snap_${target.name.lowercase()}")
                 ) {
-                    Text(stringResource(labelRes), maxLines = 1)
+                    Text(stringResource(labelRes), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -259,17 +451,17 @@ fun FreePartGeometryControls(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dxMm = -nudgeBig) }, enabled = !part.isLocked, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("X -1 in")
+            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dxMm = -nudgeBig) }, enabled = !part.isLocked, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("X -1 in", maxLines = 1, softWrap = false)
             }
-            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dxMm = -nudgeSmall) }, enabled = !part.isLocked, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("X -1 sut")
+            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dxMm = -nudgeSmall) }, enabled = !part.isLocked, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("X -1 sut", maxLines = 1, softWrap = false)
             }
-            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dxMm = nudgeSmall) }, enabled = !part.isLocked, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("X +1 sut")
+            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dxMm = nudgeSmall) }, enabled = !part.isLocked, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("X +1 sut", maxLines = 1, softWrap = false)
             }
-            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dxMm = nudgeBig) }, enabled = !part.isLocked, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("X +1 in")
+            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dxMm = nudgeBig) }, enabled = !part.isLocked, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("X +1 in", maxLines = 1, softWrap = false)
             }
         }
         Row(
@@ -278,18 +470,80 @@ fun FreePartGeometryControls(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dyMm = -nudgeBig) }, enabled = !part.isLocked, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("Y -1 in")
+            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dyMm = -nudgeBig) }, enabled = !part.isLocked, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("Y -1 in", maxLines = 1, softWrap = false)
             }
-            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dyMm = nudgeBig) }, enabled = !part.isLocked, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("Y +1 in")
+            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dyMm = nudgeBig) }, enabled = !part.isLocked, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("Y +1 in", maxLines = 1, softWrap = false)
             }
-            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dzMm = -nudgeBig) }, enabled = !part.isLocked, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("Z -1 in")
+            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dzMm = -nudgeBig) }, enabled = !part.isLocked, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("Z -1 in", maxLines = 1, softWrap = false)
             }
-            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dzMm = nudgeBig) }, enabled = !part.isLocked, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
-                Text("Z +1 in")
+            OutlinedButton(onClick = { viewModel.nudgeFreePart(part.id, dzMm = nudgeBig) }, enabled = !part.isLocked, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text("Z +1 in", maxLines = 1, softWrap = false)
             }
+        }
+
+        // Exact Manual X / Y / Z entry (mm)
+        var manualX by remember(part.id, part.positionMm.x) { mutableStateOf(part.positionMm.x.roundToInt().toString()) }
+        var manualY by remember(part.id, part.positionMm.y) { mutableStateOf(part.positionMm.y.roundToInt().toString()) }
+        var manualZ by remember(part.id, part.positionMm.z) { mutableStateOf(part.positionMm.z.roundToInt().toString()) }
+
+        Text(
+            text = stringResource(R.string.manual_xyz_pos),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = manualX,
+                onValueChange = { manualX = it },
+                label = { Text("X mm", maxLines = 1) },
+                singleLine = true,
+                enabled = !part.isLocked,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = manualY,
+                onValueChange = { manualY = it },
+                label = { Text("Y mm", maxLines = 1) },
+                singleLine = true,
+                enabled = !part.isLocked,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = manualZ,
+                onValueChange = { manualZ = it },
+                label = { Text("Z mm", maxLines = 1) },
+                singleLine = true,
+                enabled = !part.isLocked,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        FilledTonalButton(
+            onClick = {
+                viewModel.moveFreePartTo(
+                    partId = part.id,
+                    xMm = manualX.toDoubleOrNull() ?: part.positionMm.x,
+                    yMm = manualY.toDoubleOrNull() ?: part.positionMm.y,
+                    zMm = manualZ.toDoubleOrNull() ?: part.positionMm.z
+                )
+            },
+            enabled = !part.isLocked,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("apply_manual_xyz_btn")
+        ) {
+            Text(stringResource(R.string.apply_position), maxLines = 1, softWrap = false)
         }
 
         // Board Orientation Presets
@@ -317,24 +571,27 @@ fun FreePartGeometryControls(
                     selected = orientation == ori,
                     onClick = { viewModel.updateFreePartGeometry(part.id, orientation = ori) },
                     enabled = !part.isLocked,
-                    label = { Text(stringResource(labelRes), maxLines = 1) },
+                    label = { Text(stringResource(labelRes), maxLines = 1, softWrap = false) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 )
             }
         }
 
         if (part.role == PartRole.DOOR) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 FilterChip(
                     selected = part.openHingeLeft,
                     onClick = { viewModel.updateFreePartGeometry(part.id, openHingeLeft = !part.openHingeLeft) },
-                    label = { Text(if (part.openHingeLeft) "Hinge Left" else "Hinge Right") },
+                    label = { Text(if (part.openHingeLeft) "Hinge Left" else "Hinge Right", maxLines = 1, softWrap = false) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 )
                 FilterChip(
                     selected = part.isSlidingDoor,
                     onClick = { viewModel.updateFreePartGeometry(part.id, isSlidingDoor = !part.isSlidingDoor) },
-                    label = { Text(if (part.isSlidingDoor) "Sliding Door" else "Hinged Door") },
+                    label = { Text(if (part.isSlidingDoor) "Sliding Door" else "Hinged Door", maxLines = 1, softWrap = false) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 )
             }
@@ -403,17 +660,19 @@ fun FreePartGeometryControls(
                     )
                 },
                 enabled = !part.isLocked,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("free_part_apply_btn")
             ) {
-                Text(stringResource(R.string.action_apply))
+                Text(stringResource(R.string.action_apply), maxLines = 1, softWrap = false)
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FreeDesignPartsEditor(
     spec: ProductSpec.CustomSpec,
@@ -421,8 +680,17 @@ fun FreeDesignPartsEditor(
     viewModel: EditorViewModel
 ) {
     var showAddPresetDialog by remember { mutableStateOf(false) }
+    var autoAdjustNewParts by remember { mutableStateOf(true) }
     val selectedPart = spec.customParts.firstOrNull { it.id == uiState.selectedPartId }
         ?: spec.customParts.firstOrNull()
+
+    // 3ds Max Style Material & Object Builder Palette
+    FreeMaterialPaletteCard(
+        autoAdjustNewParts = autoAdjustNewParts,
+        onAutoAdjustChange = { autoAdjustNewParts = it },
+        onAddPrimitive = { prim, auto -> viewModel.addFreePrimitive(prim, auto) },
+        onOpenProductPresets = { showAddPresetDialog = true }
+    )
 
     // Magnetic Snap Settings Card
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -438,7 +706,8 @@ fun FreeDesignPartsEditor(
                 Text(
                     text = stringResource(R.string.snap_magnetic_toggle),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
                 )
                 Switch(
                     checked = spec.snapEnabled,
@@ -446,7 +715,10 @@ fun FreeDesignPartsEditor(
                 )
             }
             if (spec.snapEnabled) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf(
                         3.175 to "1 sut",
                         12.7 to "1/2 in",
@@ -455,7 +727,7 @@ fun FreeDesignPartsEditor(
                         FilterChip(
                             selected = kotlin.math.abs(spec.snapGridMm - stepMm) < 0.5,
                             onClick = { viewModel.updateFreeSnapConfig(snapGridMm = stepMm) },
-                            label = { Text(label) },
+                            label = { Text(label, maxLines = 1, softWrap = false) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         )
                     }
@@ -467,23 +739,26 @@ fun FreeDesignPartsEditor(
     // Add Part + Inventory Header
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = "Parts (${spec.customParts.size})",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
         )
         Button(
             onClick = { showAddPresetDialog = true },
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("free_add_part_btn")
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.add_custom_part))
+            Text(stringResource(R.string.add_custom_part), maxLines = 1, softWrap = false)
         }
     }
 
@@ -540,7 +815,9 @@ fun FreeDesignPartsEditor(
                         Text(
                             text = part.role.name.replace('_', ' '),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -564,6 +841,8 @@ fun FreeDesignPartsEditor(
                     spec = spec,
                     unitSystem = uiState.activeUnit,
                     viewModel = viewModel,
+                    isMovePartMode = uiState.isMovePartMode,
+                    onToggleMovePartMode = { viewModel.toggleMovePartMode() },
                     showDimensionsEditor = true
                 )
             }
@@ -577,8 +856,10 @@ fun FreeDesignPartsEditor(
         AddFreePartPresetDialog(
             productType = effectiveType,
             starterMode = spec.starterMode,
+            initialAutoAdjust = autoAdjustNewParts,
             onDismiss = { showAddPresetDialog = false },
-            onSelectPreset = { preset -> viewModel.addFreePart(preset) }
+            onSelectPreset = { preset, autoAdjust -> viewModel.addFreePart(preset, autoAdjust) }
         )
     }
 }
+

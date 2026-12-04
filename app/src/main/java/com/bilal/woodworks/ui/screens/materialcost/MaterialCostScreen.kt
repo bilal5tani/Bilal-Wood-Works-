@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.AppSettings
@@ -28,7 +29,7 @@ import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MaterialCostScreen(
     uiState: EditorUiState,
@@ -195,7 +196,10 @@ fun MaterialCostScreen(
 
             // Finishing
             SectionCard(title = stringResource(R.string.finishing_section)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     FinishType.entries.forEach { ft ->
                         val rateId = when (ft) {
                             FinishType.POLISH -> "finish_polish"
@@ -208,7 +212,7 @@ fun MaterialCostScreen(
                             onClick = {
                                 viewModel.updateFinishingSpec(design.finishingSpec.copy(finishType = ft, rateId = rateId))
                             },
-                            label = { Text(ft.name) },
+                            label = { Text(ft.name, maxLines = 1, softWrap = false) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         )
                     }
@@ -222,7 +226,10 @@ fun MaterialCostScreen(
 
             // Labour, Transport, Profit, Discount
             SectionCard(title = stringResource(R.string.labour_section)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     listOf(
                         LabourMode.FIXED to R.string.labour_mode_fixed,
                         LabourMode.PER_SQFT to R.string.labour_mode_sqft,
@@ -234,7 +241,7 @@ fun MaterialCostScreen(
                                 cs = cs.copy(labourMode = mode)
                                 viewModel.updateCostSettings(cs)
                             },
-                            label = { Text(stringResource(resId)) },
+                            label = { Text(stringResource(resId), maxLines = 1, softWrap = false) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         )
                     }
@@ -339,7 +346,11 @@ fun MaterialCostScreen(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Button(
                     onClick = {
                         scope.launch {
@@ -347,20 +358,31 @@ fun MaterialCostScreen(
                             snackbarHostState.showSnackbar(quoteSavedMsg)
                         }
                     },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 50.dp)
                         .testTag("save_quotation_snapshot_btn")
                 ) {
                     Icon(Icons.Default.BookmarkAdded, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.save_quotation_snapshot))
+                    Text(
+                        stringResource(R.string.save_quotation_snapshot),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 FilledTonalButton(
                     onClick = onOpenQuotation,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier.defaultMinSize(minHeight = 50.dp)
                 ) {
-                    Text(stringResource(R.string.quotation_btn))
+                    Text(
+                        stringResource(R.string.quotation_btn),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

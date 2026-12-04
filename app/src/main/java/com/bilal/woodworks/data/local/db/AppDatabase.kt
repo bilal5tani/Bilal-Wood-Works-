@@ -67,8 +67,10 @@ object SampleDataSeeder {
 
     suspend fun seedIfEmpty(db: AppDatabase) {
         val rateDao = db.materialRateDao()
-        if (rateDao.getAllOnce().isEmpty()) {
-            rateDao.upsertAll(defaultSampleRates())
+        val existingIds = rateDao.getAllOnce().map { it.id }.toSet()
+        val missingRates = defaultSampleRates().filter { it.id !in existingIds }
+        if (missingRates.isNotEmpty()) {
+            rateDao.upsertAll(missingRates)
         }
         val ruleDao = db.shopRuleDao()
         if (ruleDao.getAllOnce().isEmpty()) {
@@ -88,6 +90,7 @@ object SampleDataSeeder {
         MaterialRateEntity("sheet_laminate_19", "Laminate / UV Sheet 19mm", "لیمنیٹ / UV شیٹ", MaterialCategory.SHEET, "SHEET", 7400.0, 19.0, 2438.4, 1219.2, 0.0, 0xFF8C5A34, true),
         MaterialRateEntity("sheet_mdf_16", "MDF Sheet 16mm", "ایم ڈی ایف 16mm", MaterialCategory.SHEET, "SHEET", 4600.0, 16.0, 2438.4, 1219.2, 0.0, 0xFFA67C52, true),
         MaterialRateEntity("sheet_lasani_16", "Lasani / Chipboard 16mm", "لسانی / چپ بورڈ", MaterialCategory.SHEET, "SHEET", 3900.0, 16.0, 2438.4, 1219.2, 0.0, 0xFFC8A67D, true),
+        MaterialRateEntity("sheet_pvc_16", "PVC / WPC Sheet 16mm", "پی وی سی شیٹ 16mm", MaterialCategory.SHEET, "SHEET", 6200.0, 16.0, 2438.4, 1219.2, 0.0, 0xFFE6ECF0, true),
         MaterialRateEntity("sheet_mdf_6", "Back Sheet MDF 6mm", "بیک شیٹ 6mm", MaterialCategory.SHEET, "SHEET", 2100.0, 6.0, 2438.4, 1219.2, 0.0, 0xFFD2B48C, true),
 
         // Edge Banding (per RFT)

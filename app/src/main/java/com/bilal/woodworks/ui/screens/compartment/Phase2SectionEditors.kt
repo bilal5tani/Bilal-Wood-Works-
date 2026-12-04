@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.model.*
@@ -112,6 +113,7 @@ internal fun KitchenUnitsEditor(
     ) {
         Button(
             onClick = { viewModel.addKitchenUnit(null) },
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -119,11 +121,12 @@ internal fun KitchenUnitsEditor(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.add_kitchen_unit), maxLines = 1)
+            Text(stringResource(R.string.add_kitchen_unit), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         OutlinedButton(
             onClick = { selectedUnit?.let { viewModel.addKitchenUnit(it.id) } },
             enabled = selectedUnit != null,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -131,11 +134,12 @@ internal fun KitchenUnitsEditor(
         ) {
             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.copy_kitchen_unit), maxLines = 1)
+            Text(stringResource(R.string.copy_kitchen_unit), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         OutlinedButton(
             onClick = { selectedUnit?.let { viewModel.removeKitchenUnit(it.id) } },
             enabled = selectedUnit != null && spec.units.size > 1,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("remove_kitchen_unit_btn")
@@ -185,20 +189,24 @@ internal fun KitchenUnitsEditor(
                 ) {
                     OutlinedButton(
                         onClick = { viewModel.nudgeKitchenUnitWidth(selectedUnit.id, -UnitConverter.MM_PER_INCH) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    ) { Text(stringResource(R.string.minus_1_inch), maxLines = 1) }
+                    ) { Text(stringResource(R.string.minus_1_inch), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(
                         onClick = { viewModel.nudgeKitchenUnitWidth(selectedUnit.id, -UnitConverter.MM_PER_SUTAR) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    ) { Text(stringResource(R.string.minus_1_sutar), maxLines = 1) }
+                    ) { Text(stringResource(R.string.minus_1_sutar), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(
                         onClick = { viewModel.nudgeKitchenUnitWidth(selectedUnit.id, UnitConverter.MM_PER_SUTAR) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    ) { Text(stringResource(R.string.plus_1_sutar), maxLines = 1) }
+                    ) { Text(stringResource(R.string.plus_1_sutar), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(
                         onClick = { viewModel.nudgeKitchenUnitWidth(selectedUnit.id, UnitConverter.MM_PER_INCH) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    ) { Text(stringResource(R.string.plus_1_inch), maxLines = 1) }
+                    ) { Text(stringResource(R.string.plus_1_inch), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 }
 
                 UnitDimensionInput(
@@ -353,24 +361,28 @@ internal fun RackGridEditor(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { viewModel.updateRackGrid(addCol = true) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("add_rack_col_btn")
-                ) { Text(stringResource(R.string.add_column), maxLines = 1) }
+                ) { Text(stringResource(R.string.add_column), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 Button(
                     onClick = { viewModel.updateRackGrid(addRow = true) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("add_rack_row_btn")
-                ) { Text(stringResource(R.string.add_row), maxLines = 1) }
+                ) { Text(stringResource(R.string.add_row), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { viewModel.updateRackGrid(removeColIdx = safeCol) },
                     enabled = spec.columnWidthsMm.size > 1,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                ) { Text("Remove Col ${safeCol + 1}", maxLines = 1) }
+                ) { Text("Remove Col ${safeCol + 1}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 OutlinedButton(
                     onClick = { viewModel.updateRackGrid(removeRowIdx = safeRow) },
                     enabled = spec.rowHeightsMm.size > 1,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                ) { Text("Remove Row ${safeRow + 1}", maxLines = 1) }
+                ) { Text("Remove Row ${safeRow + 1}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
@@ -393,14 +405,14 @@ internal fun RackGridEditor(
                         selected = isColLocked,
                         onClick = { viewModel.updateRackGrid(toggleLockColIdx = safeCol) },
                         leadingIcon = { Icon(if (isColLocked) Icons.Default.Lock else Icons.Default.LockOpen, null, Modifier.size(16.dp)) },
-                        label = { Text(if (isColLocked) stringResource(R.string.unlock_width) else stringResource(R.string.lock_width)) }
+                        label = { Text(if (isColLocked) stringResource(R.string.unlock_width) else stringResource(R.string.lock_width), maxLines = 1, softWrap = false) }
                     )
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { viewModel.nudgeRackColumnWidth(safeCol, -UnitConverter.MM_PER_INCH) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_inch), maxLines = 1) }
-                    OutlinedButton(onClick = { viewModel.nudgeRackColumnWidth(safeCol, -UnitConverter.MM_PER_SUTAR) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_sutar), maxLines = 1) }
-                    OutlinedButton(onClick = { viewModel.nudgeRackColumnWidth(safeCol, UnitConverter.MM_PER_SUTAR) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_sutar), maxLines = 1) }
-                    OutlinedButton(onClick = { viewModel.nudgeRackColumnWidth(safeCol, UnitConverter.MM_PER_INCH) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_inch), maxLines = 1) }
+                    OutlinedButton(onClick = { viewModel.nudgeRackColumnWidth(safeCol, -UnitConverter.MM_PER_INCH) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_inch), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { viewModel.nudgeRackColumnWidth(safeCol, -UnitConverter.MM_PER_SUTAR) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_sutar), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { viewModel.nudgeRackColumnWidth(safeCol, UnitConverter.MM_PER_SUTAR) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_sutar), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { viewModel.nudgeRackColumnWidth(safeCol, UnitConverter.MM_PER_INCH) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_inch), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 }
                 UnitDimensionInput(
                     label = "Column ${safeCol + 1} Width",
@@ -435,14 +447,14 @@ internal fun RackGridEditor(
                         selected = isRowLocked,
                         onClick = { viewModel.updateRackGrid(toggleLockRowIdx = safeRow) },
                         leadingIcon = { Icon(if (isRowLocked) Icons.Default.Lock else Icons.Default.LockOpen, null, Modifier.size(16.dp)) },
-                        label = { Text(if (isRowLocked) stringResource(R.string.unlock_width) else stringResource(R.string.lock_width)) }
+                        label = { Text(if (isRowLocked) stringResource(R.string.unlock_width) else stringResource(R.string.lock_width), maxLines = 1, softWrap = false) }
                     )
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { viewModel.nudgeRackRowHeight(safeRow, -UnitConverter.MM_PER_INCH) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_inch), maxLines = 1) }
-                    OutlinedButton(onClick = { viewModel.nudgeRackRowHeight(safeRow, -UnitConverter.MM_PER_SUTAR) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_sutar), maxLines = 1) }
-                    OutlinedButton(onClick = { viewModel.nudgeRackRowHeight(safeRow, UnitConverter.MM_PER_SUTAR) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_sutar), maxLines = 1) }
-                    OutlinedButton(onClick = { viewModel.nudgeRackRowHeight(safeRow, UnitConverter.MM_PER_INCH) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_inch), maxLines = 1) }
+                    OutlinedButton(onClick = { viewModel.nudgeRackRowHeight(safeRow, -UnitConverter.MM_PER_INCH) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_inch), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { viewModel.nudgeRackRowHeight(safeRow, -UnitConverter.MM_PER_SUTAR) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_sutar), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { viewModel.nudgeRackRowHeight(safeRow, UnitConverter.MM_PER_SUTAR) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_sutar), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { viewModel.nudgeRackRowHeight(safeRow, UnitConverter.MM_PER_INCH) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_inch), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 }
                 UnitDimensionInput(
                     label = "Row ${safeRow + 1} Height",
@@ -529,13 +541,15 @@ internal fun WindowPanesEditor(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { viewModel.updateWindowConfig(addPane = true) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                ) { Text(stringResource(R.string.add_pane)) }
+                ) { Text(stringResource(R.string.add_pane), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 OutlinedButton(
                     onClick = { viewModel.updateWindowConfig(removePaneIdx = safePane) },
                     enabled = spec.paneWidthsMm.size > 1,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                ) { Text("Remove Pane ${safePane + 1}") }
+                ) { Text("Remove Pane ${safePane + 1}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
@@ -557,15 +571,15 @@ internal fun WindowPanesEditor(
                         selected = isLocked,
                         onClick = { viewModel.updateWindowConfig(toggleLockPaneIdx = safePane) },
                         leadingIcon = { Icon(if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen, null, Modifier.size(16.dp)) },
-                        label = { Text(if (isLocked) stringResource(R.string.unlock_width) else stringResource(R.string.lock_width)) }
+                        label = { Text(if (isLocked) stringResource(R.string.unlock_width) else stringResource(R.string.lock_width), maxLines = 1, softWrap = false) }
                     )
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { viewModel.nudgeWindowPaneWidth(safePane, -UnitConverter.MM_PER_INCH) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_inch), maxLines = 1) }
-                    OutlinedButton(onClick = { viewModel.nudgeWindowPaneWidth(safePane, -UnitConverter.MM_PER_SUTAR) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_sutar), maxLines = 1) }
-                    OutlinedButton(onClick = { viewModel.nudgeWindowPaneWidth(safePane, UnitConverter.MM_PER_SUTAR) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_sutar), maxLines = 1) }
-                    OutlinedButton(onClick = { viewModel.nudgeWindowPaneWidth(safePane, UnitConverter.MM_PER_INCH) }, modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_inch), maxLines = 1) }
+                    OutlinedButton(onClick = { viewModel.nudgeWindowPaneWidth(safePane, -UnitConverter.MM_PER_INCH) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_inch), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { viewModel.nudgeWindowPaneWidth(safePane, -UnitConverter.MM_PER_SUTAR) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.minus_1_sutar), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { viewModel.nudgeWindowPaneWidth(safePane, UnitConverter.MM_PER_SUTAR) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_sutar), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onClick = { viewModel.nudgeWindowPaneWidth(safePane, UnitConverter.MM_PER_INCH) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp), modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) { Text(stringResource(R.string.plus_1_inch), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 }
 
                 UnitDimensionInput(
@@ -606,6 +620,7 @@ internal fun WindowPanesEditor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChairEditor(
     spec: ProductSpec.ChairSpec,
@@ -629,12 +644,15 @@ internal fun ChairEditor(
 
             HorizontalDivider()
             Text("Back Style", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 ChairBackStyle.entries.forEach { bs ->
                     FilterChip(
                         selected = spec.backStyle == bs,
                         onClick = { viewModel.updateChairConfig(backStyle = bs) },
-                        label = { Text(bs.name) },
+                        label = { Text(bs.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }
@@ -655,6 +673,7 @@ internal fun ChairEditor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StoolEditor(
     spec: ProductSpec.StoolSpec,
@@ -663,23 +682,29 @@ internal fun StoolEditor(
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Seat Shape", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 StoolSeatShape.entries.forEach { shape ->
                     FilterChip(
                         selected = spec.seatShape == shape,
                         onClick = { viewModel.updateStoolConfig(seatShape = shape) },
-                        label = { Text(shape.name) },
+                        label = { Text(shape.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }
             }
             Text("Leg Count", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf(3, 4).forEach { count ->
                     FilterChip(
                         selected = spec.legCount == count,
                         onClick = { viewModel.updateStoolConfig(legCount = count) },
-                        label = { Text("$count Legs") },
+                        label = { Text("$count Legs", maxLines = 1, softWrap = false) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }
@@ -692,6 +717,7 @@ internal fun StoolEditor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BedEditor(
     spec: ProductSpec.BedSpec,
@@ -700,34 +726,43 @@ internal fun BedEditor(
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Bed Size Preset", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 BedSizePreset.entries.forEach { preset ->
                     FilterChip(
                         selected = spec.bedSizePreset == preset,
                         onClick = { viewModel.updateBedConfig(preset = preset) },
-                        label = { Text(preset.name) },
+                        label = { Text(preset.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }
             }
             Text("Headboard Style", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 listOf(BedBoardStyle.PANEL, BedBoardStyle.SLATS).forEach { style ->
                     FilterChip(
                         selected = spec.headboardStyle == style,
                         onClick = { viewModel.updateBedConfig(headboardStyle = style) },
-                        label = { Text(style.name) },
+                        label = { Text(style.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }
             }
             Text("Footboard Style", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 BedBoardStyle.entries.forEach { style ->
                     FilterChip(
                         selected = spec.footboardStyle == style,
                         onClick = { viewModel.updateBedConfig(footboardStyle = style) },
-                        label = { Text(style.name) },
+                        label = { Text(style.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }

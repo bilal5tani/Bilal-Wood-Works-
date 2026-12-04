@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.MaterialRateEntity
@@ -37,6 +38,7 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -108,7 +110,10 @@ fun SettingsScreen(
         }
     }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
+    Scaffold(
+        contentWindowInsets = WindowInsets.statusBars,
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -130,23 +135,29 @@ fun SettingsScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(stringResource(R.string.language_label), style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             FilterChip(
                                 selected = !settings.isUrdu,
                                 onClick = { viewModel.setLanguage(false) },
-                                label = { Text(stringResource(R.string.language_english)) },
+                                label = { Text(stringResource(R.string.language_english), maxLines = 1, softWrap = false) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lang_en_chip")
                             )
                             FilterChip(
                                 selected = settings.isUrdu,
                                 onClick = { viewModel.setLanguage(true) },
-                                label = { Text(stringResource(R.string.language_urdu)) },
+                                label = { Text(stringResource(R.string.language_urdu), maxLines = 1, softWrap = false) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lang_ur_chip")
                             )
                         }
 
                         Text(stringResource(R.string.theme_label), style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             listOf(
                                 ThemeMode.LIGHT to R.string.theme_light,
                                 ThemeMode.DARK to R.string.theme_dark,
@@ -155,7 +166,7 @@ fun SettingsScreen(
                                 FilterChip(
                                     selected = settings.themeMode == mode,
                                     onClick = { viewModel.setThemeMode(mode) },
-                                    label = { Text(stringResource(resId)) },
+                                    label = { Text(stringResource(resId), maxLines = 1, softWrap = false) },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                 )
                             }
@@ -181,24 +192,30 @@ fun SettingsScreen(
                         OutlinedTextField(value = currency, onValueChange = { currency = it }, label = { Text(stringResource(R.string.currency_symbol_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = terms, onValueChange = { terms = it }, label = { Text(stringResource(R.string.terms_label)) }, minLines = 2, modifier = Modifier.fillMaxWidth())
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             OutlinedButton(
                                 onClick = {
                                     photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
                                 Icon(Icons.Default.Image, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text("Shop Logo")
+                                Text("Shop Logo", maxLines = 1, softWrap = false)
                             }
                             Button(
                                 onClick = {
                                     viewModel.updateShopProfile(shopName, shopPhone, shopAddress, currency, terms)
                                 },
-                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text(stringResource(R.string.action_save))
+                                Text(stringResource(R.string.action_save), maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -249,22 +266,28 @@ fun SettingsScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.backup_restore_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Button(
                                 onClick = { exportBackupLauncher.launch("woodcraft_backup_${System.currentTimeMillis()}.json") },
-                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
                                 Icon(Icons.Default.UploadFile, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.export_backup_btn))
+                                Text(stringResource(R.string.export_backup_btn), maxLines = 1, softWrap = false)
                             }
                             OutlinedButton(
                                 onClick = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
-                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
                                 Icon(Icons.Default.Download, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.import_backup_btn))
+                                Text(stringResource(R.string.import_backup_btn), maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -276,17 +299,23 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Material & Hardware Rates", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Material & Hardware Rates",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
                         FilledTonalButton(
                             onClick = { showAddRateDialog = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.add_custom_rate))
+                            Text(stringResource(R.string.add_custom_rate), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Surface(
@@ -405,12 +434,15 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Material Name") }, singleLine = true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf(MaterialCategory.SOLID_WOOD, MaterialCategory.SHEET, MaterialCategory.HARDWARE).forEach { cat ->
                             FilterChip(
                                 selected = category == cat,
                                 onClick = { category = cat },
-                                label = { Text(cat.name) }
+                                label = { Text(cat.name, maxLines = 1, softWrap = false) }
                             )
                         }
                     }

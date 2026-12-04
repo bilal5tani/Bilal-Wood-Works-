@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.AppSettings
@@ -29,7 +30,7 @@ import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SectionEditScreen(
     uiState: EditorUiState,
@@ -141,6 +142,7 @@ fun SectionEditScreen(
                 HorizontalDivider()
                 OutlinedButton(
                     onClick = { showConvertConfirm = true },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -148,7 +150,12 @@ fun SectionEditScreen(
                 ) {
                     Icon(Icons.Default.DesignServices, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.convert_to_free_design))
+                    Text(
+                        stringResource(R.string.convert_to_free_design),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 if (showConvertConfirm) {
                     AlertDialog(
@@ -175,6 +182,7 @@ fun SectionEditScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlmariCompartmentEditor(
     spec: ProductSpec.AlmariSpec,
@@ -266,6 +274,7 @@ private fun AlmariCompartmentEditor(
     ) {
         Button(
             onClick = { viewModel.addCompartment(null) },
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -273,11 +282,12 @@ private fun AlmariCompartmentEditor(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.add_compartment), maxLines = 1)
+            Text(stringResource(R.string.add_compartment), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         OutlinedButton(
             onClick = { selectedComp?.let { viewModel.addCompartment(it.id) } },
             enabled = selectedComp != null,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -285,11 +295,12 @@ private fun AlmariCompartmentEditor(
         ) {
             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.copy_compartment), maxLines = 1)
+            Text(stringResource(R.string.copy_compartment), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         OutlinedButton(
             onClick = { selectedComp?.let { viewModel.removeCompartment(it.id) } },
             enabled = selectedComp != null && spec.compartments.size > 1,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("remove_compartment_btn")
@@ -346,20 +357,24 @@ private fun AlmariCompartmentEditor(
                 ) {
                     OutlinedButton(
                         onClick = { viewModel.nudgeCompartmentWidth(selectedComp.id, -UnitConverter.MM_PER_INCH) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    ) { Text(stringResource(R.string.minus_1_inch), maxLines = 1) }
+                    ) { Text(stringResource(R.string.minus_1_inch), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(
                         onClick = { viewModel.nudgeCompartmentWidth(selectedComp.id, -UnitConverter.MM_PER_SUTAR) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    ) { Text(stringResource(R.string.minus_1_sutar), maxLines = 1) }
+                    ) { Text(stringResource(R.string.minus_1_sutar), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(
                         onClick = { viewModel.nudgeCompartmentWidth(selectedComp.id, UnitConverter.MM_PER_SUTAR) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    ) { Text(stringResource(R.string.plus_1_sutar), maxLines = 1) }
+                    ) { Text(stringResource(R.string.plus_1_sutar), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(
                         onClick = { viewModel.nudgeCompartmentWidth(selectedComp.id, UnitConverter.MM_PER_INCH) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    ) { Text(stringResource(R.string.plus_1_inch), maxLines = 1) }
+                    ) { Text(stringResource(R.string.plus_1_inch), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 }
 
                 UnitDimensionInput(
@@ -404,12 +419,15 @@ private fun AlmariCompartmentEditor(
                 }
 
                 Text(stringResource(R.string.door_type_label), style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     AlmariDoorType.entries.forEach { dType ->
                         FilterChip(
                             selected = selectedComp.doorType == dType,
                             onClick = { viewModel.updateCompartmentInternals(selectedComp.id, doorType = dType) },
-                            label = { Text(dType.name) },
+                            label = { Text(dType.name, maxLines = 1, softWrap = false) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         )
                     }
@@ -427,6 +445,7 @@ private fun AlmariCompartmentEditor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DoorPanelEditor(
     spec: ProductSpec.DoorChowkhatSpec,
@@ -439,31 +458,37 @@ private fun DoorPanelEditor(
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Door Style", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 DoorStyle.entries.forEach { style ->
                     FilterChip(
                         selected = spec.doorStyle == style,
                         onClick = { viewModel.updateDoorConfig(doorStyle = style) },
-                        label = { Text(style.name) },
+                        label = { Text(style.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }
             }
 
             Text("Leaf Type & Opening Side", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 DoorLeafType.entries.forEach { lt ->
                     FilterChip(
                         selected = spec.leafType == lt,
                         onClick = { viewModel.updateDoorConfig(leafType = lt) },
-                        label = { Text(lt.name) }
+                        label = { Text(lt.name, maxLines = 1, softWrap = false) }
                     )
                 }
                 OpeningSide.entries.forEach { side ->
                     FilterChip(
                         selected = spec.openingSide == side,
                         onClick = { viewModel.updateDoorConfig(openingSide = side) },
-                        label = { Text(side.name) }
+                        label = { Text(side.name, maxLines = 1, softWrap = false) }
                     )
                 }
             }
@@ -537,6 +562,7 @@ private fun DoorPanelEditor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TablePartsEditor(
     spec: ProductSpec.TableSpec,
@@ -546,31 +572,37 @@ private fun TablePartsEditor(
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Top Shape", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 TableTopShape.entries.forEach { shape ->
                     FilterChip(
                         selected = spec.topShape == shape,
                         onClick = { viewModel.updateTableConfig(topShape = shape) },
-                        label = { Text(shape.name.replace('_', ' ')) },
+                        label = { Text(shape.name.replace('_', ' '), maxLines = 1, softWrap = false) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }
             }
 
             Text("Leg Style & Count", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 TableLegStyle.entries.forEach { ls ->
                     FilterChip(
                         selected = spec.legStyle == ls,
                         onClick = { viewModel.updateTableConfig(legStyle = ls) },
-                        label = { Text(ls.name) }
+                        label = { Text(ls.name, maxLines = 1, softWrap = false) }
                     )
                 }
                 listOf(4, 6).forEach { count ->
                     FilterChip(
                         selected = spec.legCount == count,
                         onClick = { viewModel.updateTableConfig(legCount = count) },
-                        label = { Text("$count Legs") }
+                        label = { Text("$count Legs", maxLines = 1, softWrap = false) }
                     )
                 }
             }

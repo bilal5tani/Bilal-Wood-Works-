@@ -328,6 +328,51 @@
     <string name="reset_3d_view">مکمل ماڈل</string>
     <string name="toggle_wireframe">وائر فریم</string>
     <string name="toggle_edge_edit">کنارے سے سائز بدلیں</string>
+    <string name="toggle_move_part">3D حرکت</string>
     <string name="gesture_hint_pan_zoom">1 انگلی: گھمائیں • 2 انگلیاں: ماڈل ہلائیں اور زوم • ڈبل ٹیپ: زوم</string>
     <string name="edge_edit_hint">ونڈو کے کنارے کی طرح کسی بھی ہینڈل کو کھینچ کر سائز بدلیں</string>
+    <string name="move_part_hint">حصے کو ہلانے کے لیے سرخ (X)، سبز (Y)، نیلا (Z) تیر یا درمیانی ہینڈل کھینچیں</string>
+
+    <!-- 3ds Max Material Palette & Auto/Manual Adjust -->
+    <string name="create_materials_title">3D میٹریل اور آبجیکٹ بلڈر</string>
+    <string name="auto_fit_new_parts">خودکار ایڈجسٹ (پروڈکٹ کے مطابق)</string>
+    <string name="manual_place_new_parts">مینوئل سیٹنگ (خود ہلائیں)</string>
+    <string name="auto_adjust_part">آٹو ایڈجسٹ</string>
+    <string name="more_product_parts">پروڈکٹ حصے</string>
+    <string name="manual_xyz_pos">مینوئل 3D پوزیشن (X / Y / Z)</string>
+    <string name="apply_position">پوزیشن لاگو کریں</string>
+    <string name="prim_length_wood">لینتھ (لکڑی)</string>
+    <string name="prim_post_leg">پایہ / ستون</string>
+    <string name="prim_plywood">پلائی ووڈ</string>
+    <string name="prim_mdf">MDF شیٹ</string>
+    <string name="prim_laminate_uv">UV / لیمینیٹ</string>
+    <string name="prim_pvc_sheet">PVC شیٹ</string>
+    <string name="prim_pvc_patti">PVC پٹی</string>
+    <string name="prim_back_6mm">بیک 6mm</string>
+    <string name="prim_glass">شیشہ (Glass)</string>
+    <string name="prim_mirror">آئینہ</string>
+    <string name="prim_jali">جالی / گرل</string>
+    <string name="prim_rod">اسٹیل راڈ</string>
+
+    <!-- In-Viewer Tool Tray, Improved Move Arrows & Viewer Settings -->
+    <string name="viewer_tools_tray">ٹولز</string>
+    <string name="viewer_show_tray">ٹولز دکھائیں</string>
+    <string name="viewer_hide_tray">ٹولز چھپائیں</string>
+    <string name="tool_orbit_select">منتخب / گھمائیں</string>
+    <string name="viewer_settings_title">3D ویوئر سیٹنگز</string>
+    <string name="viewer_settings_btn">سیٹنگز</string>
+    <string name="viewer_grid_toggle">3D فرش کی گرڈ دکھائیں</string>
+    <string name="viewer_grid_short">گرڈ</string>
+    <string name="viewer_grid_spacing">گرڈ کا فاصلہ</string>
+    <string name="viewer_axes_toggle">محور (X / Y / Z) دکھائیں</string>
+    <string name="viewer_dimensions_toggle">پیمائش HUD دکھائیں</string>
+    <string name="viewer_theme_label">ویوئر بیک گراؤنڈ تھیم</string>
+    <string name="viewer_theme_warm">وارم اسٹوڈیو</string>
+    <string name="viewer_theme_light">صاف CAD</string>
+    <string name="viewer_theme_dark">ڈارک اسٹوڈیو</string>
+    <string name="viewer_lighting_label">روشنی کی تیزی</string>
+    <string name="viewer_sensitivity_label">گھمانے کی رفتار</string>
+    <string name="viewer_snap_label">مقناطیسی سنیپ (فری ڈیزائن)</string>
+    <string name="move_step_label">قدم</string>
+    <string name="move_nudge_hint">3D تیر کھینچیں یا نیچے تیروں سے سیٹ کریں</string>
 </resources>

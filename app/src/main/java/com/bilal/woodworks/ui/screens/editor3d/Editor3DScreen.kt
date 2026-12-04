@@ -2,7 +2,6 @@ package com.bilal.woodworks.ui.screens.editor3d
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.MaterialRateEntity
@@ -33,9 +33,11 @@ import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.model.PartRole
 import com.bilal.woodworks.domain.model.ProductSpec
 import com.bilal.woodworks.domain.model.ProductType
+import com.bilal.woodworks.domain.model.SnapTarget
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.ui.components.*
 import com.bilal.woodworks.ui.screens.compartment.AddFreePartPresetDialog
+import com.bilal.woodworks.ui.screens.compartment.FreeMaterialPaletteCard
 import com.bilal.woodworks.ui.screens.compartment.FreePartGeometryControls
 import com.bilal.woodworks.ui.viewmodel.CameraPreset
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
@@ -45,7 +47,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun Editor3DScreen(
     uiState: EditorUiState,
@@ -71,7 +73,10 @@ fun Editor3DScreen(
     var showCopyDialog by remember { mutableStateOf(false) }
     var showAddPartDialog by remember { mutableStateOf(false) }
     var showConvertFreeDialog by remember { mutableStateOf(false) }
+    var showViewerSettingsSheet by remember { mutableStateOf(false) }
     var isFullScreen by remember { mutableStateOf(false) }
+    var isTrayExpanded by remember { mutableStateOf(true) }
+    var autoAdjustNewParts by remember { mutableStateOf(true) }
 
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
     val copyCreatedMsg = stringResource(R.string.copy_created)
@@ -168,7 +173,7 @@ fun Editor3DScreen(
                         )
                 ) {
                     val isExpanded = maxWidth >= 600.dp
-                    val viewportHeight = (maxHeight * 0.42f).coerceIn(220.dp, 320.dp)
+                    val viewportHeight = (maxHeight * 0.48f).coerceIn(260.dp, 360.dp)
                     val leftPaneWidth = (maxWidth - 36.dp) * 0.53f
 
                     if (!isFullScreen) {
@@ -188,11 +193,8 @@ fun Editor3DScreen(
                                         uiState = uiState,
                                         ratesList = ratesList,
                                         ratesMap = ratesMap,
-                                        hasDoors = hasDoors,
-                                        hasDrawers = hasDrawers,
-                                        isFullScreen = isFullScreen,
-                                        onToggleFullScreen = { isFullScreen = it },
-                                        onTriggerSnapshot = { snapshotTrigger?.invoke() },
+                                        autoAdjustNewParts = autoAdjustNewParts,
+                                        onAutoAdjustNewPartsChange = { autoAdjustNewParts = it },
                                         onOpenSectionEdit = onOpenSectionEdit,
                                         onOpenMaterialCost = onOpenMaterialCost,
                                         onOpenCuttingLayout = onOpenCuttingLayout,
@@ -206,7 +208,7 @@ fun Editor3DScreen(
                             }
                         } else {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                Spacer(modifier = Modifier.height(viewportHeight + 20.dp))
+                                Spacer(modifier = Modifier.height(viewportHeight + 18.dp))
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -220,11 +222,8 @@ fun Editor3DScreen(
                                         uiState = uiState,
                                         ratesList = ratesList,
                                         ratesMap = ratesMap,
-                                        hasDoors = hasDoors,
-                                        hasDrawers = hasDrawers,
-                                        isFullScreen = isFullScreen,
-                                        onToggleFullScreen = { isFullScreen = it },
-                                        onTriggerSnapshot = { snapshotTrigger?.invoke() },
+                                        autoAdjustNewParts = autoAdjustNewParts,
+                                        onAutoAdjustNewPartsChange = { autoAdjustNewParts = it },
                                         onOpenSectionEdit = onOpenSectionEdit,
                                         onOpenMaterialCost = onOpenMaterialCost,
                                         onOpenCuttingLayout = onOpenCuttingLayout,
@@ -253,6 +252,14 @@ fun Editor3DScreen(
                             .height(viewportHeight)
                     }
 
+                    val isCustomDesign = design.spec is ProductSpec.CustomSpec
+                    val readoutBottomOffset = when {
+                        isTrayExpanded && isFullScreen -> 236.dp
+                        isTrayExpanded -> 178.dp
+                        uiState.isMovePartMode && isCustomDesign && selectedPart != null -> 118.dp
+                        else -> 64.dp
+                    }
+
                     // Single persistent SceneView3DViewport across normal & fullscreen states so Filament SurfaceView is never torn down on toggle
                     SceneView3DViewport(
                         design = design,
@@ -277,155 +284,62 @@ fun Editor3DScreen(
                         onToggleFullScreen = { isFullScreen = !isFullScreen },
                         isWireframeMode = uiState.isWireframeMode,
                         isEdgeEditMode = uiState.isEdgeEditMode,
+                        isMovePartMode = uiState.isMovePartMode,
+                        showGrid = uiState.viewerShowGrid,
+                        gridSpacingMm = uiState.viewerGridSpacingMm,
+                        showAxes = uiState.viewerShowAxes,
+                        viewportTheme = uiState.viewerTheme,
+                        lightingBrightness = uiState.viewerLightingBrightness,
+                        cameraSensitivity = uiState.viewerCameraSensitivity,
+                        liveReadoutBottomOffset = readoutBottomOffset,
                         focusPartTrigger = uiState.focusPartTrigger,
                         resetCameraTrigger = uiState.resetCameraTrigger,
                         onCommitEdgeResize = { partId, nw, nh, nd, ncx, ncy, ncz ->
                             viewModel.resizePartByEdgeDrag(partId, nw, nh, nd, ncx, ncy, ncz)
                         },
+                        onCommitPartMove = { partId, xMm, yMm, zMm ->
+                            viewModel.moveFreePartTo(partId, xMm, yMm, zMm)
+                        },
                         modifier = viewportModifier
-                    )
-
-                    if (isFullScreen) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                            shape = RoundedCornerShape(18.dp),
-                            tonalElevation = 4.dp,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .padding(12.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (selectedPart != null) {
-                                    Text(
-                                        text = "${selectedPart.name}: ${selectedPart.lengthMm.roundToInt()}×${selectedPart.widthMm.roundToInt()}×${selectedPart.thicknessMm.roundToInt()} mm",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1
-                                    )
+                    ) {
+                        ViewerOverlayDock(
+                            uiState = uiState,
+                            selectedPart = selectedPart,
+                            isCustomDesign = isCustomDesign,
+                            hasDoors = hasDoors,
+                            hasDrawers = hasDrawers,
+                            isFullScreen = isFullScreen,
+                            isTrayExpanded = isTrayExpanded,
+                            onToggleTray = { isTrayExpanded = !isTrayExpanded },
+                            onSelectOrbitTool = { viewModel.selectOrbitTool() },
+                            onToggleMovePartMode = {
+                                if (uiState.selectedPartId == null) {
+                                    design.parts.firstOrNull()?.id?.let { viewModel.selectPart(it) }
                                 }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    CameraPreset.entries.forEach { preset ->
-                                        val label = when (preset) {
-                                            CameraPreset.ISOMETRIC -> stringResource(R.string.view_3d)
-                                            CameraPreset.FRONT -> stringResource(R.string.view_front)
-                                            CameraPreset.SIDE -> stringResource(R.string.view_side)
-                                            CameraPreset.TOP -> stringResource(R.string.view_top)
-                                        }
-                                        FilterChip(
-                                            selected = uiState.cameraPreset == preset,
-                                            onClick = { viewModel.setCameraPreset(preset) },
-                                            label = { Text(label) },
-                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                                        )
-                                    }
-                                    if (hasDoors || hasDrawers) {
-                                        FilterChip(
-                                            selected = uiState.doorsOpen,
-                                            onClick = { viewModel.toggleDoorsOpen() },
-                                            leadingIcon = { Icon(Icons.Default.MeetingRoom, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                            label = {
-                                                Text(
-                                                    when {
-                                                        hasDoors && uiState.doorsOpen -> stringResource(R.string.toggle_doors_close)
-                                                        hasDoors -> stringResource(R.string.toggle_doors_open)
-                                                        uiState.doorsOpen -> stringResource(R.string.toggle_drawers_close)
-                                                        else -> stringResource(R.string.toggle_drawers_open)
-                                                    }
-                                                )
-                                            },
-                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                                        )
-                                    }
-                                    FilterChip(
-                                        selected = uiState.isWireframeMode,
-                                        onClick = { viewModel.toggleWireframeMode() },
-                                        leadingIcon = { Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                        label = { Text(stringResource(R.string.toggle_wireframe)) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("fullscreen_wireframe_btn")
-                                    )
-                                    FilterChip(
-                                        selected = uiState.isEdgeEditMode,
-                                        onClick = { viewModel.toggleEdgeEditMode() },
-                                        leadingIcon = { Icon(Icons.Default.OpenWith, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                        label = { Text(stringResource(R.string.toggle_edge_edit)) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("fullscreen_edge_edit_btn")
-                                    )
-                                    if (selectedPart != null) {
-                                        FilledTonalButton(
-                                            onClick = { viewModel.requestZoomToSelectedPart() },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("fullscreen_zoom_part_btn")
-                                        ) {
-                                            Icon(Icons.Default.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(stringResource(R.string.zoom_selected_part))
-                                        }
-                                    }
-                                    OutlinedButton(
-                                        onClick = { viewModel.requestResetCameraView() },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("fullscreen_reset_view_btn")
-                                    ) {
-                                        Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(stringResource(R.string.reset_3d_view))
-                                    }
-                                    FilterChip(
-                                        selected = uiState.showDimensions,
-                                        onClick = { viewModel.toggleDimensions() },
-                                        label = { Text(stringResource(R.string.toggle_dimensions)) },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                                    )
-                                    FilledTonalButton(
-                                        onClick = { snapshotTrigger?.invoke() },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                                    ) {
-                                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(stringResource(R.string.capture_snapshot))
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(stringResource(R.string.toggle_fullscreen), style = MaterialTheme.typography.labelMedium)
-                                        Switch(
-                                            checked = isFullScreen,
-                                            onCheckedChange = { isFullScreen = it },
-                                            modifier = Modifier.testTag("fullscreen_switch_overlay")
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(stringResource(R.string.exploded_view), style = MaterialTheme.typography.labelMedium)
-                                    Spacer(Modifier.width(10.dp))
-                                    Slider(
-                                        value = uiState.explodedFactor,
-                                        onValueChange = { viewModel.setExplodedFactor(it) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
+                                viewModel.toggleMovePartMode()
+                            },
+                            onToggleEdgeEditMode = { viewModel.toggleEdgeEditMode() },
+                            onToggleWireframeMode = { viewModel.toggleWireframeMode() },
+                            onSelectCameraPreset = { viewModel.setCameraPreset(it) },
+                            onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
+                            onZoomSelectedPart = { viewModel.requestZoomToSelectedPart() },
+                            onResetView = { viewModel.requestResetCameraView() },
+                            onToggleGrid = { viewModel.setViewerShowGrid(!uiState.viewerShowGrid) },
+                            onToggleDimensions = { viewModel.toggleDimensions() },
+                            onCaptureSnapshot = { snapshotTrigger?.invoke() },
+                            onToggleFullScreen = { isFullScreen = !isFullScreen },
+                            onOpenViewerSettings = { showViewerSettingsSheet = true },
+                            onExplodedChange = { viewModel.setExplodedFactor(it) },
+                            onNudgeMovePart = { dx, dy, dz ->
+                                selectedPart?.let { viewModel.nudgeFreePart(it.id, dxMm = dx, dyMm = dy, dzMm = dz) }
+                            },
+                            onAutoAdjustMovePart = {
+                                selectedPart?.let { viewModel.autoAdjustFreePart(it.id) }
+                            },
+                            onFloorSnapMovePart = {
+                                selectedPart?.let { viewModel.snapFreePart(it.id, SnapTarget.FLOOR) }
                             }
-                        }
+                        )
                     }
                 }
             }
@@ -519,8 +433,9 @@ fun Editor3DScreen(
         AddFreePartPresetDialog(
             productType = FreeDesignEngine.resolveEffectiveProductType(design),
             starterMode = (design.spec as? ProductSpec.CustomSpec)?.starterMode ?: CustomStarterMode.BLANK,
+            initialAutoAdjust = autoAdjustNewParts,
             onDismiss = { showAddPartDialog = false },
-            onSelectPreset = { preset -> viewModel.addFreePart(preset) }
+            onSelectPreset = { preset, autoAdjust -> viewModel.addFreePart(preset, autoAdjust) }
         )
     }
 
@@ -544,19 +459,34 @@ fun Editor3DScreen(
             }
         )
     }
+    if (showViewerSettingsSheet && design != null) {
+        ViewerSettingsBottomSheet(
+            uiState = uiState,
+            customSpec = design.spec as? ProductSpec.CustomSpec,
+            onDismiss = { showViewerSettingsSheet = false },
+            onSetShowGrid = { viewModel.setViewerShowGrid(it) },
+            onSetGridSpacingMm = { viewModel.setViewerGridSpacingMm(it) },
+            onSetShowAxes = { viewModel.setViewerShowAxes(it) },
+            onToggleDimensions = { viewModel.toggleDimensions() },
+            onSetViewportTheme = { viewModel.setViewerTheme(it) },
+            onSetLightingBrightness = { viewModel.setViewerLightingBrightness(it) },
+            onSetCameraSensitivity = { viewModel.setViewerCameraSensitivity(it) },
+            onToggleSnapEnabled = { viewModel.updateFreeSnapConfig(snapEnabled = it) },
+            onSetSnapGridMm = { viewModel.updateFreeSnapConfig(snapGridMm = it) },
+            onResetView = { viewModel.requestResetCameraView() }
+        )
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.EditorControlsPane(
     design: DesignModel,
     uiState: EditorUiState,
     ratesList: List<MaterialRateEntity>,
     ratesMap: Map<String, MaterialRateInfo>,
-    hasDoors: Boolean,
-    hasDrawers: Boolean,
-    isFullScreen: Boolean,
-    onToggleFullScreen: (Boolean) -> Unit,
-    onTriggerSnapshot: () -> Unit,
+    autoAdjustNewParts: Boolean,
+    onAutoAdjustNewPartsChange: (Boolean) -> Unit,
     onOpenSectionEdit: () -> Unit,
     onOpenMaterialCost: () -> Unit,
     onOpenCuttingLayout: () -> Unit,
@@ -625,125 +555,16 @@ private fun ColumnScope.EditorControlsPane(
         )
     }
 
-    // 3D Controls Row (Camera presets, Open Doors, Dimensions, Full Screen Switch, Snapshot)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        CameraPreset.entries.forEach { preset ->
-            val label = when (preset) {
-                CameraPreset.ISOMETRIC -> stringResource(R.string.view_3d)
-                CameraPreset.FRONT -> stringResource(R.string.view_front)
-                CameraPreset.SIDE -> stringResource(R.string.view_side)
-                CameraPreset.TOP -> stringResource(R.string.view_top)
-            }
-            FilterChip(
-                selected = uiState.cameraPreset == preset,
-                onClick = { viewModel.setCameraPreset(preset) },
-                label = { Text(label) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-            )
-        }
-        if (hasDoors || hasDrawers) {
-            FilterChip(
-                selected = uiState.doorsOpen,
-                onClick = { viewModel.toggleDoorsOpen() },
-                leadingIcon = { Icon(Icons.Default.MeetingRoom, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                label = {
-                    Text(
-                        when {
-                            hasDoors && uiState.doorsOpen -> stringResource(R.string.toggle_doors_close)
-                            hasDoors -> stringResource(R.string.toggle_doors_open)
-                            uiState.doorsOpen -> stringResource(R.string.toggle_drawers_close)
-                            else -> stringResource(R.string.toggle_drawers_open)
-                        }
-                    )
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-            )
-        }
-        FilterChip(
-            selected = uiState.isWireframeMode,
-            onClick = { viewModel.toggleWireframeMode() },
-            leadingIcon = { Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            label = { Text(stringResource(R.string.toggle_wireframe)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("toggle_wireframe_btn")
-        )
-        FilterChip(
-            selected = uiState.isEdgeEditMode,
-            onClick = { viewModel.toggleEdgeEditMode() },
-            leadingIcon = { Icon(Icons.Default.OpenWith, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            label = { Text(stringResource(R.string.toggle_edge_edit)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("toggle_edge_edit_btn")
-        )
-        if (uiState.selectedPartId != null) {
-            FilledTonalButton(
-                onClick = { viewModel.requestZoomToSelectedPart() },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("zoom_part_btn")
-            ) {
-                Icon(Icons.Default.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.zoom_selected_part))
-            }
-        }
-        OutlinedButton(
-            onClick = { viewModel.requestResetCameraView() },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("reset_camera_btn")
-        ) {
-            Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.reset_3d_view))
-        }
-        FilterChip(
-            selected = uiState.showDimensions,
-            onClick = { viewModel.toggleDimensions() },
-            label = { Text(stringResource(R.string.toggle_dimensions)) },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-        )
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Default.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.toggle_fullscreen), style = MaterialTheme.typography.labelLarge)
-                Switch(
-                    checked = isFullScreen,
-                    onCheckedChange = onToggleFullScreen,
-                    modifier = Modifier.testTag("fullscreen_switch")
-                )
-            }
-        }
-        FilledTonalButton(
-            onClick = onTriggerSnapshot,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-        ) {
-            Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.capture_snapshot))
-        }
-    }
-
     Text(
-        text = stringResource(if (uiState.isEdgeEditMode) R.string.edge_edit_hint else R.string.gesture_hint_pan_zoom),
+        text = stringResource(
+            when {
+                uiState.isMovePartMode -> R.string.move_nudge_hint
+                uiState.isEdgeEditMode -> R.string.edge_edit_hint
+                else -> R.string.gesture_hint_pan_zoom
+            }
+        ),
         style = MaterialTheme.typography.labelSmall,
-        color = if (uiState.isEdgeEditMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        color = if (uiState.isEdgeEditMode || uiState.isMovePartMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     )
 
     // Exploded View Slider
@@ -765,6 +586,16 @@ private fun ColumnScope.EditorControlsPane(
     }
 
     val isFreeDesign = design.spec is ProductSpec.CustomSpec
+
+    if (isFreeDesign) {
+        FreeMaterialPaletteCard(
+            autoAdjustNewParts = autoAdjustNewParts,
+            onAutoAdjustChange = onAutoAdjustNewPartsChange,
+            onAddPrimitive = { prim, auto -> viewModel.addFreePrimitive(prim, auto) },
+            onOpenProductPresets = onShowAddPartDialog
+        )
+    }
+
     // Primary Workflow Action Grid
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -772,6 +603,7 @@ private fun ColumnScope.EditorControlsPane(
     ) {
         Button(
             onClick = onOpenSectionEdit,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
@@ -783,12 +615,15 @@ private fun ColumnScope.EditorControlsPane(
                 stringResource(
                     if (isFreeDesign) R.string.free_layout_btn else R.string.compartment_edit_btn
                 ),
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
         if (isFreeDesign) {
             FilledTonalButton(
                 onClick = onShowAddPartDialog,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -796,11 +631,17 @@ private fun ColumnScope.EditorControlsPane(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.add_custom_part), maxLines = 1)
+                Text(
+                    stringResource(R.string.add_custom_part),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         } else {
             OutlinedButton(
                 onClick = onShowSmartResizeDialog,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -808,7 +649,7 @@ private fun ColumnScope.EditorControlsPane(
             ) {
                 Icon(Icons.Default.AspectRatio, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Resize W/H/D", maxLines = 1)
+                Text("Resize W/H/D", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -820,16 +661,18 @@ private fun ColumnScope.EditorControlsPane(
         if (isFreeDesign) {
             OutlinedButton(
                 onClick = onShowSmartResizeDialog,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("btn_smart_resize")
             ) {
-                Text("Envelope", maxLines = 1)
+                Text("Envelope", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         } else {
             OutlinedButton(
                 onClick = onShowConvertFreeDialog,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -837,17 +680,28 @@ private fun ColumnScope.EditorControlsPane(
             ) {
                 Icon(Icons.Default.DesignServices, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.convert_to_free_design), maxLines = 1)
+                Text(
+                    stringResource(R.string.convert_to_free_design),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         FilledTonalButton(
             onClick = onOpenMaterialCost,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("btn_material_cost")
         ) {
-            Text(stringResource(R.string.material_cost_btn), maxLines = 1)
+            Text(
+                stringResource(R.string.material_cost_btn),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 
@@ -857,21 +711,33 @@ private fun ColumnScope.EditorControlsPane(
     ) {
         FilledTonalButton(
             onClick = onOpenCuttingLayout,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("btn_cutting_layout")
         ) {
-            Text(stringResource(R.string.cutting_layout_btn), maxLines = 1)
+            Text(
+                stringResource(R.string.cutting_layout_btn),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Button(
             onClick = onOpenQuotation,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("btn_quotation_pdf")
         ) {
-            Text(stringResource(R.string.quotation_btn), maxLines = 1)
+            Text(
+                stringResource(R.string.quotation_btn),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 
@@ -938,14 +804,24 @@ private fun ColumnScope.EditorControlsPane(
 
                 // Grain Direction
                 Text(stringResource(R.string.grain_direction_label), style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     GrainDirection.entries.forEach { grain ->
                         FilterChip(
                             selected = selectedPart.grainDirection == grain,
                             onClick = {
                                 viewModel.updatePartOverride(selectedPart.id, grainDirection = grain)
                             },
-                            label = { Text(grain.name.replace('_', ' '), style = MaterialTheme.typography.labelSmall) }
+                            label = {
+                                Text(
+                                    grain.name.replace('_', ' '),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         )
                     }
                 }
@@ -953,32 +829,35 @@ private fun ColumnScope.EditorControlsPane(
                 // Edge Banding Toggles
                 if (selectedPart.materialCategory == MaterialCategory.SHEET) {
                     Text(stringResource(R.string.edge_banding_label), style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         val eb = selectedPart.edgeBanding
                         FilterChip(
                             selected = eb.top,
                             onClick = { viewModel.updatePartOverride(selectedPart.id, edgeBanding = eb.copy(top = !eb.top)) },
-                            label = { Text("Top") }
+                            label = { Text("Top", maxLines = 1, softWrap = false) }
                         )
                         FilterChip(
                             selected = eb.bottom,
                             onClick = { viewModel.updatePartOverride(selectedPart.id, edgeBanding = eb.copy(bottom = !eb.bottom)) },
-                            label = { Text("Bottom") }
+                            label = { Text("Bottom", maxLines = 1, softWrap = false) }
                         )
                         FilterChip(
                             selected = eb.left,
                             onClick = { viewModel.updatePartOverride(selectedPart.id, edgeBanding = eb.copy(left = !eb.left)) },
-                            label = { Text("Left") }
+                            label = { Text("Left", maxLines = 1, softWrap = false) }
                         )
                         FilterChip(
                             selected = eb.right,
                             onClick = { viewModel.updatePartOverride(selectedPart.id, edgeBanding = eb.copy(right = !eb.right)) },
-                            label = { Text("Right") }
+                            label = { Text("Right", maxLines = 1, softWrap = false) }
                         )
                     }
                 }
 
-                // Phase 3 Free Design Live 3D Geometry Controls (nudge, snap, orient, duplicate, mirror, resize)
+                // Phase 3 Free Design Live 3D Geometry Controls (move 3D, auto-adjust, nudge, snap, orient, duplicate, mirror, resize)
                 val customSpec = design.spec as? ProductSpec.CustomSpec
                 if (customSpec != null) {
                     HorizontalDivider()
@@ -987,6 +866,8 @@ private fun ColumnScope.EditorControlsPane(
                         spec = customSpec,
                         unitSystem = uiState.activeUnit,
                         viewModel = viewModel,
+                        isMovePartMode = uiState.isMovePartMode,
+                        onToggleMovePartMode = { viewModel.toggleMovePartMode() },
                         showDimensionsEditor = true
                     )
                 }

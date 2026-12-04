@@ -478,6 +478,21 @@ enum class SnapTarget {
     CENTER_Z
 }
 
+enum class FreePrimitiveType {
+    LENGTH_TIMBER,
+    POST_LEG,
+    PLYWOOD_SHEET,
+    MDF_SHEET,
+    LAMINATE_UV_SHEET,
+    PVC_SHEET,
+    PVC_TRIM_STRIP,
+    BACK_SHEET_6MM,
+    GLASS_PANEL,
+    MIRROR_PANEL,
+    JALI_PANEL,
+    HARDWARE_ROD
+}
+
 @Serializable
 data class DesignModel(
     val id: String,

@@ -33,6 +33,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     designs: List<DesignEntity>,
@@ -55,7 +56,8 @@ fun HomeScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -66,7 +68,7 @@ fun HomeScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Box(modifier = Modifier.height(190.dp)) {
+                Box(modifier = Modifier.heightIn(min = 196.dp)) {
                     Image(
                         painter = painterResource(id = R.drawable.hero_woodcraft_banner_1796266783736),
                         contentDescription = stringResource(R.string.app_name),
@@ -102,12 +104,13 @@ fun HomeScreen(
                             color = Color(0xFFE8A33D)
                         )
                         Spacer(Modifier.height(10.dp))
-                        Row(
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
                                 onClick = onStartNewDesign,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color(0xFFE8A33D),
                                     contentColor = Color(0xFF231508)
@@ -118,10 +121,16 @@ fun HomeScreen(
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.home_start_new), maxLines = 1)
+                                Text(
+                                    stringResource(R.string.home_start_new),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             FilledTonalButton(
                                 onClick = onOpenPhotoDesign,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = Color(0xCC2C1E14),
                                     contentColor = Color(0xFFF7EDE0)
@@ -132,7 +141,12 @@ fun HomeScreen(
                             ) {
                                 Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.home_photo_ai_short), maxLines = 1)
+                                Text(
+                                    stringResource(R.string.home_photo_ai_short),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
