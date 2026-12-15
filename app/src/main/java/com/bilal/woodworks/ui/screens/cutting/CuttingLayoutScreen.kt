@@ -4,15 +4,18 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Rotate90DegreesCcw
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,11 +41,12 @@ import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.calc.PackedSheet
 import com.bilal.woodworks.domain.calc.SheetOptimizationGroup
 import com.bilal.woodworks.domain.calc.SheetPlacement
+import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import kotlin.math.roundToInt
 
-private val DISTINCT_PART_PALETTE = listOf(
+internal val DISTINCT_PART_PALETTE = listOf(
     Color(0xFFE69F00), // Warm Amber
     Color(0xFF3B82F6), // Bright Cobalt
     Color(0xFF10B981), // Emerald
@@ -57,6 +61,12 @@ private val DISTINCT_PART_PALETTE = listOf(
     Color(0xFFA855F7)  // Purple
 )
 
+private enum class CutLayoutFilter {
+    ALL,
+    SHEETS,
+    LENGTHS
+}
+
 private fun colorForPlacement(p: SheetPlacement): Color =
     DISTINCT_PART_PALETTE[p.colorIndex.mod(DISTINCT_PART_PALETTE.size)]
 
@@ -66,21 +76,31 @@ fun CuttingLayoutScreen(
     uiState: EditorUiState,
     onBack: () -> Unit,
     onToggleAutoRotate: () -> Unit = {},
-    onToggleCutChecked: (String) -> Unit = {}
+    onToggleCutChecked: (String) -> Unit = {},
+    onSelectStockLengthFt: (Int) -> Unit = {}
 ) {
     val result = uiState.cuttingResult
     val design = uiState.design
     val completedKeys = design?.completedCutKeys ?: emptySet()
     val autoRotateEnabled = design?.autoRotateCutting ?: false
 
-    val allPlacements = remember(result) {
-        result.groups.flatMap { g -> g.sheets.flatMap { it.placements } }
+    val allKeys = remember(result) {
+        buildList {
+            result.groups.forEach { g -> g.sheets.forEach { s -> s.placements.forEach { add(it.placementKey) } } }
+            result.lengthGroups.forEach { g -> g.stocks.forEach { st -> st.placements.forEach { add(it.placementKey) } } }
+        }
     }
-    val totalCuts = allPlacements.size
-    val completedCount = remember(allPlacements, completedKeys) {
-        allPlacements.count { it.placementKey in completedKeys }
+    val totalCuts = allKeys.size
+    val completedCount = remember(allKeys, completedKeys) {
+        allKeys.count { it in completedKeys }
     }
     var highlightedKey by remember { mutableStateOf<String?>(null) }
+    var activeFilter by remember { mutableStateOf(CutLayoutFilter.ALL) }
+
+    val totalSheetsCount = remember(result) { result.groups.sumOf { it.totalSheets } }
+    val totalStocksCount = remember(result) { result.lengthGroups.sumOf { it.totalStocks } }
+    val showSheets = activeFilter != CutLayoutFilter.LENGTHS && result.groups.isNotEmpty()
+    val showLengths = activeFilter != CutLayoutFilter.SHEETS && result.lengthGroups.isNotEmpty()
 
     Scaffold(
         topBar = {
@@ -125,7 +145,7 @@ fun CuttingLayoutScreen(
             )
         }
     ) { innerPadding ->
-        if (result.groups.isEmpty()) {
+        if (result.groups.isEmpty() && result.lengthGroups.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -153,48 +173,157 @@ fun CuttingLayoutScreen(
                     tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                Icons.Default.Rotate90DegreesCcw,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
+                            FilterChip(
+                                selected = activeFilter == CutLayoutFilter.ALL,
+                                onClick = { activeFilter = CutLayoutFilter.ALL },
+                                label = { Text(stringResource(R.string.filter_all_cuts)) },
+                                modifier = Modifier.testTag("filter_cuts_all")
                             )
-                            Text(
-                                text = stringResource(R.string.auto_rotate_cutting),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium
-                            )
+                            if (result.groups.isNotEmpty()) {
+                                FilterChip(
+                                    selected = activeFilter == CutLayoutFilter.SHEETS,
+                                    onClick = { activeFilter = CutLayoutFilter.SHEETS },
+                                    label = { Text(stringResource(R.string.filter_sheets_only, totalSheetsCount)) },
+                                    modifier = Modifier.testTag("filter_cuts_sheets")
+                                )
+                            }
+                            if (result.lengthGroups.isNotEmpty()) {
+                                FilterChip(
+                                    selected = activeFilter == CutLayoutFilter.LENGTHS,
+                                    onClick = { activeFilter = CutLayoutFilter.LENGTHS },
+                                    label = { Text(stringResource(R.string.filter_lengths_only, totalStocksCount)) },
+                                    modifier = Modifier.testTag("filter_cuts_lengths")
+                                )
+                            }
                         }
-                        Switch(
-                            checked = autoRotateEnabled,
-                            onCheckedChange = { onToggleAutoRotate() },
-                            modifier = Modifier.testTag("cutting_auto_rotate_switch")
-                        )
+
+                        if (showLengths) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Straighten,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.stock_length_selector_label),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = uiState.solidWoodStockLengthFt == 0,
+                                    onClick = { onSelectStockLengthFt(0) },
+                                    label = { Text(stringResource(R.string.stock_length_auto)) },
+                                    modifier = Modifier.testTag("stock_len_auto")
+                                )
+                                listOf(6, 8, 10, 12).forEach { ft ->
+                                    FilterChip(
+                                        selected = uiState.solidWoodStockLengthFt == ft,
+                                        onClick = { onSelectStockLengthFt(ft) },
+                                        label = { Text(stringResource(R.string.stock_length_ft, ft)) },
+                                        modifier = Modifier.testTag("stock_len_${ft}ft")
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showSheets) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Rotate90DegreesCcw,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.auto_rotate_cutting),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                                Switch(
+                                    checked = autoRotateEnabled,
+                                    onCheckedChange = { onToggleAutoRotate() },
+                                    modifier = Modifier.testTag("cutting_auto_rotate_switch")
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            items(result.groups, key = { "${it.materialId}_${it.thicknessMm}" }) { group ->
-                GroupCuttingCard(
-                    group = group,
-                    uiState = uiState,
-                    completedKeys = completedKeys,
-                    highlightedKey = highlightedKey,
-                    onHighlight = { key -> highlightedKey = if (highlightedKey == key) null else key },
-                    onToggleCutChecked = onToggleCutChecked
-                )
+            if (showLengths) {
+                item(key = "section_lengths_header") {
+                    Text(
+                        text = stringResource(R.string.section_length_cuts),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                items(
+                    result.lengthGroups,
+                    key = { "len_${it.materialId}_${it.sectionWidthMm.roundToInt()}x${it.sectionThicknessMm.roundToInt()}" }
+                ) { group ->
+                    LengthGroupCuttingCard(
+                        group = group,
+                        uiState = uiState,
+                        completedKeys = completedKeys,
+                        highlightedKey = highlightedKey,
+                        onHighlight = { key -> highlightedKey = if (highlightedKey == key) null else key },
+                        onToggleCutChecked = onToggleCutChecked
+                    )
+                }
+            }
+
+            if (showSheets) {
+                item(key = "section_sheets_header") {
+                    Text(
+                        text = stringResource(R.string.section_sheet_cuts),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                items(result.groups, key = { "${it.materialId}_${it.thicknessMm}" }) { group ->
+                    GroupCuttingCard(
+                        group = group,
+                        uiState = uiState,
+                        completedKeys = completedKeys,
+                        highlightedKey = highlightedKey,
+                        onHighlight = { key -> highlightedKey = if (highlightedKey == key) null else key },
+                        onToggleCutChecked = onToggleCutChecked
+                    )
+                }
             }
         }
     }
@@ -405,6 +534,9 @@ private fun SheetDiagramCard(
         }
 
         // Color-matched interactive cut checklist rows
+        val partById = remember(uiState.design?.parts) {
+            uiState.design?.parts?.associateBy { it.id }.orEmpty()
+        }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             sheet.placements.forEachIndexed { idx, p ->
                 val lStr = UnitConverter.format(p.placedLengthMm, uiState.activeUnit)
@@ -412,6 +544,13 @@ private fun SheetDiagramCard(
                 val isCut = p.placementKey in completedKeys
                 val isHighlighted = p.placementKey == highlightedKey
                 val swatchColor = colorForPlacement(p)
+                val part = partById[p.partId]
+                val edgeSummary = part?.takeIf { it.edgeBanding.hasAnyEdge() }?.let { ep ->
+                    val stripShort = EdgeBandingCatalog.findById(ep.edgeBanding.bandMaterialId)?.shortName
+                        ?: ep.edgeBanding.bandMaterialId
+                    val pieceMeters = ep.edgeBanding.bandedLengthMeters(ep.lengthMm, ep.widthMm)
+                    "Edge: ${ep.edgeBanding.shortEdgesCode()} • $stripShort (${String.format("%.2f", pieceMeters)} m)"
+                }
 
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -465,6 +604,13 @@ private fun SheetDiagramCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (p.rotated) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (edgeSummary != null) {
+                                Text(
+                                    text = edgeSummary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
                         }
                         if (isCut) {
                             Text(

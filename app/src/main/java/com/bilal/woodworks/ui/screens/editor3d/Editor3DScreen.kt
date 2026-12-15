@@ -27,6 +27,7 @@ import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.CustomStarterMode
 import com.bilal.woodworks.domain.model.DesignModel
+import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.model.EdgeBandingSpec
 import com.bilal.woodworks.domain.model.GrainDirection
 import com.bilal.woodworks.domain.model.MaterialCategory
@@ -34,6 +35,8 @@ import com.bilal.woodworks.domain.model.PartRole
 import com.bilal.woodworks.domain.model.ProductSpec
 import com.bilal.woodworks.domain.model.ProductType
 import com.bilal.woodworks.domain.model.SnapTarget
+import com.bilal.woodworks.domain.model.StudioArrayAxis
+import com.bilal.woodworks.domain.model.Vector3Mm
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.ui.components.*
 import com.bilal.woodworks.ui.screens.compartment.AddFreePartPresetDialog
@@ -61,7 +64,8 @@ fun Editor3DScreen(
     onOpenMaterialCost: () -> Unit,
     onOpenCuttingLayout: () -> Unit,
     onOpenQuotation: () -> Unit,
-    onCopiedDesign: (String) -> Unit
+    onCopiedDesign: (String) -> Unit,
+    onOpenScratchStudio: (() -> Unit)? = null
 ) {
     val design = uiState.design
     val context = LocalContext.current
@@ -74,9 +78,13 @@ fun Editor3DScreen(
     var showAddPartDialog by remember { mutableStateOf(false) }
     var showConvertFreeDialog by remember { mutableStateOf(false) }
     var showViewerSettingsSheet by remember { mutableStateOf(false) }
+    var showEditDimensionsSheet by remember { mutableStateOf(false) }
+    var showMaterialLibraryDrawer by remember { mutableStateOf(false) }
+    var showHardwareDrawer by remember { mutableStateOf(false) }
     var isFullScreen by remember { mutableStateOf(false) }
     var isTrayExpanded by remember { mutableStateOf(true) }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
+    var isAdditiveMarquee by remember { mutableStateOf(false) }
 
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
     val copyCreatedMsg = stringResource(R.string.copy_created)
@@ -126,6 +134,14 @@ fun Editor3DScreen(
                         }
                     },
                     actions = {
+                        if (design?.spec is ProductSpec.CustomSpec && onOpenScratchStudio != null) {
+                            IconButton(
+                                onClick = onOpenScratchStudio,
+                                modifier = Modifier.testTag("editor_open_scratch_studio_btn")
+                            ) {
+                                Icon(Icons.Default.DesignServices, contentDescription = stringResource(R.string.open_in_scratch_studio))
+                            }
+                        }
                         IconButton(
                             onClick = { viewModel.undo() },
                             enabled = uiState.canUndo,
@@ -162,6 +178,9 @@ fun Editor3DScreen(
                 }
             } else {
                 val selectedPart = design.parts.firstOrNull { it.id == uiState.selectedPartId }
+                val effectiveSelectedIds = remember(uiState.selectedPartIds, uiState.selectedPartId) {
+                    if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds else setOfNotNull(uiState.selectedPartId)
+                }
 
                 BoxWithConstraints(
                     modifier = Modifier
@@ -193,6 +212,7 @@ fun Editor3DScreen(
                                         uiState = uiState,
                                         ratesList = ratesList,
                                         ratesMap = ratesMap,
+                                        currencySymbol = settings.currencySymbol,
                                         autoAdjustNewParts = autoAdjustNewParts,
                                         onAutoAdjustNewPartsChange = { autoAdjustNewParts = it },
                                         onOpenSectionEdit = onOpenSectionEdit,
@@ -202,6 +222,10 @@ fun Editor3DScreen(
                                         onShowAddPartDialog = { showAddPartDialog = true },
                                         onShowSmartResizeDialog = { showSmartResizeDialog = true },
                                         onShowConvertFreeDialog = { showConvertFreeDialog = true },
+                                        onOpenHardwareCatalog = {
+                                            showMaterialLibraryDrawer = false
+                                            showHardwareDrawer = true
+                                        },
                                         viewModel = viewModel
                                     )
                                 }
@@ -222,6 +246,7 @@ fun Editor3DScreen(
                                         uiState = uiState,
                                         ratesList = ratesList,
                                         ratesMap = ratesMap,
+                                        currencySymbol = settings.currencySymbol,
                                         autoAdjustNewParts = autoAdjustNewParts,
                                         onAutoAdjustNewPartsChange = { autoAdjustNewParts = it },
                                         onOpenSectionEdit = onOpenSectionEdit,
@@ -231,6 +256,10 @@ fun Editor3DScreen(
                                         onShowAddPartDialog = { showAddPartDialog = true },
                                         onShowSmartResizeDialog = { showSmartResizeDialog = true },
                                         onShowConvertFreeDialog = { showConvertFreeDialog = true },
+                                        onOpenHardwareCatalog = {
+                                            showMaterialLibraryDrawer = false
+                                            showHardwareDrawer = true
+                                        },
                                         viewModel = viewModel
                                     )
                                 }
@@ -254,10 +283,10 @@ fun Editor3DScreen(
 
                     val isCustomDesign = design.spec is ProductSpec.CustomSpec
                     val readoutBottomOffset = when {
-                        isTrayExpanded && isFullScreen -> 236.dp
-                        isTrayExpanded -> 178.dp
-                        uiState.isMovePartMode && isCustomDesign && selectedPart != null -> 118.dp
-                        else -> 64.dp
+                        isTrayExpanded && isFullScreen -> 184.dp
+                        isTrayExpanded -> 132.dp
+                        uiState.isMovePartMode && effectiveSelectedIds.isNotEmpty() -> 88.dp
+                        else -> 44.dp
                     }
 
                     // Single persistent SceneView3DViewport across normal & fullscreen states so Filament SurfaceView is never torn down on toggle
@@ -266,13 +295,16 @@ fun Editor3DScreen(
                         engine = engine,
                         rates = ratesMap,
                         selectedPartId = uiState.selectedPartId,
+                        selectedPartIds = effectiveSelectedIds,
                         selectedCompartmentId = uiState.selectedCompartmentId,
                         doorsOpen = uiState.doorsOpen,
                         explodedFactor = uiState.explodedFactor,
                         showDimensions = uiState.showDimensions,
+                        showAllPartsDimensions = uiState.showAllPartsDimensions,
                         cameraPreset = uiState.cameraPreset,
                         unitSystem = uiState.activeUnit,
                         onPartTapped = { partId -> viewModel.selectPart(partId) },
+                        onPartLongPressed = { partId -> viewModel.longPressSelectPart(partId) },
                         onSnapshotReady = { trigger -> snapshotTrigger = trigger },
                         onBitmapCaptured = { bmp ->
                             scope.launch {
@@ -283,8 +315,13 @@ fun Editor3DScreen(
                         isFullScreen = isFullScreen,
                         onToggleFullScreen = { isFullScreen = !isFullScreen },
                         isWireframeMode = uiState.isWireframeMode,
+                        isTransformGizmoMode = uiState.isTransformGizmoMode,
                         isEdgeEditMode = uiState.isEdgeEditMode,
                         isMovePartMode = uiState.isMovePartMode,
+                        isRotatePartMode = uiState.isRotatePartMode,
+                        isPanMode = uiState.isPanMode,
+                        isMultiSelectMode = uiState.isMultiSelectMode,
+                        isAdditiveMarquee = isAdditiveMarquee,
                         showGrid = uiState.viewerShowGrid,
                         gridSpacingMm = uiState.viewerGridSpacingMm,
                         showAxes = uiState.viewerShowAxes,
@@ -294,15 +331,41 @@ fun Editor3DScreen(
                         liveReadoutBottomOffset = readoutBottomOffset,
                         focusPartTrigger = uiState.focusPartTrigger,
                         resetCameraTrigger = uiState.resetCameraTrigger,
+                        onMarqueeSelected = { ids, additive ->
+                            viewModel.selectPartsMarquee(ids, additive)
+                        },
                         onCommitEdgeResize = { partId, nw, nh, nd, ncx, ncy, ncz ->
                             viewModel.resizePartByEdgeDrag(partId, nw, nh, nd, ncx, ncy, ncz)
+                        },
+                        onCommitUniversalScale = { partId, nw, nh, nd, ncx, ncy, ncz ->
+                            if (partId != null) {
+                                viewModel.scalePartUniversal(partId, nw, nh, nd, ncx, ncy, ncz)
+                            }
                         },
                         onCommitPartMove = { partId, xMm, yMm, zMm ->
                             viewModel.moveFreePartTo(partId, xMm, yMm, zMm)
                         },
+                        onCommitPartRotate = { partId, rxDeg, ryDeg, rzDeg ->
+                            viewModel.rotateFreePartTilt(partId, rxDeg, ryDeg, rzDeg)
+                        },
+                        onCommitGroupMove = { dxMm, dyMm, dzMm ->
+                            viewModel.moveSelectedPartsGroup(dxMm, dyMm, dzMm)
+                        },
+                        onCommitGroupRotate = { axis, deltaDeg, pxMm, pyMm, pzMm ->
+                            viewModel.rotateSelectedPartsGroup(axis, deltaDeg, Vector3Mm(pxMm, pyMm, pzMm))
+                        },
+                        onCommitGroupScale = { ocx, ocy, ocz, ow, oh, od, ncx, ncy, ncz, nw, nh, nd ->
+                            viewModel.scaleSelectedPartsGroup(
+                                oldCenterMm = Vector3Mm(ocx, ocy, ocz),
+                                oldDimsMm = FreeDesignEngine.BoundingBoxMm(ow, oh, od),
+                                newCenterMm = Vector3Mm(ncx, ncy, ncz),
+                                newDimsMm = FreeDesignEngine.BoundingBoxMm(nw, nh, nd)
+                            )
+                        },
                         modifier = viewportModifier
                     ) {
                         ViewerOverlayDock(
+                            design = design,
                             uiState = uiState,
                             selectedPart = selectedPart,
                             isCustomDesign = isCustomDesign,
@@ -312,13 +375,13 @@ fun Editor3DScreen(
                             isTrayExpanded = isTrayExpanded,
                             onToggleTray = { isTrayExpanded = !isTrayExpanded },
                             onSelectOrbitTool = { viewModel.selectOrbitTool() },
-                            onToggleMovePartMode = {
-                                if (uiState.selectedPartId == null) {
-                                    design.parts.firstOrNull()?.id?.let { viewModel.selectPart(it) }
-                                }
-                                viewModel.toggleMovePartMode()
-                            },
+                            onTogglePanMode = { viewModel.togglePanMode() },
+                            onToggleMovePartMode = { viewModel.toggleMovePartMode() },
                             onToggleEdgeEditMode = { viewModel.toggleEdgeEditMode() },
+                            onEditDimensionsClick = { showEditDimensionsSheet = true },
+                            onDeleteSelectedPart = { viewModel.deleteSelectedPart() },
+                            onUndo = { viewModel.undo() },
+                            onRedo = { viewModel.redo() },
                             onToggleWireframeMode = { viewModel.toggleWireframeMode() },
                             onSelectCameraPreset = { viewModel.setCameraPreset(it) },
                             onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
@@ -331,16 +394,80 @@ fun Editor3DScreen(
                             onOpenViewerSettings = { showViewerSettingsSheet = true },
                             onExplodedChange = { viewModel.setExplodedFactor(it) },
                             onNudgeMovePart = { dx, dy, dz ->
-                                selectedPart?.let { viewModel.nudgeFreePart(it.id, dxMm = dx, dyMm = dy, dzMm = dz) }
+                                if (effectiveSelectedIds.size > 1) {
+                                    viewModel.moveSelectedPartsGroup(dx, dy, dz)
+                                } else {
+                                    selectedPart?.let { viewModel.nudgeFreePart(it.id, dxMm = dx, dyMm = dy, dzMm = dz) }
+                                }
                             },
                             onAutoAdjustMovePart = {
                                 selectedPart?.let { viewModel.autoAdjustFreePart(it.id) }
                             },
                             onFloorSnapMovePart = {
                                 selectedPart?.let { viewModel.snapFreePart(it.id, SnapTarget.FLOOR) }
+                            },
+                            onToggleRotatePartMode = { viewModel.toggleRotatePartMode() },
+                            onToggleTransformGizmoMode = { viewModel.toggleTransformGizmoMode() },
+                            isAdditiveMarquee = isAdditiveMarquee,
+                            onToggleMultiSelectMode = { viewModel.toggleMultiSelectMode() },
+                            onToggleAdditiveMarquee = { isAdditiveMarquee = !isAdditiveMarquee },
+                            onSelectAllParts = { viewModel.selectAllParts() },
+                            onClearSelection = { viewModel.clearSelection() },
+                            onDuplicateSelectedPartsGroup = { viewModel.duplicateSelectedPartsGroup() },
+                            isMaterialDrawerOpen = showMaterialLibraryDrawer,
+                            onToggleMaterialDrawer = {
+                                val next = !showMaterialLibraryDrawer
+                                showMaterialLibraryDrawer = next
+                                if (next) showHardwareDrawer = false
+                            },
+                            isHardwareDrawerOpen = showHardwareDrawer,
+                            onToggleHardwareDrawer = {
+                                val next = !showHardwareDrawer
+                                showHardwareDrawer = next
+                                if (next) showMaterialLibraryDrawer = false
                             }
                         )
                     }
+
+                    MaterialLibrarySideDrawer(
+                        isOpen = showMaterialLibraryDrawer,
+                        selectedParts = design.parts.filter { it.id in effectiveSelectedIds },
+                        totalPartsCount = design.parts.size,
+                        onSelectAllParts = { viewModel.selectAllParts() },
+                        onApplyFinish = { finish, syncCost ->
+                            viewModel.applyMaterialFinishToSelection(finish, syncCost)
+                        },
+                        onResetFinish = {
+                            viewModel.applyMaterialFinishToSelection(null, applyLinkedCostMaterial = false)
+                        },
+                        onSetGrainDirection = { grain ->
+                            viewModel.setSelectionGrainDirection(grain)
+                        },
+                        onDismiss = { showMaterialLibraryDrawer = false }
+                    )
+
+                    HardwareJoinerySideDrawer(
+                        isOpen = showHardwareDrawer,
+                        selectedParts = design.parts.filter { it.id in effectiveSelectedIds },
+                        totalPartsCount = design.parts.size,
+                        attachments = design.hardwareAttachments,
+                        ratesMap = ratesMap,
+                        currencySymbol = settings.currencySymbol,
+                        onSelectAllParts = { viewModel.selectAllParts() },
+                        onAttachHardware = { spec, edge, qty ->
+                            viewModel.attachHardwareToSelection(spec, edge, qty)
+                        },
+                        onUpdateAttachmentQty = { attId, newQty ->
+                            viewModel.updateHardwareAttachmentQty(attId, newQty)
+                        },
+                        onRemoveAttachment = { attId ->
+                            viewModel.removeHardwareAttachment(attId)
+                        },
+                        onClearSelectionAttachments = {
+                            viewModel.clearHardwareAttachmentsOnSelection()
+                        },
+                        onDismiss = { showHardwareDrawer = false }
+                    )
                 }
             }
         }
@@ -468,12 +595,44 @@ fun Editor3DScreen(
             onSetGridSpacingMm = { viewModel.setViewerGridSpacingMm(it) },
             onSetShowAxes = { viewModel.setViewerShowAxes(it) },
             onToggleDimensions = { viewModel.toggleDimensions() },
+            onSetShowAllPartsDimensions = { viewModel.setShowAllPartsDimensions(it) },
             onSetViewportTheme = { viewModel.setViewerTheme(it) },
             onSetLightingBrightness = { viewModel.setViewerLightingBrightness(it) },
             onSetCameraSensitivity = { viewModel.setViewerCameraSensitivity(it) },
             onToggleSnapEnabled = { viewModel.updateFreeSnapConfig(snapEnabled = it) },
             onSetSnapGridMm = { viewModel.updateFreeSnapConfig(snapGridMm = it) },
             onResetView = { viewModel.requestResetCameraView() }
+        )
+    }
+
+    if (showEditDimensionsSheet && design != null) {
+        val currentSelectedPart = design.parts.firstOrNull { it.id == uiState.selectedPartId }
+        EditDimensionsBottomSheet(
+            design = design,
+            selectedPart = currentSelectedPart,
+            activeUnit = uiState.activeUnit,
+            ratesMap = ratesMap,
+            onUnitChange = { viewModel.setActiveUnit(it) },
+            onApplyPartDimensions = { partId, lMm, wMm, tMm, qty ->
+                viewModel.updateSelectedPartDimensions(partId, lMm, wMm, tMm, qty)
+            },
+            onApplyOverallDimensions = { wMm, hMm, dMm, tMm ->
+                viewModel.resizeOverall(wMm, hMm, dMm, tMm)
+            },
+            onSelectPartColor = { partId, hex ->
+                viewModel.updatePartOverride(partId = partId, customColorHex = hex)
+            },
+            onResetPartColor = { partId ->
+                viewModel.updatePartOverride(partId = partId, clearCustomColor = true)
+            },
+            onApplyMaterialDefaultColor = { materialId, hex ->
+                viewModel.updateMaterialDefaultColor(materialId, hex)
+            },
+            currencySymbol = settings.currencySymbol,
+            onUpdateEdgeBanding = { partId, ebSpec ->
+                viewModel.updatePartOverride(partId = partId, edgeBanding = ebSpec)
+            },
+            onDismiss = { showEditDimensionsSheet = false }
         )
     }
 }
@@ -485,6 +644,7 @@ private fun ColumnScope.EditorControlsPane(
     uiState: EditorUiState,
     ratesList: List<MaterialRateEntity>,
     ratesMap: Map<String, MaterialRateInfo>,
+    currencySymbol: String,
     autoAdjustNewParts: Boolean,
     onAutoAdjustNewPartsChange: (Boolean) -> Unit,
     onOpenSectionEdit: () -> Unit,
@@ -494,6 +654,7 @@ private fun ColumnScope.EditorControlsPane(
     onShowAddPartDialog: () -> Unit,
     onShowSmartResizeDialog: () -> Unit,
     onShowConvertFreeDialog: () -> Unit,
+    onOpenHardwareCatalog: () -> Unit,
     viewModel: EditorViewModel
 ) {
     if (design.isAiEstimate) {
@@ -558,13 +719,15 @@ private fun ColumnScope.EditorControlsPane(
     Text(
         text = stringResource(
             when {
+                uiState.isTransformGizmoMode && (uiState.selectedPartId != null || uiState.selectedPartIds.isNotEmpty()) -> R.string.universal_gizmo_hint
                 uiState.isMovePartMode -> R.string.move_nudge_hint
                 uiState.isEdgeEditMode -> R.string.edge_edit_hint
+                uiState.isPanMode -> R.string.pan_mode_hint
                 else -> R.string.gesture_hint_pan_zoom
             }
         ),
         style = MaterialTheme.typography.labelSmall,
-        color = if (uiState.isEdgeEditMode || uiState.isMovePartMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        color = if (uiState.isTransformGizmoMode || uiState.isEdgeEditMode || uiState.isMovePartMode || uiState.isPanMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     )
 
     // Exploded View Slider
@@ -802,6 +965,28 @@ private fun ColumnScope.EditorControlsPane(
                     }
                 }
 
+                // Part & Material Color Selector
+                val materialDefaultHex = ratesMap[selectedPart.materialId]?.colorHex
+                    ?: MaterialColorCatalog.factoryDefaultHex(selectedPart.materialId, selectedPart.materialCategory)
+                val partColorHex = selectedPart.customColorHex ?: materialDefaultHex
+                MaterialColorSelectorBlock(
+                    category = selectedPart.materialCategory,
+                    currentColorHex = partColorHex,
+                    defaultColorHex = materialDefaultHex,
+                    isUsingCustomPartOverride = selectedPart.customColorHex != null,
+                    onSelectColorHex = { hex ->
+                        viewModel.updatePartOverride(partId = selectedPart.id, customColorHex = hex)
+                    },
+                    onResetDefault = {
+                        viewModel.updatePartOverride(partId = selectedPart.id, clearCustomColor = true)
+                    },
+                    showApplyToAllMaterialOption = ratesMap.containsKey(selectedPart.materialId),
+                    onApplyAsMaterialDefault = { hex ->
+                        viewModel.updateMaterialDefaultColor(selectedPart.materialId, hex)
+                        viewModel.updatePartOverride(partId = selectedPart.id, clearCustomColor = true)
+                    }
+                )
+
                 // Grain Direction
                 Text(stringResource(R.string.grain_direction_label), style = MaterialTheme.typography.labelMedium)
                 FlowRow(
@@ -826,33 +1011,66 @@ private fun ColumnScope.EditorControlsPane(
                     }
                 }
 
-                // Edge Banding Toggles
-                if (selectedPart.materialCategory == MaterialCategory.SHEET) {
-                    Text(stringResource(R.string.edge_banding_label), style = MaterialTheme.typography.labelMedium)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                // Edge Banding (PVC / Wood Veneer Strip & Sides Selector)
+                if (EdgeBandingCatalog.supportsEdgeBanding(selectedPart)) {
+                    val effectiveSelectedCount = if (uiState.selectedPartIds.isNotEmpty()) {
+                        uiState.selectedPartIds.size
+                    } else 1
+                    EdgeBandingSelectorCard(
+                        part = selectedPart,
+                        ratesMap = ratesMap,
+                        currencySymbol = currencySymbol,
+                        unitSystem = uiState.activeUnit,
+                        selectedPartsCount = effectiveSelectedCount,
+                        onUpdateEdgeBanding = { ebSpec ->
+                            viewModel.updatePartOverride(selectedPart.id, edgeBanding = ebSpec)
+                        },
+                        onApplyToAllSelected = { ebSpec ->
+                            viewModel.applyEdgeBandingToSelection(ebSpec)
+                        }
+                    )
+                }
+
+                // Hardware & Joinery Attachments Summary for Selected Part
+                HorizontalDivider()
+                val partAttachments = remember(design.hardwareAttachments, selectedPart.id) {
+                    design.hardwareAttachments.filter { it.partId == selectedPart.id }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.hardware_catalog_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (partAttachments.isEmpty()) {
+                                stringResource(R.string.hw_part_no_attachments)
+                            } else {
+                                stringResource(R.string.hw_part_attachments_count, partAttachments.size)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenHardwareCatalog,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 40.dp)
+                            .testTag("inspector_attach_hardware_btn")
                     ) {
-                        val eb = selectedPart.edgeBanding
-                        FilterChip(
-                            selected = eb.top,
-                            onClick = { viewModel.updatePartOverride(selectedPart.id, edgeBanding = eb.copy(top = !eb.top)) },
-                            label = { Text("Top", maxLines = 1, softWrap = false) }
-                        )
-                        FilterChip(
-                            selected = eb.bottom,
-                            onClick = { viewModel.updatePartOverride(selectedPart.id, edgeBanding = eb.copy(bottom = !eb.bottom)) },
-                            label = { Text("Bottom", maxLines = 1, softWrap = false) }
-                        )
-                        FilterChip(
-                            selected = eb.left,
-                            onClick = { viewModel.updatePartOverride(selectedPart.id, edgeBanding = eb.copy(left = !eb.left)) },
-                            label = { Text("Left", maxLines = 1, softWrap = false) }
-                        )
-                        FilterChip(
-                            selected = eb.right,
-                            onClick = { viewModel.updatePartOverride(selectedPart.id, edgeBanding = eb.copy(right = !eb.right)) },
-                            label = { Text("Right", maxLines = 1, softWrap = false) }
+                        Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = stringResource(R.string.hw_open_catalog_btn),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }

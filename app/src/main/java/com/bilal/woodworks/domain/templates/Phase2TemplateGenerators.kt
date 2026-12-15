@@ -1,5 +1,6 @@
 package com.bilal.woodworks.domain.templates
 
+import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.model.*
 import java.util.UUID
 
@@ -201,35 +202,40 @@ object Phase2TemplateGenerators {
         // Seat
         parts += WoodPart("chair_seat", "Chair Seat", "seat", PartRole.SEAT, w, d, seatT, Vector3Mm(0.0, seatH - seatT / 2.0, 0.0), RotationDeg(rx = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
 
-        // Under-seat rails
+        // Under-seat rails (cutting length includes left + right Chool tenon allowance)
         val railH = 65.0
         val frontSpan = (2 * lx - legS).coerceAtLeast(100.0)
         val sideSpan = (2 * lz - legS).coerceAtLeast(100.0)
+        val chairChoolMm = FrameJoineryEngine.recommendedMortiseTenonDepthMm(legS)
+        val frontRailCutLen = frontSpan + 2.0 * chairChoolMm
+        val sideRailCutLen = sideSpan + 2.0 * chairChoolMm
         val railY = seatH - seatT - railH / 2.0
-        parts += WoodPart("chair_rail_front", "Front Seat Rail", "rails", PartRole.APRON_RAIL, frontSpan, railH, 20.0, Vector3Mm(0.0, railY, lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
-        parts += WoodPart("chair_rail_back", "Back Seat Rail", "rails", PartRole.APRON_RAIL, frontSpan, railH, 20.0, Vector3Mm(0.0, railY, -lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
-        parts += WoodPart("chair_rail_left", "Left Stretcher", "rails", PartRole.STRETCHER_RAIL, sideSpan, 35.0, 20.0, Vector3Mm(-lx, seatH * 0.35, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
-        parts += WoodPart("chair_rail_right", "Right Stretcher", "rails", PartRole.STRETCHER_RAIL, sideSpan, 35.0, 20.0, Vector3Mm(lx, seatH * 0.35, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+        parts += WoodPart("chair_rail_front", "Front Seat Rail", "rails", PartRole.APRON_RAIL, frontRailCutLen, railH, 20.0, Vector3Mm(0.0, railY, lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+        parts += WoodPart("chair_rail_back", "Back Seat Rail", "rails", PartRole.APRON_RAIL, frontRailCutLen, railH, 20.0, Vector3Mm(0.0, railY, -lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+        parts += WoodPart("chair_rail_left", "Left Stretcher", "rails", PartRole.STRETCHER_RAIL, sideRailCutLen, 35.0, 20.0, Vector3Mm(-lx, seatH * 0.35, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+        parts += WoodPart("chair_rail_right", "Right Stretcher", "rails", PartRole.STRETCHER_RAIL, sideRailCutLen, 35.0, 20.0, Vector3Mm(lx, seatH * 0.35, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
 
-        // Backrest
+        // Backrest (top crest rail + vertical slats include Chool tenon allowances)
         val crestH = 75.0
         val slatSpanH = (h - seatH - crestH).coerceAtLeast(120.0)
-        parts += WoodPart("chair_top_rail", "Top Crest Rail", "back", PartRole.BACKREST, frontSpan, crestH, 22.0, Vector3Mm(0.0, h - crestH / 2.0, -lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+        val slatChoolMm = 16.0
+        val slatCutLen = slatSpanH + 2.0 * slatChoolMm
+        parts += WoodPart("chair_top_rail", "Top Crest Rail", "back", PartRole.BACKREST, frontRailCutLen, crestH, 22.0, Vector3Mm(0.0, h - crestH / 2.0, -lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
         when (spec.backStyle) {
             ChairBackStyle.SOLID -> {
-                parts += WoodPart("chair_back_panel", "Solid Back Panel", "back", PartRole.BACKREST, frontSpan, slatSpanH, 18.0, Vector3Mm(0.0, seatH + slatSpanH / 2.0, -lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+                parts += WoodPart("chair_back_panel", "Solid Back Panel", "back", PartRole.BACKREST, frontRailCutLen, slatSpanH + 2.0 * 12.0, 18.0, Vector3Mm(0.0, seatH + slatSpanH / 2.0, -lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
             }
             ChairBackStyle.SLATS -> {
                 val count = spec.slatsCount.coerceIn(1, 7)
                 val gap = frontSpan / (count + 1)
                 for (i in 1..count) {
                     val sx = -frontSpan / 2.0 + gap * i
-                    parts += WoodPart("chair_slat_$i", "Back Slat $i", "back", PartRole.SLAT, slatSpanH, 38.0, 16.0, Vector3Mm(sx, seatH + slatSpanH / 2.0, -lz), RotationDeg(rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+                    parts += WoodPart("chair_slat_$i", "Back Slat $i", "back", PartRole.SLAT, slatCutLen, 38.0, 16.0, Vector3Mm(sx, seatH + slatSpanH / 2.0, -lz), RotationDeg(rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
                 }
             }
             ChairBackStyle.CROSS -> {
-                parts += WoodPart("chair_cross_1", "Cross Bar 1", "back", PartRole.SLAT, frontSpan, 40.0, 18.0, Vector3Mm(0.0, seatH + slatSpanH * 0.5, -lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
-                parts += WoodPart("chair_cross_2", "Cross Bar 2", "back", PartRole.SLAT, slatSpanH, 40.0, 18.0, Vector3Mm(0.0, seatH + slatSpanH * 0.5, -lz), RotationDeg(rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+                parts += WoodPart("chair_cross_1", "Cross Bar 1", "back", PartRole.SLAT, frontRailCutLen, 40.0, 18.0, Vector3Mm(0.0, seatH + slatSpanH * 0.5, -lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+                parts += WoodPart("chair_cross_2", "Cross Bar 2", "back", PartRole.SLAT, slatCutLen, 40.0, 18.0, Vector3Mm(0.0, seatH + slatSpanH * 0.5, -lz), RotationDeg(rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
             }
         }
 
@@ -292,13 +298,16 @@ object Phase2TemplateGenerators {
             val railY = spec.footrestHeightMm.coerceIn(80.0, legH - 60.0)
             val spanX = (2 * lx - legS).coerceAtLeast(80.0)
             val spanZ = (2 * lz - legS).coerceAtLeast(80.0)
-            parts += WoodPart("stool_rail_b", "Back Footrest Rail", "rails", PartRole.STRETCHER_RAIL, spanX, 32.0, 20.0, Vector3Mm(0.0, railY, -lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+            val stoolChoolMm = FrameJoineryEngine.recommendedMortiseTenonDepthMm(legS)
+            val railCutLenX = spanX + 2.0 * stoolChoolMm
+            val railCutLenZ = spanZ + 2.0 * stoolChoolMm
+            parts += WoodPart("stool_rail_b", "Back Footrest Rail", "rails", PartRole.STRETCHER_RAIL, railCutLenX, 32.0, 20.0, Vector3Mm(0.0, railY, -lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
             if (spec.legCount == 4) {
-                parts += WoodPart("stool_rail_f", "Front Footrest Rail", "rails", PartRole.STRETCHER_RAIL, spanX, 32.0, 20.0, Vector3Mm(0.0, railY, lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
-                parts += WoodPart("stool_rail_l", "Left Footrest Rail", "rails", PartRole.STRETCHER_RAIL, spanZ, 32.0, 20.0, Vector3Mm(-lx, railY, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
-                parts += WoodPart("stool_rail_r", "Right Footrest Rail", "rails", PartRole.STRETCHER_RAIL, spanZ, 32.0, 20.0, Vector3Mm(lx, railY, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+                parts += WoodPart("stool_rail_f", "Front Footrest Rail", "rails", PartRole.STRETCHER_RAIL, railCutLenX, 32.0, 20.0, Vector3Mm(0.0, railY, lz), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+                parts += WoodPart("stool_rail_l", "Left Footrest Rail", "rails", PartRole.STRETCHER_RAIL, railCutLenZ, 32.0, 20.0, Vector3Mm(-lx, railY, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+                parts += WoodPart("stool_rail_r", "Right Footrest Rail", "rails", PartRole.STRETCHER_RAIL, railCutLenZ, 32.0, 20.0, Vector3Mm(lx, railY, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
             } else {
-                parts += WoodPart("stool_rail_c", "Center Footrest Rail", "rails", PartRole.STRETCHER_RAIL, spanZ, 32.0, 20.0, Vector3Mm(0.0, railY, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+                parts += WoodPart("stool_rail_c", "Center Footrest Rail", "rails", PartRole.STRETCHER_RAIL, railCutLenZ, 32.0, 20.0, Vector3Mm(0.0, railY, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
             }
         }
         return parts
@@ -317,13 +326,16 @@ object Phase2TemplateGenerators {
         if (spec.headboardStyle == BedBoardStyle.SLATS) {
             parts += WoodPart("bed_hb_post_l", "Headboard Left Post", "headboard", PartRole.LEG, headH, 75.0, 75.0, Vector3Mm(-w / 2.0 + 37.5, headH / 2.0, -len / 2.0 + 37.5), RotationDeg(rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
             parts += WoodPart("bed_hb_post_r", "Headboard Right Post", "headboard", PartRole.LEG, headH, 75.0, 75.0, Vector3Mm(w / 2.0 - 37.5, headH / 2.0, -len / 2.0 + 37.5), RotationDeg(rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
-            parts += WoodPart("bed_hb_rail_top", "Headboard Top Rail", "headboard", PartRole.HEADBOARD, w - 150.0, 90.0, t, Vector3Mm(0.0, headH - 45.0, -len / 2.0 + 37.5), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
-            parts += WoodPart("bed_hb_rail_bottom", "Headboard Lower Rail", "headboard", PartRole.HEADBOARD, w - 150.0, 90.0, t, Vector3Mm(0.0, platH - 45.0, -len / 2.0 + 37.5), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+            val hbRailChool = 38.0
+            val hbRailCutLen = (w - 150.0) + 2.0 * hbRailChool
+            parts += WoodPart("bed_hb_rail_top", "Headboard Top Rail", "headboard", PartRole.HEADBOARD, hbRailCutLen, 90.0, t, Vector3Mm(0.0, headH - 45.0, -len / 2.0 + 37.5), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+            parts += WoodPart("bed_hb_rail_bottom", "Headboard Lower Rail", "headboard", PartRole.HEADBOARD, hbRailCutLen, 90.0, t, Vector3Mm(0.0, platH - 45.0, -len / 2.0 + 37.5), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
             val hbInnerH = (headH - platH - 90.0).coerceAtLeast(150.0)
+            val hbSlatCutLen = hbInnerH + 2.0 * 16.0
             val cols = 5
             val step = (w - 180.0) / (cols + 1)
             for (i in 1..cols) {
-                parts += WoodPart("bed_hb_slat_$i", "Headboard Slat $i", "headboard", PartRole.SLAT, hbInnerH, 55.0, 18.0, Vector3Mm(-(w - 180.0) / 2.0 + step * i, platH + hbInnerH / 2.0, -len / 2.0 + 37.5), RotationDeg(rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+                parts += WoodPart("bed_hb_slat_$i", "Headboard Slat $i", "headboard", PartRole.SLAT, hbSlatCutLen, 55.0, 18.0, Vector3Mm(-(w - 180.0) / 2.0 + step * i, platH + hbInnerH / 2.0, -len / 2.0 + 37.5), RotationDeg(rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
             }
         } else {
             parts += WoodPart("bed_headboard", "Headboard Panel", "headboard", PartRole.HEADBOARD, w, headH, t * 1.4, Vector3Mm(0.0, headH / 2.0, -len / 2.0 + t * 0.7), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
@@ -333,23 +345,26 @@ object Phase2TemplateGenerators {
         val actualFootH = if (spec.footboardStyle == BedBoardStyle.LOW) platH else footH
         parts += WoodPart("bed_footboard", "Footboard", "footboard", PartRole.FOOTBOARD, w, actualFootH, t * 1.3, Vector3Mm(0.0, actualFootH / 2.0, len / 2.0 - t * 0.65), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
 
-        // Side Rails
+        // Side Rails (cutting length includes Chool tenons into headboard & footboard)
         val sideLen = (len - t * 1.4 - t * 1.3).coerceAtLeast(600.0)
+        val bedRailChoolMm = (t * 0.72).coerceIn(14.0, 26.0)
+        val sideRailCutLen = sideLen + 2.0 * bedRailChoolMm
         val sideRailH = 220.0
-        parts += WoodPart("bed_side_left", "Left Side Rail", "frame", PartRole.APRON_RAIL, sideLen, sideRailH, t, Vector3Mm(-w / 2.0 + t / 2.0, platH - sideRailH / 2.0, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
-        parts += WoodPart("bed_side_right", "Right Side Rail", "frame", PartRole.APRON_RAIL, sideLen, sideRailH, t, Vector3Mm(w / 2.0 - t / 2.0, platH - sideRailH / 2.0, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+        parts += WoodPart("bed_side_left", "Left Side Rail", "frame", PartRole.APRON_RAIL, sideRailCutLen, sideRailH, t, Vector3Mm(-w / 2.0 + t / 2.0, platH - sideRailH / 2.0, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+        parts += WoodPart("bed_side_right", "Right Side Rail", "frame", PartRole.APRON_RAIL, sideRailCutLen, sideRailH, t, Vector3Mm(w / 2.0 - t / 2.0, platH - sideRailH / 2.0, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
 
         // Center Spine Support for wide beds
         if (w >= 1350.0) {
-            parts += WoodPart("bed_center_beam", "Center Support Beam", "frame", PartRole.APRON_RAIL, sideLen, 90.0, 45.0, Vector3Mm(0.0, platH - 55.0, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+            parts += WoodPart("bed_center_beam", "Center Support Beam", "frame", PartRole.APRON_RAIL, sideRailCutLen, 90.0, 45.0, Vector3Mm(0.0, platH - 55.0, 0.0), RotationDeg(ry = 90.0, rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
         }
 
-        // Slats
+        // Slats (with dado cleat housing inside side rails)
         val slats = spec.slatsCount.coerceIn(4, 20)
         val slatGap = sideLen / (slats + 1)
+        val slatHousingMm = (t * 0.45).coerceIn(8.0, 12.0)
         for (i in 1..slats) {
             val sz = -sideLen / 2.0 + slatGap * i
-            parts += WoodPart("bed_slat_$i", "Bed Slat $i", "slats", PartRole.SLAT, w - 2 * t, 75.0, 19.0, Vector3Mm(0.0, platH - 12.0, sz), RotationDeg(rx = 90.0), materialId = "wood_kail", materialCategory = MaterialCategory.SOLID_WOOD)
+            parts += WoodPart("bed_slat_$i", "Bed Slat $i", "slats", PartRole.SLAT, (w - 2 * t) + 2.0 * slatHousingMm, 75.0, 19.0, Vector3Mm(0.0, platH - 12.0, sz), RotationDeg(rx = 90.0), materialId = "wood_kail", materialCategory = MaterialCategory.SOLID_WOOD)
         }
 
         // Under-bed Storage Drawers (split evenly left & right sides, centered along side rails)
@@ -410,18 +425,21 @@ object Phase2TemplateGenerators {
 
             if (idx < panes.lastIndex) {
                 val mx = cursorX + pw + mullionW / 2.0
-                parts += WoodPart("win_mullion_$idx", "Center Mullion ${idx + 1}", "frame", PartRole.PARTITION, innerH, d * 0.85, mullionW, Vector3Mm(mx, h / 2.0, 0.0), RotationDeg(ry = 90.0), materialId = spec.frameMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
+                val mullionChoolMm = FrameJoineryEngine.recommendedMortiseTenonDepthMm(fw)
+                parts += WoodPart("win_mullion_$idx", "Center Mullion ${idx + 1}", "frame", PartRole.PARTITION, innerH + 2.0 * mullionChoolMm, d * 0.85, mullionW, Vector3Mm(mx, h / 2.0, 0.0), RotationDeg(ry = 90.0), materialId = spec.frameMaterialId, materialCategory = MaterialCategory.SOLID_WOOD)
             }
 
             // Glass / Jali Shutters
             if (spec.hasGlass) {
                 val railW = (pw - 100.0).coerceAtLeast(60.0)
+                val shutterRailChoolMm = FrameJoineryEngine.recommendedMortiseTenonDepthMm(50.0)
+                val railCutLen = railW + 2.0 * shutterRailChoolMm
                 val hingeLeft = (idx % 2 == 0)
                 parts += WoodPart("${group}_glass", "Pane ${idx + 1} Glass", group, PartRole.DOOR_PANEL, innerH - 100.0, railW, 6.0, Vector3Mm(cx, h / 2.0, d * 0.18), RotationDeg(rz = 90.0), materialId = "glass_clear_6", materialCategory = MaterialCategory.GLASS, openHingeLeft = hingeLeft)
                 parts += WoodPart("${group}_shutter_stile_l", "Pane ${idx + 1} Left Stile", group, PartRole.WINDOW_SHUTTER, innerH, 50.0, shutterT, Vector3Mm(cx - pw / 2.0 + 25.0, h / 2.0, d * 0.18), RotationDeg(rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD, openHingeLeft = hingeLeft)
                 parts += WoodPart("${group}_shutter_stile_r", "Pane ${idx + 1} Right Stile", group, PartRole.WINDOW_SHUTTER, innerH, 50.0, shutterT, Vector3Mm(cx + pw / 2.0 - 25.0, h / 2.0, d * 0.18), RotationDeg(rz = 90.0), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD, openHingeLeft = hingeLeft)
-                parts += WoodPart("${group}_shutter_rail_t", "Pane ${idx + 1} Top Rail", group, PartRole.WINDOW_SHUTTER, railW, 50.0, shutterT, Vector3Mm(cx, h / 2.0 + innerH / 2.0 - 25.0, d * 0.18), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD, openHingeLeft = hingeLeft)
-                parts += WoodPart("${group}_shutter_rail_b", "Pane ${idx + 1} Bottom Rail", group, PartRole.WINDOW_SHUTTER, railW, 50.0, shutterT, Vector3Mm(cx, h / 2.0 - innerH / 2.0 + 25.0, d * 0.18), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD, openHingeLeft = hingeLeft)
+                parts += WoodPart("${group}_shutter_rail_t", "Pane ${idx + 1} Top Rail", group, PartRole.WINDOW_SHUTTER, railCutLen, 50.0, shutterT, Vector3Mm(cx, h / 2.0 + innerH / 2.0 - 25.0, d * 0.18), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD, openHingeLeft = hingeLeft)
+                parts += WoodPart("${group}_shutter_rail_b", "Pane ${idx + 1} Bottom Rail", group, PartRole.WINDOW_SHUTTER, railCutLen, 50.0, shutterT, Vector3Mm(cx, h / 2.0 - innerH / 2.0 + 25.0, d * 0.18), materialId = spec.primaryMaterialId, materialCategory = MaterialCategory.SOLID_WOOD, openHingeLeft = hingeLeft)
             }
             if (spec.hasJali) {
                 parts += WoodPart("${group}_jali", "Pane ${idx + 1} Wire Mesh Jali", group, PartRole.DOOR_PANEL, innerH - 70.0, (pw - 70.0).coerceAtLeast(80.0), 4.0, Vector3Mm(cx, h / 2.0, -d * 0.18), RotationDeg(rz = 90.0), materialId = "jali_ms_grill", materialCategory = MaterialCategory.JALI, openHingeLeft = (idx % 2 == 0))

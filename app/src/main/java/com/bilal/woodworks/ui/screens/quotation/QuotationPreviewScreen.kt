@@ -24,6 +24,7 @@ import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.data.pdf.PdfQuotationGenerator
 import com.bilal.woodworks.data.pdf.QuotationPdfType
+import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
@@ -143,6 +144,74 @@ fun QuotationPreviewScreen(
                             Text(stringResource(R.string.balance_amount), fontWeight = FontWeight.SemiBold)
                             Text("$cur ${balance.roundToInt()}", fontWeight = FontWeight.SemiBold)
                         }
+                        if (cost.hardwareLines.isNotEmpty()) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Text(
+                                text = stringResource(R.string.quotation_hardware_included_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            cost.hardwareLines.forEach { hw ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "• ${hw.item.name.removeSuffix(" (Catalog)")}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${hw.item.quantity} pcs",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                        if (cost.edgeBandingLines.isNotEmpty()) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.quotation_edge_banding_included),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "${String.format("%.2f", cost.edgeBandingMeters)} m",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            cost.edgeBandingLines.forEach { ebLine ->
+                                val typeLabel = EdgeBandingCatalog.stripTypeLabel(ebLine.stripType)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "• ${ebLine.materialName} ($typeLabel)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${String.format("%.2f", ebLine.linearMeters)} m",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
                     } else {
                         Text("Cutting List Items: ${design.parts.size}", fontWeight = FontWeight.SemiBold)
                         cost.sheetLines.forEach { s ->
@@ -151,7 +220,129 @@ fun QuotationPreviewScreen(
                         cost.solidWoodLines.forEach { w ->
                             Text("• ${w.materialName}: ${String.format("%.2f", w.billableCft)} CFT", style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("Hardware items: ${cost.hardwareLines.size}", style = MaterialTheme.typography.bodySmall)
+                        cost.trimLines.forEach { t ->
+                            Text("• ${t.materialName}: ${String.format("%.1f", t.billableRft)} RFT", style = MaterialTheme.typography.bodySmall)
+                        }
+
+                        if (cost.edgeBandingLines.isNotEmpty()) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.edge_banding_meters_section),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "${String.format("%.2f", cost.edgeBandingMeters)} m • $cur ${cost.edgeBandingCost.roundToInt()}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            cost.edgeBandingLines.forEach { ebLine ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "• ${ebLine.materialName}: ${String.format("%.2f", ebLine.linearMeters)} m @ $cur ${ebLine.ratePerMeter.roundToInt()}/m",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$cur ${ebLine.cost.roundToInt()}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        if (cost.hardwareLines.isNotEmpty()) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.quotation_hardware_bom_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "$cur ${cost.hardwareTotalCost.roundToInt()}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            cost.hardwareLines.forEach { hw ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "• ${hw.item.name} × ${hw.item.quantity}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$cur ${hw.cost.roundToInt()}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        if (design.hardwareAttachments.isNotEmpty()) {
+                            val partNames = remember(design.parts) { design.parts.associate { it.id to it.name } }
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Text(
+                                text = stringResource(R.string.quotation_panel_schedule_title, design.hardwareAttachments.size),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            design.hardwareAttachments.forEach { att ->
+                                val partLabel = partNames[att.partId] ?: att.partId
+                                val edgeLabel = com.bilal.woodworks.domain.model.HardwareJoineryCatalog.edgeDisplayLabel(att.edge)
+                                Text(
+                                    text = "• $partLabel → ${att.name} ($edgeLabel) × ${att.quantity}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        val bandedParts = remember(design.parts) {
+                            design.parts.filter { it.edgeBanding.hasAnyEdge() }
+                        }
+                        if (bandedParts.isNotEmpty()) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            Text(
+                                text = stringResource(R.string.quotation_edge_schedule_title, bandedParts.size),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            bandedParts.forEach { part ->
+                                val stripShort = EdgeBandingCatalog.findById(part.edgeBanding.bandMaterialId)?.shortName
+                                    ?: part.edgeBanding.bandMaterialId
+                                val partMeters = part.edgeBanding.bandedLengthMeters(part.lengthMm, part.widthMm) * part.quantity
+                                val qtyTag = if (part.quantity > 1) " ×${part.quantity}" else ""
+                                Text(
+                                    text = "• ${part.name}$qtyTag → ${part.edgeBanding.shortEdgesCode()} ($stripShort) — ${String.format("%.2f", partMeters)} m",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }

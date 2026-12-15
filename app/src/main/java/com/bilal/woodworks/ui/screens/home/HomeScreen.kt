@@ -40,6 +40,7 @@ fun HomeScreen(
     orders: List<OrderEntity>,
     quotations: List<QuotationEntity>,
     onStartNewDesign: () -> Unit,
+    onOpenScratchStudio: () -> Unit,
     onOpenPhotoDesign: () -> Unit,
     onOpenDesign: (String) -> Unit,
     onDeleteDesign: (String) -> Unit,
@@ -123,6 +124,26 @@ fun HomeScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     stringResource(R.string.home_start_new),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = onOpenScratchStudio,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF3E2723),
+                                    contentColor = Color(0xFFF7EDE0)
+                                ),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("home_scratch_studio_button")
+                            ) {
+                                Icon(Icons.Default.DesignServices, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    stringResource(R.string.scratch_studio_btn),
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis

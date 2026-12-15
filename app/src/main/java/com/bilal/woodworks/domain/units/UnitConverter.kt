@@ -42,6 +42,8 @@ object UnitConverter {
 
     fun mmToRunningFeet(mm: Double): Double = mm / MM_PER_FOOT
 
+    fun mmToMeters(mm: Double): Double = mm / 1000.0
+
     fun fromMmToFeetInchSutar(mm: Double): FeetInchSutar {
         val safeMm = mm.coerceAtLeast(0.0)
         val totalSutar = safeMm / MM_PER_SUTAR

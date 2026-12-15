@@ -71,6 +71,7 @@ class WoodCraftRepository(
         gridSpacingMm: Int? = null,
         showAxes: Boolean? = null,
         showDimensions: Boolean? = null,
+        showAllDimensions: Boolean? = null,
         viewportTheme: ViewportTheme? = null,
         lightingBrightness: Float? = null,
         cameraSensitivity: Float? = null
@@ -80,6 +81,7 @@ class WoodCraftRepository(
             gridSpacingMm = gridSpacingMm,
             showAxes = showAxes,
             showDimensions = showDimensions,
+            showAllDimensions = showAllDimensions,
             viewportTheme = viewportTheme,
             lightingBrightness = lightingBrightness,
             cameraSensitivity = cameraSensitivity

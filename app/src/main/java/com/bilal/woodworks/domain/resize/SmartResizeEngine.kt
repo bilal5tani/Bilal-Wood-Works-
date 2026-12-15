@@ -498,19 +498,106 @@ object SmartResizeEngine {
         thicknessMm: Double? = null,
         edgeBanding: EdgeBandingSpec? = null,
         grainDirection: GrainDirection? = null,
+        customColorHex: Long? = null,
+        clearCustomColor: Boolean = false,
+        surfaceFinishId: String? = null,
+        clearSurfaceFinish: Boolean = false,
         rules: List<ShopRule> = emptyList()
     ): DesignModel {
         val newMatMap = if (materialId != null) design.partMaterialOverrides + (partId to materialId) else design.partMaterialOverrides
         val newThickMap = if (thicknessMm != null) design.partThicknessOverrides + (partId to thicknessMm) else design.partThicknessOverrides
         val newEdgeMap = if (edgeBanding != null) design.partEdgeOverrides + (partId to edgeBanding) else design.partEdgeOverrides
         val newGrainMap = if (grainDirection != null) design.partGrainOverrides + (partId to grainDirection) else design.partGrainOverrides
+        val newColorMap = when {
+            clearCustomColor -> design.partColorOverrides - partId
+            customColorHex != null -> design.partColorOverrides + (partId to customColorHex)
+            else -> design.partColorOverrides
+        }
+        val newFinishMap = when {
+            clearSurfaceFinish -> design.partFinishOverrides - partId
+            surfaceFinishId != null -> design.partFinishOverrides + (partId to surfaceFinishId)
+            else -> design.partFinishOverrides
+        }
+
+        val updatedCustomSpec = (design.spec as? ProductSpec.CustomSpec)?.let { cs ->
+            cs.copy(
+                customParts = cs.customParts.map { p ->
+                    if (p.id != partId) p
+                    else p.copy(
+                        edgeBanding = edgeBanding ?: p.edgeBanding,
+                        grainDirection = grainDirection ?: p.grainDirection,
+                        customColorHex = if (clearCustomColor) null else customColorHex ?: p.customColorHex,
+                        surfaceFinishId = if (clearSurfaceFinish) null else surfaceFinishId ?: p.surfaceFinishId
+                    )
+                }
+            )
+        } ?: design.spec
 
         return DesignTemplateGenerator.rebuildDesign(
             design.copy(
+                spec = updatedCustomSpec,
                 partMaterialOverrides = newMatMap,
                 partThicknessOverrides = newThickMap,
                 partEdgeOverrides = newEdgeMap,
-                partGrainOverrides = newGrainMap
+                partGrainOverrides = newGrainMap,
+                partColorOverrides = newColorMap,
+                partFinishOverrides = newFinishMap
+            )
+        )
+    }
+
+    fun applyFinishOverridesBatch(
+        design: DesignModel,
+        partIds: Set<String>,
+        finishSpec: MaterialFinishSpec?,
+        applyLinkedCostMaterial: Boolean = false
+    ): DesignModel {
+        if (partIds.isEmpty()) return design
+        val validIds = design.parts.map { it.id }.toSet().intersect(partIds)
+        if (validIds.isEmpty()) return design
+
+        var newMatMap = design.partMaterialOverrides
+        var newColorMap = design.partColorOverrides
+        var newFinishMap = design.partFinishOverrides
+
+        validIds.forEach { pid ->
+            if (finishSpec == null) {
+                newFinishMap = newFinishMap - pid
+                newColorMap = newColorMap - pid
+            } else {
+                newFinishMap = newFinishMap + (pid to finishSpec.id)
+                newColorMap = newColorMap + (pid to finishSpec.baseColorHex)
+                if (applyLinkedCostMaterial && finishSpec.linkedMaterialId != null) {
+                    newMatMap = newMatMap + (pid to finishSpec.linkedMaterialId)
+                }
+            }
+        }
+
+        val updatedCustomSpec = (design.spec as? ProductSpec.CustomSpec)?.let { cs ->
+            cs.copy(
+                customParts = cs.customParts.map { p ->
+                    if (p.id !in validIds) p
+                    else if (finishSpec == null) {
+                        p.copy(surfaceFinishId = null, customColorHex = null)
+                    } else {
+                        p.copy(
+                            surfaceFinishId = finishSpec.id,
+                            customColorHex = finishSpec.baseColorHex,
+                            materialId = if (applyLinkedCostMaterial && finishSpec.linkedMaterialId != null) {
+                                finishSpec.linkedMaterialId
+                            } else p.materialId
+                        )
+                    }
+                }
+            )
+        } ?: design.spec
+
+        return DesignTemplateGenerator.rebuildDesign(
+            design.copy(
+                spec = updatedCustomSpec,
+                partMaterialOverrides = newMatMap,
+                partColorOverrides = newColorMap,
+                partFinishOverrides = newFinishMap
             )
         )
     }

@@ -137,5 +137,93 @@ class CuttingOptimizerTest {
         val keys = result.groups.flatMap { it.sheets }.flatMap { it.placements }.map { it.placementKey }
         assertEquals("All cut placement keys must be unique", keys.size, keys.toSet().size)
     }
+
+    @Test
+    fun `solid wood table rails and legs pack into grouped length stocks with chool allowance tracked`() {
+        val table = com.bilal.woodworks.domain.templates.DesignTemplateGenerator.createDefaultTable()
+        val woodRates = rates + (
+            "wood_sheesham" to MaterialRateInfo(
+                id = "wood_sheesham",
+                name = "Sheesham",
+                nameUrdu = "شیشم",
+                category = MaterialCategory.SOLID_WOOD,
+                unit = "CFT",
+                rate = 4800.0,
+                defaultThicknessMm = 50.0
+            )
+            )
+
+        val result = CuttingOptimizer.optimize(table.parts, woodRates, defaultRule, solidWoodStockLengthFt = 8)
+        assertTrue("Table should have solid wood length groups", result.lengthGroups.isNotEmpty())
+
+        // Apron rails share cross-section 90x22mm and carry Chool tenon allowance
+        val railPlacements = result.lengthGroups.flatMap { it.stocks }.flatMap { it.placements }
+        assertTrue("At least one rail length should report Chool allowance", railPlacements.any { it.includesChoolMm > 0.0 })
+
+        // Legs group (4 legs around 728mm each): 2 x 728 + kerf fit comfortably on a single 8ft (2438.4mm) stock -> max 2 stocks
+        val legGroup = result.lengthGroups.first { g -> g.stocks.any { s -> s.placements.any { it.partId.contains("leg") } } }
+        assertTrue("4 table legs around 730mm should pack into <= 2 lengths of 8ft", legGroup.totalStocks <= 2)
+
+        // Combined sheet + length optimization (Bed with plywood deck + solid wood slats/rails)
+        val bed = com.bilal.woodworks.domain.templates.Phase2TemplateGenerators.createDefaultBed()
+        val bedRates = woodRates + (
+            "wood_kail" to MaterialRateInfo(
+                id = "wood_kail",
+                name = "Kail",
+                nameUrdu = "کیل",
+                category = MaterialCategory.SOLID_WOOD,
+                unit = "CFT",
+                rate = 3200.0,
+                defaultThicknessMm = 19.0
+            )
+            )
+        val bedResult = CuttingOptimizer.optimize(bed.parts, bedRates, defaultRule, solidWoodStockLengthFt = 0)
+        assertTrue("Bed should have sheet groups", bedResult.groups.isNotEmpty())
+        assertTrue("Bed should also have solid wood length groups", bedResult.lengthGroups.isNotEmpty())
+
+        // All keys across sheets + lengths must be globally unique
+        val sheetKeys = bedResult.groups.flatMap { it.sheets }.flatMap { it.placements }.map { it.placementKey }
+        val lengthKeys = bedResult.lengthGroups.flatMap { it.stocks }.flatMap { it.placements }.map { it.placementKey }
+        val combined = sheetKeys + lengthKeys
+        assertEquals("All sheet and length placementKeys must be unique", combined.size, combined.toSet().size)
+    }
+
+    @Test
+    fun `solid wood length optimizer picks standard timber stock automatically and flags oversize when forced shorter`() {
+        val longRail = WoodPart(
+            id = "bed_rail_long",
+            name = "Bed Side Rail",
+            role = PartRole.SIDE,
+            lengthMm = 2000.0,
+            widthMm = 140.0,
+            thicknessMm = 38.0,
+            positionMm = Vector3Mm(0.0, 0.0, 0.0),
+            materialId = "wood_sheesham",
+            materialCategory = MaterialCategory.SOLID_WOOD,
+            quantity = 2
+        )
+        val woodRates = mapOf(
+            "wood_sheesham" to MaterialRateInfo(
+                id = "wood_sheesham",
+                name = "Sheesham",
+                nameUrdu = "شیشم",
+                category = MaterialCategory.SOLID_WOOD,
+                unit = "CFT",
+                rate = 4800.0,
+                defaultThicknessMm = 38.0
+            )
+        )
+
+        // Auto mode fits 2000mm rail into 8ft (2438.4mm) or 10ft/12ft cleanly with zero oversized warnings
+        val autoResult = CuttingOptimizer.optimize(listOf(longRail), woodRates, defaultRule, solidWoodStockLengthFt = 0)
+        assertEquals(1, autoResult.lengthGroups.size)
+        assertTrue("Auto mode must pick stock >= rail length", autoResult.lengthGroups[0].oversizedParts.isEmpty())
+        assertTrue(autoResult.lengthGroups[0].stockLengthMm >= 2020.0)
+
+        // Forcing 6ft (1828.8mm) stock flags both 2000mm pieces as oversized
+        val forced6Ft = CuttingOptimizer.optimize(listOf(longRail), woodRates, defaultRule, solidWoodStockLengthFt = 6)
+        assertEquals(2, forced6Ft.lengthGroups[0].oversizedParts.size)
+        assertEquals(0, forced6Ft.lengthGroups[0].totalStocks)
+    }
 }
 

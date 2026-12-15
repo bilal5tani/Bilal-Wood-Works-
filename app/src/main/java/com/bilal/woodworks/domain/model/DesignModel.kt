@@ -79,6 +79,21 @@ data class EdgeBandingSpec(
     val right: Boolean = false,
     val bandMaterialId: String = "edge_pvc_2mm"
 ) {
+    fun hasAnyEdge(): Boolean = top || bottom || left || right
+
+    fun activeEdgeCount(): Int =
+        (if (top) 1 else 0) + (if (bottom) 1 else 0) + (if (left) 1 else 0) + (if (right) 1 else 0)
+
+    fun shortEdgesCode(): String {
+        val codes = buildList {
+            if (top) add("T")
+            if (bottom) add("B")
+            if (left) add("L")
+            if (right) add("R")
+        }
+        return if (codes.isEmpty()) "None" else codes.joinToString("•")
+    }
+
     fun bandedLengthMm(lengthMm: Double, widthMm: Double): Double {
         var total = 0.0
         if (top) total += lengthMm
@@ -87,6 +102,9 @@ data class EdgeBandingSpec(
         if (right) total += widthMm
         return total
     }
+
+    fun bandedLengthMeters(lengthMm: Double, widthMm: Double): Double =
+        bandedLengthMm(lengthMm, widthMm) / 1000.0
 }
 
 @Serializable
@@ -122,7 +140,10 @@ data class WoodPart(
     val isLocked: Boolean = false,
     val openHingeLeft: Boolean = true,
     val isSlidingDoor: Boolean = false,
-    val connectedPartIds: List<String> = emptyList()
+    val connectedPartIds: List<String> = emptyList(),
+    val customColorHex: Long? = null,
+    val surfaceFinishId: String? = null,
+    val tiltRotationDeg: RotationDeg = RotationDeg()
 ) {
     val areaSqMm: Double get() = lengthMm * widthMm * quantity
 }
@@ -138,8 +159,39 @@ enum class HardwareType {
     SCREW_PACK,
     NAILS_GLUE,
     MIRROR_CLIP,
+    CAM_LOCK,
     CUSTOM
 }
+
+@Serializable
+enum class AttachedHardwareCategory {
+    HINGE,
+    DRAWER_SLIDE,
+    CAM_LOCK
+}
+
+@Serializable
+enum class HardwareAttachmentEdge {
+    AUTO_SMART,
+    LEFT_EDGE,
+    RIGHT_EDGE,
+    BOTH_SIDES,
+    TOP_EDGE,
+    BOTTOM_EDGE
+}
+
+@Serializable
+data class PartHardwareAttachment(
+    val id: String,
+    val partId: String,
+    val catalogItemId: String,
+    val category: AttachedHardwareCategory,
+    val name: String,
+    val edge: HardwareAttachmentEdge = HardwareAttachmentEdge.AUTO_SMART,
+    val quantity: Int = 2,
+    val linkedRateId: String,
+    val offsetInsetMm: Double = 22.0
+)
 
 @Serializable
 data class HardwareItem(
@@ -402,7 +454,8 @@ sealed class ProductSpec {
         val snapEnabled: Boolean = true,
         val snapGridMm: Double = 12.7,
         val customParts: List<WoodPart> = emptyList(),
-        val sourceProductType: ProductType? = null
+        val sourceProductType: ProductType? = null,
+        val isScratchStudio: Boolean = false
     ) : ProductSpec()
 }
 
@@ -485,12 +538,29 @@ enum class FreePrimitiveType {
     MDF_SHEET,
     LAMINATE_UV_SHEET,
     PVC_SHEET,
+    PVC_GOLA,
     PVC_TRIM_STRIP,
     BACK_SHEET_6MM,
     GLASS_PANEL,
     MIRROR_PANEL,
     JALI_PANEL,
     HARDWARE_ROD
+}
+
+enum class StudioArrayAxis {
+    X,
+    Y,
+    Z
+}
+
+enum class CarpenterJoinSide {
+    ON_FLOOR,
+    ON_TOP,
+    LEFT_SIDE,
+    RIGHT_SIDE,
+    FRONT_FACE,
+    BACK_FACE,
+    FIT_INSIDE
 }
 
 @Serializable
@@ -507,6 +577,9 @@ data class DesignModel(
     val partThicknessOverrides: Map<String, Double> = emptyMap(),
     val partEdgeOverrides: Map<String, EdgeBandingSpec> = emptyMap(),
     val partGrainOverrides: Map<String, GrainDirection> = emptyMap(),
+    val partColorOverrides: Map<String, Long> = emptyMap(),
+    val partFinishOverrides: Map<String, String> = emptyMap(),
+    val hardwareAttachments: List<PartHardwareAttachment> = emptyList(),
     val isAiEstimate: Boolean = false,
     val completedCutKeys: Set<String> = emptySet(),
     val autoRotateCutting: Boolean = false

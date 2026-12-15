@@ -1,5 +1,6 @@
 package com.bilal.woodworks.domain.templates
 
+import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.calc.HardwareCalculator
 import com.bilal.woodworks.domain.model.*
 import java.util.UUID
@@ -140,25 +141,42 @@ object DesignTemplateGenerator {
             val thick = design.partThicknessOverrides[part.id] ?: part.thicknessMm
             val edge = design.partEdgeOverrides[part.id] ?: part.edgeBanding
             val grain = design.partGrainOverrides[part.id] ?: part.grainDirection
+            val customColor = design.partColorOverrides[part.id] ?: part.customColorHex
+            val finishId = design.partFinishOverrides[part.id] ?: part.surfaceFinishId
             part.copy(
                 materialId = matId,
                 materialCategory = inferCategory(matId, part.materialCategory),
                 thicknessMm = thick,
                 edgeBanding = edge,
-                grainDirection = grain
+                grainDirection = grain,
+                customColorHex = customColor,
+                surfaceFinishId = finishId
             )
         }
-        val hardware = HardwareCalculator.calculateHardware(design.spec, finalParts, design.hardwareItems)
-        return design.copy(parts = finalParts, hardwareItems = hardware)
+        val validPartIds = finalParts.mapTo(HashSet()) { it.id }
+        val validAttachments = design.hardwareAttachments.filter { it.partId in validPartIds && it.quantity > 0 }
+        val hardware = HardwareCalculator.calculateHardware(
+            spec = design.spec,
+            parts = finalParts,
+            existingOverrides = design.hardwareItems,
+            hardwareAttachments = validAttachments
+        )
+        return design.copy(
+            parts = finalParts,
+            hardwareItems = hardware,
+            hardwareAttachments = validAttachments
+        )
     }
 
     private fun inferCategory(materialId: String, fallback: MaterialCategory): MaterialCategory {
         return when {
             materialId.startsWith("wood_") -> MaterialCategory.SOLID_WOOD
             materialId.startsWith("sheet_") -> MaterialCategory.SHEET
+            materialId.startsWith("edge_") || materialId.startsWith("pvc_") -> MaterialCategory.EDGE_BANDING
             materialId.startsWith("glass") -> MaterialCategory.GLASS
             materialId.startsWith("mirror") -> MaterialCategory.MIRROR
             materialId.startsWith("jali") -> MaterialCategory.JALI
+            materialId.startsWith("hw_") -> MaterialCategory.HARDWARE
             else -> fallback
         }
     }
@@ -502,10 +520,13 @@ object DesignTemplateGenerator {
             )
         }
 
-        // Apron rails
+        // Apron rails (cutting length includes left + right Chool tenon allowance)
         val railY = h - topT - spec.apronHeightMm / 2.0
-        val frontRailLen = (w - 2 * inset - 2 * legS).coerceAtLeast(100.0)
-        val sideRailLen = (d - 2 * inset - 2 * legS).coerceAtLeast(100.0)
+        val shoulderFrontSpan = (w - 2 * inset - 2 * legS).coerceAtLeast(100.0)
+        val shoulderSideSpan = (d - 2 * inset - 2 * legS).coerceAtLeast(100.0)
+        val railChoolMm = FrameJoineryEngine.recommendedMortiseTenonDepthMm(legS)
+        val frontRailLen = shoulderFrontSpan + 2.0 * railChoolMm
+        val sideRailLen = shoulderSideSpan + 2.0 * railChoolMm
         parts += WoodPart(
             id = "table_rail_front",
             name = "Front Apron Rail",
@@ -559,9 +580,9 @@ object DesignTemplateGenerator {
 
         // Drawers under top
         if (spec.drawersCount > 0) {
-            val drawerSpan = (frontRailLen - 40.0) / spec.drawersCount
+            val drawerSpan = (shoulderFrontSpan - 40.0) / spec.drawersCount
             val drawerH = (spec.apronHeightMm - 6.0).coerceAtLeast(60.0)
-            val startX = -frontRailLen / 2.0 + 20.0
+            val startX = -shoulderFrontSpan / 2.0 + 20.0
             for (i in 0 until spec.drawersCount) {
                 val cx = startX + i * drawerSpan + drawerSpan / 2.0
                 parts += WoodPart(
@@ -586,8 +607,8 @@ object DesignTemplateGenerator {
                 name = "Lower Shelf",
                 groupId = "shelf",
                 role = PartRole.SHELF,
-                lengthMm = frontRailLen + legS,
-                widthMm = sideRailLen + legS,
+                lengthMm = shoulderFrontSpan + legS,
+                widthMm = shoulderSideSpan + legS,
                 thicknessMm = 19.0,
                 positionMm = Vector3Mm(0.0, 180.0, 0.0),
                 rotationDeg = RotationDeg(rx = 90.0),
@@ -735,14 +756,16 @@ object DesignTemplateGenerator {
                     List(count) { eachP }
                 }
 
-                // Bottom rail
+                // Bottom, Middle & Top Rails (cutting length includes left + right Chool tenons into stiles)
+                val doorChoolMm = FrameJoineryEngine.recommendedDoorRailChoolMm(stileW)
+                val railCutLen = panelInnerW + 2.0 * doorChoolMm
                 var curY = leafClearance
                 parts += WoodPart(
                     id = "door_${leafIdx}_rail_bottom",
                     name = "Door Leaf ${leafIdx + 1} Bottom Rail",
                     groupId = leafGroup,
                     role = PartRole.DOOR_RAIL,
-                    lengthMm = panelInnerW,
+                    lengthMm = railCutLen,
                     widthMm = railH,
                     thicknessMm = leafT,
                     positionMm = Vector3Mm(leafCenterX, curY + railH / 2.0, frameD / 4.0),
@@ -785,7 +808,7 @@ object DesignTemplateGenerator {
                         name = "Door Rail ${pIdx + 1}",
                         groupId = leafGroup,
                         role = PartRole.DOOR_RAIL,
-                        lengthMm = panelInnerW,
+                        lengthMm = railCutLen,
                         widthMm = railH,
                         thicknessMm = leafT,
                         positionMm = Vector3Mm(leafCenterX, curY + railH / 2.0, frameD / 4.0),

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.AppSettings
+import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.model.FinishType
 import com.bilal.woodworks.domain.model.LabourMode
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
@@ -146,15 +147,60 @@ fun MaterialCostScreen(
                 }
             }
 
-            // Edge Banding
-            if (cost.edgeBandingRft > 0.0) {
-                SectionCard(title = stringResource(R.string.edge_banding_section)) {
+            // Edge Banding (PVC / Wood Veneer in Linear Meters)
+            if (cost.edgeBandingLines.isNotEmpty() || cost.edgeBandingMeters > 0.0) {
+                SectionCard(title = stringResource(R.string.edge_banding_meters_section)) {
+                    cost.edgeBandingLines.forEach { ebLine ->
+                        val typeTag = EdgeBandingCatalog.stripTypeLabel(ebLine.stripType)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(ebLine.materialName, fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = "$typeTag • ${String.format("%.2f", ebLine.linearMeters)} m (${String.format("%.1f", ebLine.runningFeet)} RFT) @ $cur ${ebLine.ratePerMeter.roundToInt()}/m",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text("$cur ${ebLine.cost.roundToInt()}", fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("${String.format("%.1f", cost.edgeBandingRft)} RFT @ $cur ${cost.edgeBandingRate.roundToInt()}")
+                        Text(
+                            text = "${stringResource(R.string.edge_banding_total_meters)} (${String.format("%.2f", cost.edgeBandingMeters)} m)",
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Text("$cur ${cost.edgeBandingCost.roundToInt()}", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Linear PVC Gola & Trim Profiles (RFT)
+            if (cost.trimLines.isNotEmpty()) {
+                SectionCard(title = stringResource(R.string.trim_profiles_section)) {
+                    cost.trimLines.forEach { tr ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tr.materialName, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "Net ${String.format("%.1f", tr.netRft)} RFT + ${tr.wastagePercent.roundToInt()}% = ${String.format("%.1f", tr.billableRft)} RFT @ $cur ${tr.ratePerRft.roundToInt()}/RFT",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text("$cur ${tr.cost.roundToInt()}", fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(6.dp))
                     }
                 }
             }
@@ -191,6 +237,34 @@ fun MaterialCostScreen(
                             }
                         }
                     }
+                }
+                if (design.hardwareAttachments.isNotEmpty()) {
+                    val partNames = remember(design.parts) { design.parts.associate { it.id to it.name } }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    Text(
+                        text = stringResource(R.string.cost_sheet_panel_attachments_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    design.hardwareAttachments.forEach { att ->
+                        val partLabel = partNames[att.partId] ?: att.partId
+                        val edgeLabel = com.bilal.woodworks.domain.model.HardwareJoineryCatalog.edgeDisplayLabel(att.edge)
+                        Text(
+                            text = "• $partLabel: ${att.name} ($edgeLabel) × ${att.quantity}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(stringResource(R.string.quotation_hardware_total_label), fontWeight = FontWeight.SemiBold)
+                    Text("$cur ${cost.hardwareTotalCost.roundToInt()}", fontWeight = FontWeight.Bold)
                 }
             }
 

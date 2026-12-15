@@ -64,8 +64,59 @@ data class SheetOptimizationGroup(
     val totalLeftoverAreaSqMm: Double get() = sheets.sumOf { it.leftoverAreaSqMm }
 }
 
+data class LengthPlacement(
+    val partId: String,
+    val partName: String,
+    val startMm: Double,
+    val cutLengthMm: Double,
+    val widthMm: Double,
+    val thicknessMm: Double,
+    val includesChoolMm: Double = 0.0,
+    val placementKey: String = partId,
+    val colorIndex: Int = 0
+)
+
+data class PackedLengthStock(
+    val stockNumber: Int,
+    val stockLengthMm: Double,
+    val edgeTrimMm: Double,
+    val placements: List<LengthPlacement>,
+    val usedLengthMm: Double,
+    val leftoverLengthMm: Double,
+    val tailOffcutLengthMm: Double
+) {
+    val efficiencyPercent: Int
+        get() = if (stockLengthMm > 0.0) {
+            ((usedLengthMm / stockLengthMm) * 100.0).toInt().coerceIn(0, 100)
+        } else 0
+}
+
+data class OversizedLengthWarning(
+    val partId: String,
+    val partName: String,
+    val partLengthMm: Double,
+    val usableStockLengthMm: Double
+)
+
+data class LengthOptimizationGroup(
+    val materialId: String,
+    val materialName: String,
+    val sectionWidthMm: Double,
+    val sectionThicknessMm: Double,
+    val stockLengthMm: Double,
+    val sawKerfMm: Double,
+    val edgeTrimMm: Double,
+    val stocks: List<PackedLengthStock>,
+    val oversizedParts: List<OversizedLengthWarning>
+) {
+    val totalStocks: Int get() = stocks.size
+    val totalUsedLengthMm: Double get() = stocks.sumOf { it.usedLengthMm }
+    val totalLeftoverLengthMm: Double get() = stocks.sumOf { it.leftoverLengthMm }
+}
+
 data class CuttingOptimizationResult(
-    val groups: List<SheetOptimizationGroup>
+    val groups: List<SheetOptimizationGroup>,
+    val lengthGroups: List<LengthOptimizationGroup> = emptyList()
 )
 
 private data class FreeRect(val x: Double, val y: Double, val w: Double, val h: Double)
@@ -108,11 +159,14 @@ private class OpenSheetBin(
 
 object CuttingOptimizer {
 
+    private val STANDARD_TIMBER_FEET = listOf(6, 8, 10, 12)
+
     fun optimize(
         parts: List<WoodPart>,
         rates: Map<String, MaterialRateInfo>,
         defaultRule: ShopRule,
-        allowAutoRotateAll: Boolean = false
+        allowAutoRotateAll: Boolean = false,
+        solidWoodStockLengthFt: Int = 0
     ): CuttingOptimizationResult {
         val sheetParts = parts.filter { it.materialCategory == MaterialCategory.SHEET }
         val grouped = sheetParts.groupBy { it.materialId to it.thicknessMm }
@@ -188,7 +242,243 @@ object CuttingOptimizer {
             )
         }
 
-        return CuttingOptimizationResult(resultGroups)
+        val lengthGroups = optimizeSolidWoodLengths(
+            parts = parts,
+            rates = rates,
+            defaultRule = defaultRule,
+            solidWoodStockLengthFt = solidWoodStockLengthFt
+        )
+
+        return CuttingOptimizationResult(
+            groups = resultGroups,
+            lengthGroups = lengthGroups
+        )
+    }
+
+    private data class LengthCutPiece(
+        val partId: String,
+        val placementKey: String,
+        val partName: String,
+        val cutLengthMm: Double,
+        val widthMm: Double,
+        val thicknessMm: Double,
+        val includesChoolMm: Double,
+        val colorIndex: Int
+    )
+
+    private enum class LengthPackStrategy {
+        FIRST_FIT_DECREASING,
+        BEST_FIT_DECREASING
+    }
+
+    private fun optimizeSolidWoodLengths(
+        parts: List<WoodPart>,
+        rates: Map<String, MaterialRateInfo>,
+        defaultRule: ShopRule,
+        solidWoodStockLengthFt: Int
+    ): List<LengthOptimizationGroup> {
+        val solidParts = parts.filter {
+            it.materialCategory == MaterialCategory.SOLID_WOOD ||
+                it.materialCategory == MaterialCategory.EDGE_BANDING
+        }
+        if (solidParts.isEmpty()) return emptyList()
+
+        val choolDepthByPartId = FrameJoineryEngine.extractJointsFromParts(parts)
+            .groupBy { it.tenonPartId }
+            .mapValues { (_, list) -> list.sumOf { it.tenonDepthMm } }
+
+        val kerf = defaultRule.sawKerfMm.coerceAtLeast(0.0)
+        val trim = defaultRule.edgeTrimMm.coerceAtLeast(0.0)
+
+        // Group by wood species / linear profile + cross-section (width x thickness in whole mm)
+        val grouped = solidParts.groupBy { part ->
+            val wKey = kotlin.math.round(part.widthMm).toInt()
+            val tKey = kotlin.math.round(part.thicknessMm).toInt()
+            Triple(part.materialId, wKey, tKey)
+        }
+
+        return grouped.map { (key, groupParts) ->
+            val (matId, wInt, tInt) = key
+            val rateInfo = rates[matId]
+            val secW = wInt.toDouble()
+            val secT = tInt.toDouble()
+            val isLinearTrimProfile = matId.startsWith("pvc_") || matId.startsWith("edge_")
+
+            val allPieces = mutableListOf<LengthCutPiece>()
+            var colorCounter = 0
+            groupParts.forEach { part ->
+                val cutL = UnitConverter.roundForCuttingList(part.lengthMm)
+                val choolMm = choolDepthByPartId[part.id] ?: 0.0
+                repeat(part.quantity.coerceAtLeast(1)) { idx ->
+                    val label = if (part.quantity > 1) "${part.name} #${idx + 1}" else part.name
+                    allPieces += LengthCutPiece(
+                        partId = part.id,
+                        placementKey = "len_${matId}_${wInt}x${tInt}_${part.id}#$idx",
+                        partName = label,
+                        cutLengthMm = cutL,
+                        widthMm = part.widthMm,
+                        thicknessMm = part.thicknessMm,
+                        includesChoolMm = choolMm,
+                        colorIndex = colorCounter++
+                    )
+                }
+            }
+
+            val chosenStockLengthMm = if (solidWoodStockLengthFt in STANDARD_TIMBER_FEET) {
+                solidWoodStockLengthFt * 304.8
+            } else {
+                // Auto mode: evaluate 6, 8, 10, 12 ft stock and pick standard length minimizing total waste with fewest oversized parts
+                val maxPiece = allPieces.maxOfOrNull { it.cutLengthMm } ?: 0.0
+                val fittingFt = STANDARD_TIMBER_FEET.filter { ft ->
+                    (ft * 304.8 - 2.0 * trim) >= maxPiece - 0.01
+                }
+                val candidatesFt = fittingFt.ifEmpty { listOf(STANDARD_TIMBER_FEET.last()) }
+                val preferredFt = if (isLinearTrimProfile) 10 else 8
+                val bestFt = candidatesFt.maxByOrNull { ft ->
+                    val stockMm = ft * 304.8
+                    val usable = (stockMm - 2.0 * trim).coerceAtLeast(50.0)
+                    val valid = allPieces.filter { it.cutLengthMm <= usable + 0.01 }
+                    val packed = packLengthsBestStrategy(valid, stockMm, usable, kerf, trim)
+                    val totalUsed = packed.sumOf { it.usedLengthMm }
+                    val totalStock = (packed.size * stockMm).coerceAtLeast(1.0)
+                    val utilRatio = totalUsed / totalStock
+                    val tieBonus = if (ft == preferredFt) 0.015 else 0.0
+                    utilRatio + tieBonus
+                } ?: preferredFt
+                bestFt * 304.8
+            }
+
+            val usableStockMm = (chosenStockLengthMm - 2.0 * trim).coerceAtLeast(50.0)
+            val oversized = mutableListOf<OversizedLengthWarning>()
+            val validPieces = mutableListOf<LengthCutPiece>()
+            allPieces.forEach { piece ->
+                if (piece.cutLengthMm <= usableStockMm + 0.01) {
+                    validPieces += piece
+                } else {
+                    oversized += OversizedLengthWarning(
+                        partId = piece.partId,
+                        partName = piece.partName,
+                        partLengthMm = piece.cutLengthMm,
+                        usableStockLengthMm = usableStockMm
+                    )
+                }
+            }
+
+            val packedStocks = packLengthsBestStrategy(
+                pieces = validPieces,
+                stockLengthMm = chosenStockLengthMm,
+                usableLengthMm = usableStockMm,
+                kerf = kerf,
+                trim = trim
+            )
+
+            LengthOptimizationGroup(
+                materialId = matId,
+                materialName = rateInfo?.name ?: matId,
+                sectionWidthMm = secW,
+                sectionThicknessMm = secT,
+                stockLengthMm = chosenStockLengthMm,
+                sawKerfMm = kerf,
+                edgeTrimMm = trim,
+                stocks = packedStocks,
+                oversizedParts = oversized
+            )
+        }
+    }
+
+    private fun packLengthsBestStrategy(
+        pieces: List<LengthCutPiece>,
+        stockLengthMm: Double,
+        usableLengthMm: Double,
+        kerf: Double,
+        trim: Double
+    ): List<PackedLengthStock> {
+        if (pieces.isEmpty()) return emptyList()
+        val sorted = pieces.sortedByDescending { it.cutLengthMm }
+
+        var bestResult: List<PackedLengthStock>? = null
+        var bestScore: Pair<Int, Double>? = null
+
+        for (strategy in LengthPackStrategy.entries) {
+            val bins = mutableListOf<MutableList<LengthCutPiece>>()
+            val binUsedWithKerf = mutableListOf<Double>()
+
+            sorted.forEach { piece ->
+                var chosenBinIdx = -1
+                var bestSlack = Double.MAX_VALUE
+
+                for (i in bins.indices) {
+                    val addCost = if (bins[i].isEmpty()) piece.cutLengthMm else kerf + piece.cutLengthMm
+                    val remaining = usableLengthMm - binUsedWithKerf[i]
+                    if (addCost <= remaining + 0.01) {
+                        if (strategy == LengthPackStrategy.FIRST_FIT_DECREASING) {
+                            chosenBinIdx = i
+                            break
+                        } else {
+                            val slack = remaining - addCost
+                            if (slack < bestSlack) {
+                                bestSlack = slack
+                                chosenBinIdx = i
+                            }
+                        }
+                    }
+                }
+
+                if (chosenBinIdx == -1) {
+                    bins += mutableListOf(piece)
+                    binUsedWithKerf += piece.cutLengthMm
+                } else {
+                    val addCost = kerf + piece.cutLengthMm
+                    bins[chosenBinIdx].add(piece)
+                    binUsedWithKerf[chosenBinIdx] = binUsedWithKerf[chosenBinIdx] + addCost
+                }
+            }
+
+            val candidate = bins.mapIndexed { idx, binPieces ->
+                var cursor = trim
+                val placements = binPieces.mapIndexed { pIdx, p ->
+                    val start = if (pIdx == 0) cursor else cursor + kerf
+                    cursor = start + p.cutLengthMm
+                    LengthPlacement(
+                        partId = p.partId,
+                        partName = p.partName,
+                        startMm = start,
+                        cutLengthMm = p.cutLengthMm,
+                        widthMm = p.widthMm,
+                        thicknessMm = p.thicknessMm,
+                        includesChoolMm = p.includesChoolMm,
+                        placementKey = p.placementKey,
+                        colorIndex = p.colorIndex
+                    )
+                }
+                val usedSum = placements.sumOf { it.cutLengthMm }
+                val tailRemaining = ((stockLengthMm - trim) - cursor).coerceAtLeast(0.0)
+                PackedLengthStock(
+                    stockNumber = idx + 1,
+                    stockLengthMm = stockLengthMm,
+                    edgeTrimMm = trim,
+                    placements = placements,
+                    usedLengthMm = usedSum,
+                    leftoverLengthMm = (stockLengthMm - usedSum).coerceAtLeast(0.0),
+                    tailOffcutLengthMm = tailRemaining
+                )
+            }
+
+            val concentration = candidate.sumOf { s ->
+                val r = s.usedLengthMm / stockLengthMm.coerceAtLeast(1.0)
+                r * r
+            }
+            val score = candidate.size to concentration
+            val cur = bestScore
+            if (cur == null ||
+                score.first < cur.first ||
+                (score.first == cur.first && score.second > cur.second + 1e-5)
+            ) {
+                bestScore = score
+                bestResult = candidate
+            }
+        }
+        return bestResult ?: emptyList()
     }
 
     private fun canFitAnywhere(piece: CutPiece, usableL: Double, usableW: Double): Boolean {

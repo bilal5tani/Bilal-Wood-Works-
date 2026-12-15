@@ -5,16 +5,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -28,6 +34,8 @@ import com.bilal.woodworks.data.local.db.ShopRuleEntity
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.components.MaterialColorCatalog
+import com.bilal.woodworks.ui.components.MaterialColorSelectorBlock
 import com.bilal.woodworks.ui.components.UnitSelectorRow
 import com.bilal.woodworks.ui.theme.ThemeMode
 import com.bilal.woodworks.ui.viewmodel.MainViewModel
@@ -340,6 +348,14 @@ fun SettingsScreen(
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(rate.colorHex))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        )
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -380,13 +396,18 @@ fun SettingsScreen(
     }
 
     editingRate?.let { rate ->
-        var rateStr by remember { mutableStateOf(rate.rate.roundToInt().toString()) }
-        var wastageStr by remember { mutableStateOf(rate.wastagePercent.roundToInt().toString()) }
+        var rateStr by remember(rate.id) { mutableStateOf(rate.rate.roundToInt().toString()) }
+        var wastageStr by remember(rate.id) { mutableStateOf(rate.wastagePercent.roundToInt().toString()) }
+        var colorHex by remember(rate.id) { mutableLongStateOf(rate.colorHex) }
+        val factoryHex = MaterialColorCatalog.factoryDefaultHex(rate.id, rate.category)
         AlertDialog(
             onDismissRequest = { editingRate = null },
-            title = { Text(rate.name) },
+            title = { Text(if (settings.isUrdu) rate.nameUrdu else rate.name) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = rateStr,
                         onValueChange = { rateStr = it },
@@ -403,6 +424,15 @@ fun SettingsScreen(
                             singleLine = true
                         )
                     }
+                    HorizontalDivider()
+                    MaterialColorSelectorBlock(
+                        category = rate.category,
+                        currentColorHex = colorHex,
+                        defaultColorHex = factoryHex,
+                        isUsingCustomPartOverride = false,
+                        onSelectColorHex = { colorHex = it },
+                        onResetDefault = { colorHex = factoryHex }
+                    )
                 }
             },
             confirmButton = {
@@ -410,7 +440,8 @@ fun SettingsScreen(
                     viewModel.saveMaterialRate(
                         rate.copy(
                             rate = rateStr.toDoubleOrNull() ?: rate.rate,
-                            wastagePercent = wastageStr.toDoubleOrNull() ?: rate.wastagePercent
+                            wastagePercent = wastageStr.toDoubleOrNull() ?: rate.wastagePercent,
+                            colorHex = colorHex
                         )
                     )
                     editingRate = null
@@ -427,18 +458,29 @@ fun SettingsScreen(
         var category by remember { mutableStateOf(MaterialCategory.SOLID_WOOD) }
         var rateStr by remember { mutableStateOf("") }
         var thickStr by remember { mutableStateOf("25.4") }
+        var colorHex by remember(category) { mutableLongStateOf(MaterialColorCatalog.factoryDefaultHex("custom", category)) }
 
         AlertDialog(
             onDismissRequest = { showAddRateDialog = false },
             title = { Text(stringResource(R.string.add_custom_rate)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Material Name") }, singleLine = true)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(MaterialCategory.SOLID_WOOD, MaterialCategory.SHEET, MaterialCategory.HARDWARE).forEach { cat ->
+                        listOf(
+                            MaterialCategory.SOLID_WOOD,
+                            MaterialCategory.SHEET,
+                            MaterialCategory.GLASS,
+                            MaterialCategory.MIRROR,
+                            MaterialCategory.JALI,
+                            MaterialCategory.HARDWARE
+                        ).forEach { cat ->
                             FilterChip(
                                 selected = category == cat,
                                 onClick = { category = cat },
@@ -448,6 +490,16 @@ fun SettingsScreen(
                     }
                     OutlinedTextField(value = rateStr, onValueChange = { rateStr = it }, label = { Text("Rate (${settings.currencySymbol})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                     OutlinedTextField(value = thickStr, onValueChange = { thickStr = it }, label = { Text("Default Thickness (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    HorizontalDivider()
+                    val factoryHex = MaterialColorCatalog.factoryDefaultHex("custom", category)
+                    MaterialColorSelectorBlock(
+                        category = category,
+                        currentColorHex = colorHex,
+                        defaultColorHex = factoryHex,
+                        isUsingCustomPartOverride = false,
+                        onSelectColorHex = { colorHex = it },
+                        onResetDefault = { colorHex = factoryHex }
+                    )
                 }
             },
             confirmButton = {
@@ -463,7 +515,8 @@ fun SettingsScreen(
                         category = category,
                         unit = unit,
                         rate = rateStr.toDoubleOrNull() ?: 0.0,
-                        thicknessMm = thickStr.toDoubleOrNull() ?: 19.0
+                        thicknessMm = thickStr.toDoubleOrNull() ?: 19.0,
+                        colorHex = colorHex
                     )
                     showAddRateDialog = false
                 }) { Text(stringResource(R.string.action_save)) }

@@ -45,6 +45,7 @@ fun FreeMaterialPaletteCard(
         Triple(FreePrimitiveType.MDF_SHEET, R.string.prim_mdf, Icons.Default.ViewAgenda),
         Triple(FreePrimitiveType.LAMINATE_UV_SHEET, R.string.prim_laminate_uv, Icons.Default.AutoAwesomeMosaic),
         Triple(FreePrimitiveType.PVC_SHEET, R.string.prim_pvc_sheet, Icons.Default.Shield),
+        Triple(FreePrimitiveType.PVC_GOLA, R.string.prim_pvc_gola, Icons.Default.DragHandle),
         Triple(FreePrimitiveType.PVC_TRIM_STRIP, R.string.prim_pvc_patti, Icons.Default.HorizontalRule),
         Triple(FreePrimitiveType.BACK_SHEET_6MM, R.string.prim_back_6mm, Icons.Default.CheckBoxOutlineBlank),
         Triple(FreePrimitiveType.GLASS_PANEL, R.string.prim_glass, Icons.Default.Window),

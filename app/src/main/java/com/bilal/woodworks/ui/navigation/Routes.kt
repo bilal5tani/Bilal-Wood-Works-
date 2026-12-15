@@ -7,6 +7,7 @@ sealed interface AppRoute {
     @Serializable data object Home : AppRoute
     @Serializable data class NewDesign(val orderId: String? = null) : AppRoute
     @Serializable data class Editor3D(val designId: String) : AppRoute
+    @Serializable data class ScratchStudio(val designId: String) : AppRoute
     @Serializable data class SectionEdit(val designId: String) : AppRoute
     @Serializable data class MaterialCost(val designId: String) : AppRoute
     @Serializable data class CuttingLayout(val designId: String) : AppRoute

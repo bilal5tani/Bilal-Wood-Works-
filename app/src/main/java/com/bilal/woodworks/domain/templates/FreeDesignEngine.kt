@@ -1,10 +1,16 @@
 package com.bilal.woodworks.domain.templates
 
+import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.model.*
 import com.bilal.woodworks.domain.resize.RuleValidator
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.round
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 object FreeDesignEngine {
 
@@ -14,7 +20,112 @@ object FreeDesignEngine {
         val depthZ: Double
     )
 
-    fun resolveBoundingDimsMm(part: WoodPart): BoundingBoxMm {
+    data class Quat4(
+        val x: Float,
+        val y: Float,
+        val z: Float,
+        val w: Float
+    )
+
+    fun mulQuat(a: Quat4, b: Quat4): Quat4 = Quat4(
+        x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+        y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+        w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+    )
+
+    private fun axisQuatX(deg: Double): Quat4 {
+        val h = Math.toRadians(deg) * 0.5
+        return Quat4(sin(h).toFloat(), 0f, 0f, cos(h).toFloat())
+    }
+
+    private fun axisQuatY(deg: Double): Quat4 {
+        val h = Math.toRadians(deg) * 0.5
+        return Quat4(0f, sin(h).toFloat(), 0f, cos(h).toFloat())
+    }
+
+    private fun axisQuatZ(deg: Double): Quat4 {
+        val h = Math.toRadians(deg) * 0.5
+        return Quat4(0f, 0f, sin(h).toFloat(), cos(h).toFloat())
+    }
+
+    /**
+     * Intrinsic/extrinsic Euler-to-Quaternion matching Filament/SceneView (Y -> X -> Z).
+     */
+    fun eulerDegToQuat(rxDeg: Double, ryDeg: Double, rzDeg: Double): Quat4 {
+        return mulQuat(axisQuatY(ryDeg), mulQuat(axisQuatX(rxDeg), axisQuatZ(rzDeg)))
+    }
+
+    fun rotateVecByQuat(q: Quat4, vx: Double, vy: Double, vz: Double): Vector3Mm {
+        val qx = q.x.toDouble()
+        val qy = q.y.toDouble()
+        val qz = q.z.toDouble()
+        val qw = q.w.toDouble()
+        val uvx = qy * vz - qz * vy
+        val uvy = qz * vx - qx * vz
+        val uvz = qx * vy - qy * vx
+        val uuvx = qy * uvz - qz * uvy
+        val uuvy = qz * uvx - qx * uvz
+        val uuvz = qx * uvy - qy * uvx
+        return Vector3Mm(
+            x = vx + 2.0 * (qw * uvx + uuvx),
+            y = vy + 2.0 * (qw * uvy + uuvy),
+            z = vz + 2.0 * (qw * uvz + uuvz)
+        )
+    }
+
+    fun invRotateVecByQuat(q: Quat4, vx: Double, vy: Double, vz: Double): Vector3Mm =
+        rotateVecByQuat(Quat4(-q.x, -q.y, -q.z, q.w), vx, vy, vz)
+
+    /**
+     * Converts a unit quaternion back to Y -> X -> Z Euler angles in degrees, matching [eulerDegToQuat].
+     */
+    fun quatToEulerDeg(q: Quat4): RotationDeg {
+        val norm = sqrt((q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w).toDouble()).coerceAtLeast(1e-9)
+        val qx = q.x / norm
+        val qy = q.y / norm
+        val qz = q.z / norm
+        val qw = q.w / norm
+
+        val sinX = (-2.0 * (qy * qz - qw * qx)).coerceIn(-1.0, 1.0)
+        val rxRad = asin(sinX)
+        val cosX = cos(rxRad)
+        val ryRad: Double
+        val rzRad: Double
+        if (abs(cosX) > 1e-4) {
+            val r02 = 2.0 * (qx * qz + qw * qy)
+            val r22 = 1.0 - 2.0 * (qx * qx + qy * qy)
+            val r10 = 2.0 * (qx * qy + qw * qz)
+            val r11 = 1.0 - 2.0 * (qx * qx + qz * qz)
+            ryRad = atan2(r02, r22)
+            rzRad = atan2(r10, r11)
+        } else {
+            val r20 = 2.0 * (qx * qz - qw * qy)
+            val r00 = 1.0 - 2.0 * (qy * qy + qz * qz)
+            ryRad = atan2(-r20, r00)
+            rzRad = 0.0
+        }
+        return RotationDeg(
+            rx = normalizeAngleDeg(Math.toDegrees(rxRad)),
+            ry = normalizeAngleDeg(Math.toDegrees(ryRad)),
+            rz = normalizeAngleDeg(Math.toDegrees(rzRad))
+        )
+    }
+
+    fun axisAngleQuat(axis: StudioArrayAxis, deg: Double): Quat4 = when (axis) {
+        StudioArrayAxis.X -> axisQuatX(deg)
+        StudioArrayAxis.Y -> axisQuatY(deg)
+        StudioArrayAxis.Z -> axisQuatZ(deg)
+    }
+
+    fun normalizeAngleDeg(deg: Double): Double {
+        var d = ((deg + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+        if (abs(d + 180.0) < 1e-4) d = 180.0
+        if (abs(d) < 1e-4) d = 0.0
+        return round(d * 10.0) / 10.0
+    }
+
+    fun resolveBaseBoxDimsMm(part: WoodPart): BoundingBoxMm {
         val sx = part.lengthMm.coerceAtLeast(1.0)
         val sy = part.widthMm.coerceAtLeast(1.0)
         val sz = part.thicknessMm.coerceAtLeast(1.0)
@@ -29,6 +140,21 @@ object FreeDesignEngine {
             rz90 -> BoundingBoxMm(sy, sx, sz)
             else -> BoundingBoxMm(sx, sy, sz)
         }
+    }
+
+    fun resolveBoundingDimsMm(part: WoodPart): BoundingBoxMm {
+        val base = resolveBaseBoxDimsMm(part)
+        val t = part.tiltRotationDeg
+        if (abs(t.rx) < 0.05 && abs(t.ry) < 0.05 && abs(t.rz) < 0.05) return base
+        val q = eulerDegToQuat(t.rx, t.ry, t.rz)
+        val ax = rotateVecByQuat(q, 1.0, 0.0, 0.0)
+        val ay = rotateVecByQuat(q, 0.0, 1.0, 0.0)
+        val az = rotateVecByQuat(q, 0.0, 0.0, 1.0)
+        return BoundingBoxMm(
+            widthX = abs(ax.x) * base.widthX + abs(ay.x) * base.heightY + abs(az.x) * base.depthZ,
+            heightY = abs(ax.y) * base.widthX + abs(ay.y) * base.heightY + abs(az.y) * base.depthZ,
+            depthZ = abs(ax.z) * base.widthX + abs(ay.z) * base.heightY + abs(az.z) * base.depthZ
+        )
     }
 
     fun getOrientation(part: WoodPart): BoardOrientation {
@@ -60,7 +186,8 @@ object FreeDesignEngine {
         heightMm: Double = 1828.8,
         depthMm: Double = 457.2,
         thicknessMm: Double = 19.0,
-        starterMode: CustomStarterMode = CustomStarterMode.BOX_FRAME
+        starterMode: CustomStarterMode = CustomStarterMode.BOX_FRAME,
+        isScratchStudio: Boolean = false
     ): DesignModel {
         val starterParts = when (starterMode) {
             CustomStarterMode.BLANK -> emptyList()
@@ -73,7 +200,8 @@ object FreeDesignEngine {
             overallDepthMm = depthMm,
             primaryThicknessMm = thicknessMm,
             starterMode = starterMode,
-            customParts = starterParts
+            customParts = starterParts,
+            isScratchStudio = isScratchStudio
         )
         return DesignTemplateGenerator.rebuildDesign(
             DesignModel(
@@ -206,8 +334,9 @@ object FreeDesignEngine {
         val legZ = d / 2.0 - inset - legS / 2.0
         val railH = 85.0
         val railY = benchH - topT - railH / 2.0
-        val frontRailLen = (w - 2 * inset - 2 * legS).coerceAtLeast(100.0)
-        val sideRailLen = (d - 2 * inset - 2 * legS).coerceAtLeast(100.0)
+        val wbChoolMm = FrameJoineryEngine.recommendedMortiseTenonDepthMm(legS)
+        val frontRailLen = (w - 2 * inset - 2 * legS).coerceAtLeast(100.0) + 2.0 * wbChoolMm
+        val sideRailLen = (d - 2 * inset - 2 * legS).coerceAtLeast(100.0) + 2.0 * wbChoolMm
 
         return listOf(
             WoodPart(
@@ -353,7 +482,9 @@ object FreeDesignEngine {
                 partMaterialOverrides = emptyMap(),
                 partThicknessOverrides = emptyMap(),
                 partEdgeOverrides = emptyMap(),
-                partGrainOverrides = emptyMap()
+                partGrainOverrides = emptyMap(),
+                partColorOverrides = emptyMap(),
+                partFinishOverrides = emptyMap()
             )
         )
     }
@@ -1061,20 +1192,23 @@ object FreeDesignEngine {
         design: DesignModel,
         primitive: FreePrimitiveType,
         rules: List<ShopRule> = emptyList(),
-        autoAdjustToProduct: Boolean = true
+        autoAdjustToProduct: Boolean = true,
+        anchorPartId: String? = null
     ): Pair<ResizeOutcome, String?> {
         val spec = design.spec as? ProductSpec.CustomSpec
             ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension) to null
         val uid = UUID.randomUUID().toString().take(6)
         val idx = spec.customParts.size + 1
+        val isBlank = spec.customParts.isEmpty()
         val bounds = analyzeProductBounds(spec)
+        val anchorPart = anchorPartId?.let { aid -> spec.customParts.firstOrNull { it.id == aid } }
         val innerDepth = (bounds.innerFrontZ - bounds.innerBackZ).coerceAtLeast(180.0)
         val innerCenterZ = (bounds.innerBackZ + bounds.innerFrontZ) * 0.5
-        val manualFrontZ = if (spec.customParts.isEmpty()) 0.0 else bounds.fullFrontZ + 120.0
-        val defaultLen = if (autoAdjustToProduct) bounds.bayWidthX.coerceAtLeast(250.0) else 600.0
-        val defaultDepth = if (autoAdjustToProduct) innerDepth else 380.0
+        val manualFrontZ = if (isBlank) 0.0 else bounds.fullFrontZ + 120.0
+        val defaultLen = if (autoAdjustToProduct && !isBlank) bounds.bayWidthX.coerceAtLeast(250.0) else 600.0
+        val defaultDepth = if (autoAdjustToProduct && !isBlank) innerDepth else 380.0
 
-        val part = when (primitive) {
+        val basePart = when (primitive) {
             FreePrimitiveType.LENGTH_TIMBER -> WoodPart(
                 id = "free_prim_$uid",
                 name = "Wood Length $idx",
@@ -1083,17 +1217,17 @@ object FreeDesignEngine {
                 lengthMm = defaultLen,
                 widthMm = 76.2, // 3 in
                 thicknessMm = 38.1, // 1.5 in
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(bounds.bayCenterX, bounds.bestGapCenterY, bounds.fullFrontZ - 19.0)
                 } else {
-                    Vector3Mm(0.0, 450.0, manualFrontZ)
+                    Vector3Mm(0.0, if (isBlank) 38.1 else 450.0, manualFrontZ)
                 },
                 rotationDeg = rotationFor(BoardOrientation.RAIL_X),
                 materialId = "wood_sheesham",
                 materialCategory = MaterialCategory.SOLID_WOOD
             )
             FreePrimitiveType.POST_LEG -> {
-                val postH = if (autoAdjustToProduct) bounds.innerMaxY.coerceIn(200.0, 1200.0) else 762.0
+                val postH = if (autoAdjustToProduct && !isBlank) bounds.innerMaxY.coerceIn(200.0, 1200.0) else 762.0
                 WoodPart(
                     id = "free_prim_$uid",
                     name = "Wood Post $idx",
@@ -1102,7 +1236,7 @@ object FreeDesignEngine {
                     lengthMm = postH,
                     widthMm = 63.5,
                     thicknessMm = 63.5,
-                    positionMm = if (autoAdjustToProduct) {
+                    positionMm = if (autoAdjustToProduct && !isBlank) {
                         Vector3Mm(bounds.bayCenterX, postH / 2.0, bounds.fullFrontZ - 35.0)
                     } else {
                         Vector3Mm(0.0, postH / 2.0, manualFrontZ)
@@ -1120,10 +1254,10 @@ object FreeDesignEngine {
                 lengthMm = defaultLen,
                 widthMm = defaultDepth,
                 thicknessMm = 19.0,
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(bounds.bayCenterX, bounds.bestGapCenterY, innerCenterZ)
                 } else {
-                    Vector3Mm(0.0, 500.0, manualFrontZ)
+                    Vector3Mm(0.0, if (isBlank) 9.5 else 500.0, manualFrontZ)
                 },
                 rotationDeg = rotationFor(BoardOrientation.FLAT_HORIZONTAL),
                 materialId = "sheet_plywood_19",
@@ -1138,10 +1272,10 @@ object FreeDesignEngine {
                 lengthMm = defaultLen,
                 widthMm = defaultDepth,
                 thicknessMm = 16.0,
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(bounds.bayCenterX, bounds.bestGapCenterY, innerCenterZ)
                 } else {
-                    Vector3Mm(0.0, 500.0, manualFrontZ)
+                    Vector3Mm(0.0, if (isBlank) 8.0 else 500.0, manualFrontZ)
                 },
                 rotationDeg = rotationFor(BoardOrientation.FLAT_HORIZONTAL),
                 materialId = "sheet_mdf_16",
@@ -1153,13 +1287,13 @@ object FreeDesignEngine {
                 name = "UV / Laminate Panel $idx",
                 groupId = "sheets",
                 role = PartRole.DOOR,
-                lengthMm = if (autoAdjustToProduct) (bounds.innerMaxY - bounds.innerMinY).coerceAtLeast(300.0) else 700.0,
-                widthMm = if (autoAdjustToProduct) (bounds.bayWidthX - 4.0).coerceAtLeast(240.0) else 450.0,
+                lengthMm = if (autoAdjustToProduct && !isBlank) (bounds.innerMaxY - bounds.innerMinY).coerceAtLeast(300.0) else 700.0,
+                widthMm = if (autoAdjustToProduct && !isBlank) (bounds.bayWidthX - 4.0).coerceAtLeast(240.0) else 450.0,
                 thicknessMm = 19.0,
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(bounds.bayCenterX, (bounds.innerMinY + bounds.innerMaxY) * 0.5, bounds.fullFrontZ + 10.0)
                 } else {
-                    Vector3Mm(0.0, 450.0, manualFrontZ)
+                    Vector3Mm(0.0, 350.0, manualFrontZ)
                 },
                 rotationDeg = rotationFor(BoardOrientation.UPRIGHT_FRONT),
                 materialId = "sheet_laminate_19",
@@ -1174,15 +1308,33 @@ object FreeDesignEngine {
                 lengthMm = defaultLen,
                 widthMm = defaultDepth,
                 thicknessMm = 16.0,
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(bounds.bayCenterX, bounds.bestGapCenterY, innerCenterZ)
                 } else {
-                    Vector3Mm(0.0, 500.0, manualFrontZ)
+                    Vector3Mm(0.0, if (isBlank) 8.0 else 500.0, manualFrontZ)
                 },
                 rotationDeg = rotationFor(BoardOrientation.FLAT_HORIZONTAL),
                 materialId = "sheet_pvc_16",
                 materialCategory = MaterialCategory.SHEET,
                 edgeBanding = EdgeBandingSpec(top = true)
+            )
+            FreePrimitiveType.PVC_GOLA -> WoodPart(
+                id = "free_prim_$uid",
+                name = "PVC Gola Profile $idx",
+                groupId = "trim",
+                role = PartRole.STRETCHER_RAIL,
+                lengthMm = defaultLen,
+                widthMm = 28.0,
+                thicknessMm = 22.0,
+                positionMm = if (autoAdjustToProduct && !isBlank) {
+                    Vector3Mm(bounds.bayCenterX, bounds.bestGapCenterY, bounds.fullFrontZ + 11.0)
+                } else {
+                    Vector3Mm(0.0, if (isBlank) 14.0 else 450.0, manualFrontZ)
+                },
+                rotationDeg = rotationFor(BoardOrientation.RAIL_X),
+                materialId = "pvc_gola_profile",
+                materialCategory = MaterialCategory.EDGE_BANDING,
+                grainDirection = GrainDirection.NONE
             )
             FreePrimitiveType.PVC_TRIM_STRIP -> WoodPart(
                 id = "free_prim_$uid",
@@ -1192,14 +1344,14 @@ object FreeDesignEngine {
                 lengthMm = defaultLen,
                 widthMm = 25.0,
                 thicknessMm = 6.0,
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(bounds.bayCenterX, bounds.bestGapCenterY, bounds.fullFrontZ + 3.0)
                 } else {
-                    Vector3Mm(0.0, 450.0, manualFrontZ)
+                    Vector3Mm(0.0, if (isBlank) 12.5 else 450.0, manualFrontZ)
                 },
                 rotationDeg = rotationFor(BoardOrientation.RAIL_X),
-                materialId = "sheet_pvc_16",
-                materialCategory = MaterialCategory.SHEET,
+                materialId = "pvc_trim_patti",
+                materialCategory = MaterialCategory.EDGE_BANDING,
                 grainDirection = GrainDirection.NONE
             )
             FreePrimitiveType.BACK_SHEET_6MM -> WoodPart(
@@ -1207,10 +1359,10 @@ object FreeDesignEngine {
                 name = "6mm Back Sheet $idx",
                 groupId = "carcass",
                 role = PartRole.BACK,
-                lengthMm = if (autoAdjustToProduct) bounds.fullHeightY else 1200.0,
-                widthMm = if (autoAdjustToProduct) bounds.fullWidthX else 900.0,
+                lengthMm = if (autoAdjustToProduct && !isBlank) bounds.fullHeightY else 1200.0,
+                widthMm = if (autoAdjustToProduct && !isBlank) bounds.fullWidthX else 900.0,
                 thicknessMm = 6.0,
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(0.0, bounds.fullHeightY / 2.0, -spec.overallDepthMm / 2.0 + 3.0)
                 } else {
                     Vector3Mm(0.0, 600.0, manualFrontZ)
@@ -1225,13 +1377,13 @@ object FreeDesignEngine {
                 name = "Glass Panel $idx",
                 groupId = "panels",
                 role = PartRole.DOOR_PANEL,
-                lengthMm = if (autoAdjustToProduct) ((bounds.innerMaxY - bounds.innerMinY) * 0.55).coerceAtLeast(250.0) else 600.0,
-                widthMm = if (autoAdjustToProduct) (bounds.bayWidthX - 16.0).coerceAtLeast(200.0) else 450.0,
+                lengthMm = if (autoAdjustToProduct && !isBlank) ((bounds.innerMaxY - bounds.innerMinY) * 0.55).coerceAtLeast(250.0) else 600.0,
+                widthMm = if (autoAdjustToProduct && !isBlank) (bounds.bayWidthX - 16.0).coerceAtLeast(200.0) else 450.0,
                 thicknessMm = 6.0,
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(bounds.bayCenterX, (bounds.innerMinY + bounds.innerMaxY) * 0.5, bounds.fullFrontZ + 4.0)
                 } else {
-                    Vector3Mm(0.0, 450.0, manualFrontZ)
+                    Vector3Mm(0.0, 300.0, manualFrontZ)
                 },
                 rotationDeg = rotationFor(BoardOrientation.UPRIGHT_FRONT),
                 materialId = "glass_clear_6",
@@ -1243,13 +1395,13 @@ object FreeDesignEngine {
                 name = "Mirror Panel $idx",
                 groupId = "panels",
                 role = PartRole.DOOR_PANEL,
-                lengthMm = if (autoAdjustToProduct) ((bounds.innerMaxY - bounds.innerMinY) * 0.7).coerceAtLeast(300.0) else 900.0,
-                widthMm = if (autoAdjustToProduct) (bounds.bayWidthX - 24.0).coerceAtLeast(200.0) else 450.0,
+                lengthMm = if (autoAdjustToProduct && !isBlank) ((bounds.innerMaxY - bounds.innerMinY) * 0.7).coerceAtLeast(300.0) else 900.0,
+                widthMm = if (autoAdjustToProduct && !isBlank) (bounds.bayWidthX - 24.0).coerceAtLeast(200.0) else 450.0,
                 thicknessMm = 5.0,
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(bounds.bayCenterX, (bounds.innerMinY + bounds.innerMaxY) * 0.5, bounds.fullFrontZ + 5.0)
                 } else {
-                    Vector3Mm(0.0, 600.0, manualFrontZ)
+                    Vector3Mm(0.0, 450.0, manualFrontZ)
                 },
                 rotationDeg = rotationFor(BoardOrientation.UPRIGHT_FRONT),
                 materialId = "mirror_5",
@@ -1261,13 +1413,13 @@ object FreeDesignEngine {
                 name = "Jali / Mesh Panel $idx",
                 groupId = "panels",
                 role = PartRole.DOOR_PANEL,
-                lengthMm = if (autoAdjustToProduct) ((bounds.innerMaxY - bounds.innerMinY) * 0.5).coerceAtLeast(250.0) else 600.0,
-                widthMm = if (autoAdjustToProduct) (bounds.bayWidthX - 20.0).coerceAtLeast(200.0) else 450.0,
+                lengthMm = if (autoAdjustToProduct && !isBlank) ((bounds.innerMaxY - bounds.innerMinY) * 0.5).coerceAtLeast(250.0) else 600.0,
+                widthMm = if (autoAdjustToProduct && !isBlank) (bounds.bayWidthX - 20.0).coerceAtLeast(200.0) else 450.0,
                 thicknessMm = 6.0,
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(bounds.bayCenterX, (bounds.innerMinY + bounds.innerMaxY) * 0.5, bounds.fullFrontZ + 4.0)
                 } else {
-                    Vector3Mm(0.0, 450.0, manualFrontZ)
+                    Vector3Mm(0.0, 300.0, manualFrontZ)
                 },
                 rotationDeg = rotationFor(BoardOrientation.UPRIGHT_FRONT),
                 materialId = "jali_ms_grill",
@@ -1279,10 +1431,10 @@ object FreeDesignEngine {
                 name = "SS Rod / Pipe $idx",
                 groupId = "hardware",
                 role = PartRole.ROD,
-                lengthMm = if (autoAdjustToProduct) (bounds.bayWidthX - 6.0).coerceAtLeast(180.0) else 600.0,
+                lengthMm = if (autoAdjustToProduct && !isBlank) (bounds.bayWidthX - 6.0).coerceAtLeast(180.0) else 600.0,
                 widthMm = 25.0,
                 thicknessMm = 25.0,
-                positionMm = if (autoAdjustToProduct) {
+                positionMm = if (autoAdjustToProduct && !isBlank) {
                     Vector3Mm(bounds.bayCenterX, (bounds.innerMaxY - 80.0).coerceAtLeast(bounds.bestGapCenterY), innerCenterZ)
                 } else {
                     Vector3Mm(0.0, 600.0, manualFrontZ)
@@ -1292,6 +1444,40 @@ object FreeDesignEngine {
                 materialCategory = MaterialCategory.HARDWARE,
                 grainDirection = GrainDirection.NONE
             )
+        }
+
+        // If user has an anchor part selected in Smart Drop mode, attach PVC front or stack cleanly atop anchor when building from scratch
+        val hasCarcassEnclosure = spec.customParts.any {
+            it.role == PartRole.SIDE || it.role == PartRole.TOP || it.role == PartRole.BOTTOM
+        }
+        val part = if (autoAdjustToProduct && anchorPart != null && !isBlank) {
+            val anchorBox = resolveBoundingDimsMm(anchorPart)
+            val newBox = resolveBoundingDimsMm(basePart)
+            when {
+                primitive == FreePrimitiveType.PVC_GOLA || primitive == FreePrimitiveType.PVC_TRIM_STRIP -> {
+                    basePart.copy(
+                        lengthMm = anchorBox.widthX.coerceAtLeast(120.0),
+                        positionMm = Vector3Mm(
+                            x = anchorPart.positionMm.x,
+                            y = anchorPart.positionMm.y.coerceAtLeast(newBox.heightY / 2.0),
+                            z = anchorPart.positionMm.z + anchorBox.depthZ / 2.0 + newBox.depthZ / 2.0
+                        )
+                    )
+                }
+                !hasCarcassEnclosure -> {
+                    val stackedY = anchorPart.positionMm.y + anchorBox.heightY / 2.0 + newBox.heightY / 2.0
+                    basePart.copy(
+                        positionMm = Vector3Mm(
+                            x = anchorPart.positionMm.x,
+                            y = stackedY.coerceAtLeast(newBox.heightY / 2.0),
+                            z = anchorPart.positionMm.z
+                        )
+                    )
+                }
+                else -> basePart
+            }
+        } else {
+            basePart
         }
 
         val updatedSpec = spec.copy(customParts = spec.customParts + part)
@@ -1568,6 +1754,7 @@ object FreeDesignEngine {
                 z = snapCoord(zMm ?: target.positionMm.z)
             ),
             rotationDeg = orientation?.let { rotationFor(it) } ?: target.rotationDeg,
+            tiltRotationDeg = if (orientation != null) RotationDeg() else target.tiltRotationDeg,
             openHingeLeft = openHingeLeft ?: target.openHingeLeft,
             isSlidingDoor = isSlidingDoor ?: target.isSlidingDoor
         )
@@ -1813,6 +2000,95 @@ object FreeDesignEngine {
         return ResizeOutcome.Success(rebuilt, RuleValidator.validateDesign(rebuilt, rules)) to newId
     }
 
+    fun rotatePartTilt(
+        design: DesignModel,
+        partId: String,
+        rxDeg: Double? = null,
+        ryDeg: Double? = null,
+        rzDeg: Double? = null,
+        rules: List<ShopRule> = emptyList()
+    ): ResizeOutcome {
+        val spec = design.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val part = spec.customParts.firstOrNull { it.id == partId }
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        if (part.isLocked) {
+            return ResizeOutcome.Blocked(ResizeBlockedReason.PartIsLocked(part.name))
+        }
+        val newTilt = RotationDeg(
+            rx = normalizeAngleDeg(rxDeg ?: part.tiltRotationDeg.rx),
+            ry = normalizeAngleDeg(ryDeg ?: part.tiltRotationDeg.ry),
+            rz = normalizeAngleDeg(rzDeg ?: part.tiltRotationDeg.rz)
+        )
+        val candidate = part.copy(tiltRotationDeg = newTilt)
+        val box = resolveBoundingDimsMm(candidate)
+        val clampedY = candidate.positionMm.y.coerceAtLeast(box.heightY / 2.0)
+        val finalPart = candidate.copy(positionMm = candidate.positionMm.copy(y = clampedY))
+        val updatedParts = spec.customParts.map { if (it.id == partId) finalPart else it }
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            design.copy(spec = spec.copy(customParts = updatedParts))
+        )
+        return ResizeOutcome.Success(rebuilt, RuleValidator.validateDesign(rebuilt, rules))
+    }
+
+    fun stepRotatePart(
+        design: DesignModel,
+        partId: String,
+        axis: StudioArrayAxis,
+        deltaDeg: Double,
+        rules: List<ShopRule> = emptyList()
+    ): ResizeOutcome {
+        val spec = design.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val part = spec.customParts.firstOrNull { it.id == partId }
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        return when (axis) {
+            StudioArrayAxis.X -> rotatePartTilt(design, partId, rxDeg = part.tiltRotationDeg.rx + deltaDeg, rules = rules)
+            StudioArrayAxis.Y -> rotatePartTilt(design, partId, ryDeg = part.tiltRotationDeg.ry + deltaDeg, rules = rules)
+            StudioArrayAxis.Z -> rotatePartTilt(design, partId, rzDeg = part.tiltRotationDeg.rz + deltaDeg, rules = rules)
+        }
+    }
+
+    fun arrayPart(
+        design: DesignModel,
+        partId: String,
+        count: Int,
+        axis: StudioArrayAxis,
+        gapMm: Double,
+        rules: List<ShopRule> = emptyList()
+    ): Pair<ResizeOutcome, String?> {
+        val spec = design.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension) to null
+        val src = spec.customParts.firstOrNull { it.id == partId }
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension) to null
+        val safeCount = count.coerceIn(2, 20)
+        val box = resolveBoundingDimsMm(src)
+        val strideMm = when (axis) {
+            StudioArrayAxis.X -> box.widthX + gapMm
+            StudioArrayAxis.Y -> box.heightY + gapMm
+            StudioArrayAxis.Z -> box.depthZ + gapMm
+        }
+        val clones = (1 until safeCount).map { idx ->
+            val offset = strideMm * idx
+            val pos = when (axis) {
+                StudioArrayAxis.X -> src.positionMm.copy(x = src.positionMm.x + offset)
+                StudioArrayAxis.Y -> src.positionMm.copy(
+                    y = (src.positionMm.y + offset).coerceAtLeast(box.heightY / 2.0)
+                )
+                StudioArrayAxis.Z -> src.positionMm.copy(z = src.positionMm.z + offset)
+            }
+            src.copy(
+                id = "free_arr_${UUID.randomUUID().toString().take(6)}",
+                name = "${src.name} #${idx + 1}",
+                isLocked = false,
+                positionMm = pos
+            )
+        }
+        val updatedSpec = spec.copy(customParts = spec.customParts + clones)
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(design.copy(spec = updatedSpec))
+        return ResizeOutcome.Success(rebuilt, RuleValidator.validateDesign(rebuilt, rules)) to clones.lastOrNull()?.id
+    }
+
     fun removePart(
         design: DesignModel,
         partId: String,
@@ -1851,5 +2127,518 @@ object FreeDesignEngine {
             snapGridMm = (snapGridMm ?: spec.snapGridMm).coerceIn(1.0, 100.0)
         )
         return DesignTemplateGenerator.rebuildDesign(design.copy(spec = updated))
+    }
+
+    data class PrimitiveCutDefaults(
+        val lengthMm: Double,
+        val widthMm: Double,
+        val thicknessMm: Double,
+        val orientation: BoardOrientation,
+        val materialId: String,
+        val role: PartRole
+    )
+
+    fun defaultSpecsForPrimitive(primitive: FreePrimitiveType): PrimitiveCutDefaults = when (primitive) {
+        FreePrimitiveType.LENGTH_TIMBER -> PrimitiveCutDefaults(914.4, 76.2, 38.1, BoardOrientation.RAIL_X, "wood_sheesham", PartRole.APRON_RAIL)
+        FreePrimitiveType.POST_LEG -> PrimitiveCutDefaults(762.0, 63.5, 63.5, BoardOrientation.UPRIGHT_FRONT, "wood_diyar", PartRole.LEG)
+        FreePrimitiveType.PLYWOOD_SHEET -> PrimitiveCutDefaults(914.4, 457.2, 19.0, BoardOrientation.FLAT_HORIZONTAL, "sheet_plywood_19", PartRole.SHELF)
+        FreePrimitiveType.MDF_SHEET -> PrimitiveCutDefaults(914.4, 457.2, 16.0, BoardOrientation.FLAT_HORIZONTAL, "sheet_mdf_16", PartRole.SHELF)
+        FreePrimitiveType.LAMINATE_UV_SHEET -> PrimitiveCutDefaults(762.0, 457.2, 19.0, BoardOrientation.UPRIGHT_FRONT, "sheet_laminate_19", PartRole.DOOR)
+        FreePrimitiveType.PVC_SHEET -> PrimitiveCutDefaults(914.4, 457.2, 16.0, BoardOrientation.FLAT_HORIZONTAL, "sheet_pvc_16", PartRole.SHELF)
+        FreePrimitiveType.PVC_GOLA -> PrimitiveCutDefaults(914.4, 28.0, 22.0, BoardOrientation.RAIL_X, "pvc_gola_profile", PartRole.STRETCHER_RAIL)
+        FreePrimitiveType.PVC_TRIM_STRIP -> PrimitiveCutDefaults(914.4, 25.0, 6.0, BoardOrientation.RAIL_X, "pvc_trim_patti", PartRole.STRETCHER_RAIL)
+        FreePrimitiveType.BACK_SHEET_6MM -> PrimitiveCutDefaults(1219.2, 914.4, 6.0, BoardOrientation.UPRIGHT_FRONT, "sheet_mdf_6", PartRole.BACK)
+        FreePrimitiveType.GLASS_PANEL -> PrimitiveCutDefaults(609.6, 457.2, 6.0, BoardOrientation.UPRIGHT_FRONT, "glass_clear_6", PartRole.DOOR_PANEL)
+        FreePrimitiveType.MIRROR_PANEL -> PrimitiveCutDefaults(914.4, 457.2, 5.0, BoardOrientation.UPRIGHT_FRONT, "mirror_5", PartRole.DOOR_PANEL)
+        FreePrimitiveType.JALI_PANEL -> PrimitiveCutDefaults(609.6, 457.2, 6.0, BoardOrientation.UPRIGHT_FRONT, "jali_ms_grill", PartRole.DOOR_PANEL)
+        FreePrimitiveType.HARDWARE_ROD -> PrimitiveCutDefaults(914.4, 25.0, 25.0, BoardOrientation.RAIL_X, "hw_hanger_rod", PartRole.ROD)
+    }
+
+    /**
+     * Real-life carpenter Cut & Place: creates a piece with explicit L x W x T and posture,
+     * then places it on the floor, inside an enclosure, or flush against a selected anchor piece.
+     */
+    fun addPrimitiveCutAndJoin(
+        design: DesignModel,
+        primitive: FreePrimitiveType,
+        lengthMm: Double? = null,
+        widthMm: Double? = null,
+        thicknessMm: Double? = null,
+        orientation: BoardOrientation? = null,
+        joinSide: CarpenterJoinSide = CarpenterJoinSide.ON_FLOOR,
+        anchorPartId: String? = null,
+        materialIdOverride: String? = null,
+        nameOverride: String? = null,
+        rules: List<ShopRule> = emptyList()
+    ): Pair<ResizeOutcome, String?> {
+        val (addRes, createdId) = addPrimitivePart(
+            design = design,
+            primitive = primitive,
+            rules = rules,
+            autoAdjustToProduct = joinSide == CarpenterJoinSide.FIT_INSIDE,
+            anchorPartId = anchorPartId
+        )
+        if (addRes !is ResizeOutcome.Success || createdId == null) return addRes to createdId
+        var current = addRes.updatedDesign
+
+        val spec = current.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension) to null
+        val created = spec.customParts.firstOrNull { it.id == createdId }
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension) to null
+
+        val safeL = (lengthMm ?: created.lengthMm).coerceAtLeast(10.0)
+        val safeW = (widthMm ?: created.widthMm).coerceAtLeast(10.0)
+        val safeT = (thicknessMm ?: created.thicknessMm).coerceAtLeast(2.0)
+        val finalMatId = materialIdOverride?.takeIf { it.isNotBlank() } ?: created.materialId
+
+        // Apply cut dimensions, name, material & posture first
+        val geomRes = updatePartGeometry(
+            design = current,
+            partId = createdId,
+            name = nameOverride,
+            lengthMm = safeL,
+            widthMm = safeW,
+            thicknessMm = safeT,
+            orientation = orientation,
+            applyGridSnap = false,
+            rules = rules
+        )
+        if (geomRes !is ResizeOutcome.Success) return geomRes to null
+        current = geomRes.updatedDesign
+
+        if (orientation == BoardOrientation.UPRIGHT_SIDE && created.materialCategory == MaterialCategory.SHEET && created.role == PartRole.SHELF) {
+            val specAfter = current.spec as? ProductSpec.CustomSpec
+            if (specAfter != null) {
+                val roleUpdated = specAfter.customParts.map {
+                    if (it.id == createdId) it.copy(role = PartRole.SIDE) else it
+                }
+                current = DesignTemplateGenerator.rebuildDesign(current.copy(spec = specAfter.copy(customParts = roleUpdated)))
+            }
+        }
+
+        if (finalMatId != created.materialId) {
+            val matUpdated = current.copy(
+                partMaterialOverrides = current.partMaterialOverrides + (createdId to finalMatId)
+            )
+            current = DesignTemplateGenerator.rebuildDesign(matUpdated)
+        }
+
+        // Now join onto the chosen face or floor
+        val joinRes = joinPartToAnchor(
+            design = current,
+            partId = createdId,
+            anchorPartId = anchorPartId,
+            joinSide = joinSide,
+            rules = rules
+        )
+        return joinRes to createdId
+    }
+
+    /**
+     * Joins an existing part flush against an anchor part (or floor / enclosure bay) using real carpentry faces.
+     */
+    fun joinPartToAnchor(
+        design: DesignModel,
+        partId: String,
+        anchorPartId: String? = null,
+        joinSide: CarpenterJoinSide,
+        rules: List<ShopRule> = emptyList()
+    ): ResizeOutcome {
+        val spec = design.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val part = spec.customParts.firstOrNull { it.id == partId }
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        if (part.isLocked) {
+            return ResizeOutcome.Blocked(ResizeBlockedReason.PartIsLocked(part.name))
+        }
+        val box = resolveBoundingDimsMm(part)
+        val others = spec.customParts.filter { it.id != partId }
+        val anchor = anchorPartId?.let { id -> others.firstOrNull { it.id == id } }
+            ?: others.lastOrNull()
+
+        if (joinSide == CarpenterJoinSide.FIT_INSIDE) {
+            val bounds = analyzeProductBounds(spec, referenceX = anchor?.positionMm?.x ?: part.positionMm.x, excludePartId = partId)
+            val orientation = getOrientation(part)
+            val innerDepth = (bounds.innerFrontZ - bounds.innerBackZ).coerceAtLeast(100.0)
+            val innerCenterZ = (bounds.innerBackZ + bounds.innerFrontZ) * 0.5
+            val innerHeight = (bounds.innerMaxY - bounds.innerMinY).coerceAtLeast(150.0)
+            val innerCenterY = (bounds.innerMinY + bounds.innerMaxY) * 0.5
+            var fitLen = part.lengthMm
+            var fitWid = part.widthMm
+            var fx = bounds.bayCenterX
+            var fy = bounds.bestGapCenterY.coerceAtLeast(box.heightY / 2.0)
+            var fz = innerCenterZ
+            when (orientation) {
+                BoardOrientation.FLAT_HORIZONTAL, BoardOrientation.FLAT_Z -> {
+                    fitLen = bounds.bayWidthX.coerceAtLeast(50.0)
+                    fitWid = innerDepth
+                    fy = bounds.bestGapCenterY.coerceAtLeast(box.heightY / 2.0)
+                }
+                BoardOrientation.UPRIGHT_SIDE -> {
+                    fitLen = innerHeight
+                    fitWid = innerDepth
+                    fy = innerCenterY.coerceAtLeast(fitLen / 2.0)
+                }
+                BoardOrientation.UPRIGHT_FRONT -> {
+                    fitLen = (innerHeight - 4.0).coerceAtLeast(80.0)
+                    fitWid = (bounds.bayWidthX - 4.0).coerceAtLeast(80.0)
+                    fy = innerCenterY.coerceAtLeast(fitLen / 2.0)
+                    fz = bounds.fullFrontZ - box.depthZ / 2.0
+                }
+                BoardOrientation.RAIL_X -> {
+                    fitLen = (bounds.bayWidthX - 4.0).coerceAtLeast(80.0)
+                }
+                BoardOrientation.RAIL_Z -> {
+                    fitLen = (innerDepth - 4.0).coerceAtLeast(80.0)
+                }
+            }
+            return updatePartGeometry(
+                design = design,
+                partId = partId,
+                lengthMm = fitLen,
+                widthMm = fitWid,
+                xMm = fx,
+                yMm = fy,
+                zMm = fz,
+                applyGridSnap = false,
+                rules = rules
+            )
+        }
+
+        var nx = part.positionMm.x
+        var ny = part.positionMm.y.coerceAtLeast(box.heightY / 2.0)
+        var nz = part.positionMm.z
+
+        if (joinSide == CarpenterJoinSide.ON_FLOOR || anchor == null) {
+            ny = box.heightY / 2.0
+            if (anchor == null) {
+                nx = 0.0
+                nz = 0.0
+            }
+        } else {
+            val ab = resolveBoundingDimsMm(anchor)
+            val aMinX = anchor.positionMm.x - ab.widthX / 2.0
+            val aMaxX = anchor.positionMm.x + ab.widthX / 2.0
+            val aMaxY = anchor.positionMm.y + ab.heightY / 2.0
+            val aMinZ = anchor.positionMm.z - ab.depthZ / 2.0
+            val aMaxZ = anchor.positionMm.z + ab.depthZ / 2.0
+
+            when (joinSide) {
+                CarpenterJoinSide.ON_TOP -> {
+                    nx = anchor.positionMm.x
+                    ny = aMaxY + box.heightY / 2.0
+                    nz = anchor.positionMm.z
+                }
+                CarpenterJoinSide.LEFT_SIDE -> {
+                    nx = aMinX - box.widthX / 2.0
+                    ny = anchor.positionMm.y.coerceAtLeast(box.heightY / 2.0)
+                    nz = anchor.positionMm.z
+                }
+                CarpenterJoinSide.RIGHT_SIDE -> {
+                    nx = aMaxX + box.widthX / 2.0
+                    ny = anchor.positionMm.y.coerceAtLeast(box.heightY / 2.0)
+                    nz = anchor.positionMm.z
+                }
+                CarpenterJoinSide.FRONT_FACE -> {
+                    nx = anchor.positionMm.x
+                    ny = anchor.positionMm.y.coerceAtLeast(box.heightY / 2.0)
+                    nz = aMaxZ + box.depthZ / 2.0
+                }
+                CarpenterJoinSide.BACK_FACE -> {
+                    nx = anchor.positionMm.x
+                    ny = anchor.positionMm.y.coerceAtLeast(box.heightY / 2.0)
+                    nz = aMinZ - box.depthZ / 2.0
+                }
+                CarpenterJoinSide.ON_FLOOR, CarpenterJoinSide.FIT_INSIDE -> Unit
+            }
+        }
+
+        return updatePartGeometry(
+            design = design,
+            partId = partId,
+            xMm = nx,
+            yMm = ny.coerceAtLeast(box.heightY / 2.0),
+            zMm = nz,
+            applyGridSnap = false,
+            rules = rules
+        )
+    }
+
+    /**
+     * Adds [count] (1..6) evenly spaced horizontal shelves cleanly fitted inside the product bay.
+     */
+    fun addEvenShelvesInside(
+        design: DesignModel,
+        count: Int,
+        materialId: String = "sheet_plywood_19",
+        thicknessMm: Double = 19.0,
+        rules: List<ShopRule> = emptyList()
+    ): Pair<ResizeOutcome, String?> {
+        val spec = design.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension) to null
+        val safeCount = count.coerceIn(1, 6)
+        val bounds = analyzeProductBounds(spec, referenceX = 0.0)
+        val innerDepth = (bounds.innerFrontZ - bounds.innerBackZ).coerceAtLeast(200.0)
+        val innerCenterZ = (bounds.innerBackZ + bounds.innerFrontZ) * 0.5
+        val spanY = (bounds.innerMaxY - bounds.innerMinY).coerceAtLeast(240.0)
+        val startIdx = spec.customParts.size + 1
+
+        val newShelves = (1..safeCount).map { i ->
+            val yPos = (bounds.innerMinY + (spanY * i.toDouble()) / (safeCount + 1).toDouble())
+                .coerceAtLeast(thicknessMm / 2.0)
+            WoodPart(
+                id = "free_shelf_${UUID.randomUUID().toString().take(6)}",
+                name = "Shelf ${startIdx + i - 1}",
+                groupId = "interior",
+                role = PartRole.SHELF,
+                lengthMm = bounds.bayWidthX.coerceAtLeast(150.0),
+                widthMm = innerDepth,
+                thicknessMm = thicknessMm,
+                positionMm = Vector3Mm(bounds.bayCenterX, yPos, innerCenterZ),
+                rotationDeg = rotationFor(BoardOrientation.FLAT_HORIZONTAL),
+                materialId = materialId,
+                materialCategory = MaterialCategory.SHEET,
+                edgeBanding = EdgeBandingSpec(top = true)
+            )
+        }
+        val updatedSpec = spec.copy(customParts = spec.customParts + newShelves)
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(design.copy(spec = updatedSpec))
+        return ResizeOutcome.Success(rebuilt, RuleValidator.validateDesign(rebuilt, rules)) to newShelves.lastOrNull()?.id
+    }
+
+    // --- Multi-Selection Group Transformations ---
+
+    fun computeGroupBoundingBoxMm(parts: List<WoodPart>): Pair<Vector3Mm, BoundingBoxMm>? {
+        if (parts.isEmpty()) return null
+        var minX = Double.POSITIVE_INFINITY
+        var maxX = Double.NEGATIVE_INFINITY
+        var minY = Double.POSITIVE_INFINITY
+        var maxY = Double.NEGATIVE_INFINITY
+        var minZ = Double.POSITIVE_INFINITY
+        var maxZ = Double.NEGATIVE_INFINITY
+        parts.forEach { p ->
+            val b = resolveBoundingDimsMm(p)
+            minX = minOf(minX, p.positionMm.x - b.widthX / 2.0)
+            maxX = maxOf(maxX, p.positionMm.x + b.widthX / 2.0)
+            minY = minOf(minY, p.positionMm.y - b.heightY / 2.0)
+            maxY = maxOf(maxY, p.positionMm.y + b.heightY / 2.0)
+            minZ = minOf(minZ, p.positionMm.z - b.depthZ / 2.0)
+            maxZ = maxOf(maxZ, p.positionMm.z + b.depthZ / 2.0)
+        }
+        val center = Vector3Mm((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5)
+        val dims = BoundingBoxMm(
+            widthX = (maxX - minX).coerceAtLeast(10.0),
+            heightY = (maxY - minY).coerceAtLeast(10.0),
+            depthZ = (maxZ - minZ).coerceAtLeast(10.0)
+        )
+        return center to dims
+    }
+
+    fun movePartsGroup(
+        design: DesignModel,
+        partIds: Set<String>,
+        dxMm: Double,
+        dyMm: Double,
+        dzMm: Double,
+        rules: List<ShopRule> = emptyList()
+    ): ResizeOutcome {
+        if (partIds.isEmpty()) return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val spec = design.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val selected = spec.customParts.filter { it.id in partIds }
+        if (selected.isEmpty()) return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        selected.firstOrNull { it.isLocked }?.let { locked ->
+            return ResizeOutcome.Blocked(ResizeBlockedReason.PartIsLocked(locked.name))
+        }
+
+        // Preserve relative spacing while preventing any group member from sinking below floor y=0
+        val minBottomY = selected.minOf { p ->
+            p.positionMm.y - resolveBoundingDimsMm(p).heightY * 0.5
+        }
+        val safeDy = if (minBottomY + dyMm < 0.0) -minBottomY else dyMm
+
+        val updatedParts = spec.customParts.map { part ->
+            if (part.id !in partIds) part
+            else part.copy(
+                positionMm = Vector3Mm(
+                    x = part.positionMm.x + dxMm,
+                    y = (part.positionMm.y + safeDy).coerceAtLeast(0.0),
+                    z = part.positionMm.z + dzMm
+                )
+            )
+        }
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            design.copy(spec = spec.copy(customParts = updatedParts))
+        )
+        return ResizeOutcome.Success(rebuilt, RuleValidator.validateDesign(rebuilt, rules))
+    }
+
+    fun rotatePartsGroup(
+        design: DesignModel,
+        partIds: Set<String>,
+        axis: StudioArrayAxis,
+        deltaDeg: Double,
+        pivotMm: Vector3Mm? = null,
+        rules: List<ShopRule> = emptyList()
+    ): ResizeOutcome {
+        if (partIds.isEmpty()) return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        if (abs(deltaDeg) < 0.05) {
+            return ResizeOutcome.Success(design, RuleValidator.validateDesign(design, rules))
+        }
+        val spec = design.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val selected = spec.customParts.filter { it.id in partIds }
+        if (selected.isEmpty()) return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        selected.firstOrNull { it.isLocked }?.let { locked ->
+            return ResizeOutcome.Blocked(ResizeBlockedReason.PartIsLocked(locked.name))
+        }
+
+        val pivot = pivotMm ?: computeGroupBoundingBoxMm(selected)?.first ?: Vector3Mm(0.0, 0.0, 0.0)
+        val qDelta = axisAngleQuat(axis, deltaDeg)
+
+        val rotatedById = selected.associate { p ->
+            val oldQuat = eulerDegToQuat(p.tiltRotationDeg.rx, p.tiltRotationDeg.ry, p.tiltRotationDeg.rz)
+            val newTilt = quatToEulerDeg(mulQuat(qDelta, oldQuat))
+            val rel = Vector3Mm(
+                x = p.positionMm.x - pivot.x,
+                y = p.positionMm.y - pivot.y,
+                z = p.positionMm.z - pivot.z
+            )
+            val rotRel = rotateVecByQuat(qDelta, rel.x, rel.y, rel.z)
+            val candidate = p.copy(
+                positionMm = Vector3Mm(pivot.x + rotRel.x, pivot.y + rotRel.y, pivot.z + rotRel.z),
+                tiltRotationDeg = newTilt
+            )
+            p.id to candidate
+        }
+
+        val minBottomY = rotatedById.values.minOf { rp ->
+            rp.positionMm.y - resolveBoundingDimsMm(rp).heightY * 0.5
+        }
+        val floorLiftY = if (minBottomY < 0.0) -minBottomY else 0.0
+
+        val updatedParts = spec.customParts.map { part ->
+            val rotated = rotatedById[part.id] ?: return@map part
+            if (floorLiftY > 0.0) {
+                rotated.copy(positionMm = rotated.positionMm.copy(y = rotated.positionMm.y + floorLiftY))
+            } else rotated
+        }
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            design.copy(spec = spec.copy(customParts = updatedParts))
+        )
+        return ResizeOutcome.Success(rebuilt, RuleValidator.validateDesign(rebuilt, rules))
+    }
+
+    fun scalePartsGroup(
+        design: DesignModel,
+        partIds: Set<String>,
+        oldBoxCenter: Vector3Mm,
+        oldBoxDims: BoundingBoxMm,
+        newBoxCenter: Vector3Mm,
+        newBoxDims: BoundingBoxMm,
+        rules: List<ShopRule> = emptyList()
+    ): ResizeOutcome {
+        if (partIds.isEmpty()) return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val spec = design.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val selected = spec.customParts.filter { it.id in partIds }
+        if (selected.isEmpty()) return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        selected.firstOrNull { it.isLocked }?.let { locked ->
+            return ResizeOutcome.Blocked(ResizeBlockedReason.PartIsLocked(locked.name))
+        }
+
+        val sx = (newBoxDims.widthX / oldBoxDims.widthX.coerceAtLeast(10.0)).coerceIn(0.1, 10.0)
+        val sy = (newBoxDims.heightY / oldBoxDims.heightY.coerceAtLeast(10.0)).coerceIn(0.1, 10.0)
+        val sz = (newBoxDims.depthZ / oldBoxDims.depthZ.coerceAtLeast(10.0)).coerceIn(0.1, 10.0)
+
+        val scaledById = selected.associate { target ->
+            val baseBox = resolveBaseBoxDimsMm(target)
+            val safeX = (baseBox.widthX * sx).coerceAtLeast(6.0)
+            val safeY = (baseBox.heightY * sy).coerceAtLeast(6.0)
+            val safeZ = (baseBox.depthZ * sz).coerceAtLeast(6.0)
+
+            val rx90 = abs(target.rotationDeg.rx - 90.0) < 1.0
+            val ry90 = abs(target.rotationDeg.ry - 90.0) < 1.0
+            val rz90 = abs(target.rotationDeg.rz - 90.0) < 1.0
+            val (newLen, newWid, newThk) = when {
+                rx90 && ry90 -> Triple(safeZ, safeX, safeY)
+                ry90 && rz90 -> Triple(safeZ, safeY, safeX)
+                ry90 -> Triple(safeY, safeZ, safeX)
+                rx90 -> Triple(safeX, safeZ, safeY)
+                rz90 -> Triple(safeY, safeX, safeZ)
+                else -> Triple(safeX, safeY, safeZ)
+            }
+            val nx = newBoxCenter.x + (target.positionMm.x - oldBoxCenter.x) * sx
+            val ny = newBoxCenter.y + (target.positionMm.y - oldBoxCenter.y) * sy
+            val nz = newBoxCenter.z + (target.positionMm.z - oldBoxCenter.z) * sz
+            target.id to target.copy(
+                lengthMm = newLen.coerceAtLeast(10.0),
+                widthMm = newWid.coerceAtLeast(10.0),
+                thicknessMm = newThk.coerceAtLeast(2.0),
+                positionMm = Vector3Mm(nx, ny, nz)
+            )
+        }
+
+        val minBottomY = scaledById.values.minOf { sp ->
+            sp.positionMm.y - resolveBoundingDimsMm(sp).heightY * 0.5
+        }
+        val floorLiftY = if (minBottomY < 0.0) -minBottomY else 0.0
+
+        val updatedParts = spec.customParts.map { part ->
+            val scaled = scaledById[part.id] ?: return@map part
+            if (floorLiftY > 0.0) {
+                scaled.copy(positionMm = scaled.positionMm.copy(y = scaled.positionMm.y + floorLiftY))
+            } else scaled
+        }
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            design.copy(spec = spec.copy(customParts = updatedParts))
+        )
+        return ResizeOutcome.Success(rebuilt, RuleValidator.validateDesign(rebuilt, rules))
+    }
+
+    fun duplicatePartsGroup(
+        design: DesignModel,
+        partIds: Set<String>,
+        rules: List<ShopRule> = emptyList()
+    ): Pair<ResizeOutcome, Set<String>> {
+        if (partIds.isEmpty()) return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension) to emptySet()
+        val spec = design.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension) to emptySet()
+        val selected = spec.customParts.filter { it.id in partIds }
+        if (selected.isEmpty()) return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension) to emptySet()
+
+        val groupDims = computeGroupBoundingBoxMm(selected)?.second
+        val offsetX = ((groupDims?.widthX ?: 200.0) + 40.0).coerceAtLeast(60.0)
+        val clones = selected.map { src ->
+            src.copy(
+                id = "free_grp_${UUID.randomUUID().toString().take(6)}",
+                name = "${src.name} Copy",
+                isLocked = false,
+                positionMm = src.positionMm.copy(x = src.positionMm.x + offsetX)
+            )
+        }
+        val updatedSpec = spec.copy(customParts = spec.customParts + clones)
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(design.copy(spec = updatedSpec))
+        return ResizeOutcome.Success(rebuilt, RuleValidator.validateDesign(rebuilt, rules)) to clones.map { it.id }.toSet()
+    }
+
+    fun removePartsGroup(
+        design: DesignModel,
+        partIds: Set<String>,
+        rules: List<ShopRule> = emptyList()
+    ): ResizeOutcome {
+        if (partIds.isEmpty()) return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val spec = design.spec as? ProductSpec.CustomSpec
+            ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val selected = spec.customParts.filter { it.id in partIds }
+        if (selected.isEmpty()) return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        selected.firstOrNull { it.isLocked }?.let { locked ->
+            return ResizeOutcome.Blocked(ResizeBlockedReason.PartIsLocked(locked.name))
+        }
+        val remaining = spec.customParts.filterNot { it.id in partIds }
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            design.copy(spec = spec.copy(customParts = remaining))
+        )
+        return ResizeOutcome.Success(rebuilt, RuleValidator.validateDesign(rebuilt, rules))
     }
 }

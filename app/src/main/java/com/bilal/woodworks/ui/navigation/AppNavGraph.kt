@@ -36,8 +36,10 @@ import com.bilal.woodworks.ui.screens.home.HomeScreen
 import com.bilal.woodworks.ui.screens.materialcost.MaterialCostScreen
 import com.bilal.woodworks.ui.screens.newdesign.NewDesignScreen
 import com.bilal.woodworks.ui.screens.photodesign.PhotoDesignScreen
+import com.bilal.woodworks.domain.model.ProductType
 import com.bilal.woodworks.ui.screens.quotation.QuotationPreviewScreen
 import com.bilal.woodworks.ui.screens.settings.SettingsScreen
+import com.bilal.woodworks.ui.screens.studio.ScratchStudioScreen
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import com.bilal.woodworks.ui.viewmodel.MainViewModel
 import com.bilal.woodworks.ui.viewmodel.PhotoDesignViewModel
@@ -144,10 +146,24 @@ fun AppNavGraph(
                     orders = orders,
                     quotations = quotations,
                     onStartNewDesign = { navController.navigate(AppRoute.NewDesign()) },
+                    onOpenScratchStudio = {
+                        scope.launch {
+                            val nextIdx = designs.count { it.productType == ProductType.CUSTOM } + 1
+                            val id = mainViewModel.createScratchStudioDesign(title = "Scratch Studio $nextIdx")
+                            editorViewModel.loadDesign(id)
+                            navController.navigate(AppRoute.ScratchStudio(id))
+                        }
+                    },
                     onOpenPhotoDesign = { navController.navigate(AppRoute.PhotoDesign()) },
                     onOpenDesign = { id ->
                         editorViewModel.loadDesign(id)
-                        navController.navigate(AppRoute.Editor3D(id))
+                        val entity = designs.firstOrNull { it.id == id }
+                        val isStudio = entity?.designJson?.contains("\"isScratchStudio\":true") == true
+                        if (isStudio) {
+                            navController.navigate(AppRoute.ScratchStudio(id))
+                        } else {
+                            navController.navigate(AppRoute.Editor3D(id))
+                        }
                     },
                     onDeleteDesign = { mainViewModel.deleteDesign(it) },
                     onOpenClients = { navController.navigate(AppRoute.ClientsOrders) },
@@ -229,7 +245,36 @@ fun AppNavGraph(
                         navController.navigate(AppRoute.Editor3D(newId)) {
                             popUpTo(AppRoute.Editor3D(route.designId)) { inclusive = true }
                         }
+                    },
+                    onOpenScratchStudio = {
+                        navController.navigate(AppRoute.ScratchStudio(route.designId))
                     }
+                )
+            }
+
+            composable<AppRoute.ScratchStudio>(
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None }
+            ) { backEntry ->
+                val route: AppRoute.ScratchStudio = backEntry.toRoute()
+                LaunchedEffect(route.designId) {
+                    if (editorUiState.design?.id != route.designId) {
+                        editorViewModel.loadDesign(route.designId)
+                    }
+                }
+                ScratchStudioScreen(
+                    uiState = editorUiState,
+                    ratesList = rates,
+                    ratesMap = ratesMap,
+                    settings = settings,
+                    viewModel = editorViewModel,
+                    engine = sharedEngine,
+                    onBack = { navController.popBackStack() },
+                    onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(route.designId)) },
+                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(route.designId)) },
+                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(route.designId)) }
                 )
             }
 
@@ -259,7 +304,8 @@ fun AppNavGraph(
                     uiState = editorUiState,
                     onBack = { navController.popBackStack() },
                     onToggleAutoRotate = { editorViewModel.toggleAutoRotateCutting() },
-                    onToggleCutChecked = { placementKey -> editorViewModel.toggleCutPlacementChecked(placementKey) }
+                    onToggleCutChecked = { placementKey -> editorViewModel.toggleCutPlacementChecked(placementKey) },
+                    onSelectStockLengthFt = { feet -> editorViewModel.setSolidWoodStockLengthFt(feet) }
                 )
             }
 

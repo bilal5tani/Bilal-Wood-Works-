@@ -11,14 +11,13 @@ import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,9 +37,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,12 +57,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.ViewportTheme
+import com.bilal.woodworks.domain.calc.ChoolCutAxis
+import com.bilal.woodworks.domain.calc.ChoolJointType
+import com.bilal.woodworks.domain.calc.FrameChoolJoint
+import com.bilal.woodworks.domain.calc.FrameJoineryEngine
+import com.bilal.woodworks.domain.calc.MarqueeFrustum
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
+import com.bilal.woodworks.domain.calc.SpatialBvh
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.MaterialCategory
+import com.bilal.woodworks.domain.model.MaterialFinishCatalog
 import com.bilal.woodworks.domain.model.PartRole
 import com.bilal.woodworks.domain.model.ProductSpec
+import com.bilal.woodworks.domain.model.RotationDeg
+import com.bilal.woodworks.domain.model.StudioArrayAxis
 import com.bilal.woodworks.domain.model.WoodPart
+import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.viewmodel.CameraPreset
@@ -70,8 +82,12 @@ import com.google.android.filament.LightManager
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Skybox
+import com.google.android.filament.Texture
+import com.google.android.filament.utils.TextureType
+import dev.romainguy.kotlin.math.Float2
 import dev.romainguy.kotlin.math.Float3
 import dev.romainguy.kotlin.math.Mat4
+import dev.romainguy.kotlin.math.Quaternion
 import dev.romainguy.kotlin.math.cross
 import dev.romainguy.kotlin.math.lookAt
 import dev.romainguy.kotlin.math.normalize
@@ -80,12 +96,15 @@ import io.github.sceneview.geometries.Geometry
 import io.github.sceneview.gesture.CameraGestureDetector
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Rotation
+import io.github.sceneview.math.Scale
 import io.github.sceneview.math.Size
+import io.github.sceneview.math.Transform
 import io.github.sceneview.node.CameraNode
 import io.github.sceneview.node.CubeNode
 import io.github.sceneview.node.GeometryNode
 import io.github.sceneview.node.LightNode
 import io.github.sceneview.node.Node
+import io.github.sceneview.node.RenderableNode
 import io.github.sceneview.rememberCameraNode
 import io.github.sceneview.rememberEnvironmentLoader
 import io.github.sceneview.rememberMainLightNode
@@ -95,6 +114,7 @@ import io.github.sceneview.rememberOnGestureListener
 import io.github.sceneview.rememberRenderer
 import io.github.sceneview.rememberScene
 import io.github.sceneview.rememberView
+import io.github.sceneview.texture.ImageTexture
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -103,6 +123,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 private enum class ResizeEdgeFace(val label: String, val axis: Float3, val color: Color) {
     LEFT("Left -X", Float3(-1f, 0f, 0f), Color(0xFFEF4444)),
@@ -118,6 +139,59 @@ private enum class MoveAxisHandle(val label: String, val axis: Float3?, val colo
     Y("Move Y", Float3(0f, 1f, 0f), Color(0xFF16A34A)),
     Z("Move Z", Float3(0f, 0f, 1f), Color(0xFF2563EB)),
     FREE_XZ("Move XZ", null, Color(0xFFE8A33D))
+}
+
+private enum class ActiveViewportTouchMode {
+    NONE,
+    EDGE_GIZMO,
+    MOVE_GIZMO,
+    ROTATE_GIZMO,
+    UNIVERSAL_GIZMO,
+    MARQUEE_BOX,
+    CAMERA_ORBIT_OR_PAN,
+    TWO_FINGER_PAN_ZOOM
+}
+
+private class ViewportTouchState {
+    var mode: ActiveViewportTouchMode = ActiveViewportTouchMode.NONE
+    var twoFingerUsed: Boolean = false
+    var longPressTriggered: Boolean = false
+    var downX: Float = 0f
+    var downY: Float = 0f
+    var prevX: Float = 0f
+    var prevY: Float = 0f
+    var prevMidX: Float = 0f
+    var prevMidY: Float = 0f
+    var prevSpan: Float = 0f
+
+    // Gizmo drag baselines
+    var dragTotalDx: Float = 0f
+    var dragTotalDy: Float = 0f
+    var startBox: BoxMeters? = null
+    var draggedEdgeFace: ResizeEdgeFace? = null
+    var edgeP0: Offset? = null
+    var edgeP1: Offset? = null
+
+    var draggedMoveHandle: MoveAxisHandle? = null
+    var draggedUniversalHandle: UniversalGizmoHandle? = null
+    var startMoveOffset: Float3 = Float3(0f, 0f, 0f)
+    var moveP0: Offset? = null
+    var movePxEnd: Offset? = null
+    var movePyEnd: Offset? = null
+    var movePzEnd: Offset? = null
+
+    var draggedRotAxis: StudioArrayAxis? = null
+    var rotTangentX: Float = 1f
+    var rotTangentY: Float = 0f
+    var startTilt: RotationDeg = RotationDeg()
+
+    var lastFrameCamTargetX: Float = Float.NaN
+    var lastFrameCamTargetY: Float = Float.NaN
+    var lastFrameCamTargetZ: Float = Float.NaN
+    var lastFrameCamDist: Float = Float.NaN
+    var lastFrameCamYaw: Float = Float.NaN
+    var lastFrameCamPitch: Float = Float.NaN
+    var lastFrameOpenProg: Float = -1f
 }
 
 private data class BoxMeters(
@@ -168,6 +242,7 @@ private class WoodCraftCameraManipulator(
     var minDist = 0.20f
     var maxDist = 20f
     var sensitivity = 1.0f
+    var forcePanMode = false
 
     private var viewportW = 1
     private var viewportH = 1
@@ -180,23 +255,39 @@ private class WoodCraftCameraManipulator(
     fun resetToPreset(preset: CameraPreset, maxDimM: Float, centerY: Float) {
         target = Float3(0f, centerY, 0f)
         maxDist = (maxDimM * 7f).coerceAtLeast(12f)
-        distance = (maxDimM * 1.85f).coerceIn(0.35f, maxDist)
+        distance = if (preset == CameraPreset.PERSPECTIVE) {
+            (maxDimM * 1.42f).coerceIn(0.30f, maxDist)
+        } else {
+            (maxDimM * 1.85f).coerceIn(0.35f, maxDist)
+        }
         when (preset) {
             CameraPreset.ISOMETRIC -> {
                 yawRad = 0.65f
                 pitchRad = 0.34f
             }
-            CameraPreset.FRONT -> {
-                yawRad = 0f
-                pitchRad = 0.04f
-            }
-            CameraPreset.SIDE -> {
-                yawRad = (PI / 2.0).toFloat()
-                pitchRad = 0.04f
+            CameraPreset.PERSPECTIVE -> {
+                yawRad = 0.72f
+                pitchRad = 0.24f
             }
             CameraPreset.TOP -> {
                 yawRad = 0.002f
                 pitchRad = 1.40f
+            }
+            CameraPreset.LEFT -> {
+                yawRad = (-PI / 2.0).toFloat()
+                pitchRad = 0.04f
+            }
+            CameraPreset.RIGHT -> {
+                yawRad = (PI / 2.0).toFloat()
+                pitchRad = 0.04f
+            }
+            CameraPreset.BOTTOM -> {
+                yawRad = 0.002f
+                pitchRad = -1.34f
+            }
+            CameraPreset.FRONT -> {
+                yawRad = 0f
+                pitchRad = 0.04f
             }
         }
     }
@@ -205,6 +296,8 @@ private class WoodCraftCameraManipulator(
         target = center
         distance = (partMaxDimM * 1.85f).coerceIn(0.28f, maxDist)
     }
+
+    fun eyeWorldPos(): Float3 = currentEye()
 
     private fun currentEye(): Float3 {
         val cosP = cos(pitchRad)
@@ -232,7 +325,7 @@ private class WoodCraftCameraManipulator(
     fun orbitByScreenDelta(dxPx: Float, dyPx: Float) {
         val step = 0.0065f * sensitivity
         yawRad -= dxPx * step
-        pitchRad = (pitchRad + dyPx * step).coerceIn(-1.30f, 1.44f)
+        pitchRad = (pitchRad + dyPx * step).coerceIn(-1.38f, 1.44f)
     }
 
     fun zoomByScaleFactor(factor: Float) {
@@ -250,48 +343,17 @@ private class WoodCraftCameraManipulator(
         return lookAt(currentEye(), target, Float3(0f, 1f, 0f))
     }
 
-    override fun grabBegin(x: Int, y: Int, strafe: Boolean) {
-        lastGrabX = x
-        lastGrabY = y
-        isStrafe = strafe
-        isGrabbing = true
-    }
+    override fun grabBegin(x: Int, y: Int, strafe: Boolean) = Unit
 
-    override fun grabUpdate(x: Int, y: Int) {
-        if (!isGrabbing) {
-            grabBegin(x, y, isStrafe)
-            return
-        }
-        val dx = (x - lastGrabX).toFloat()
-        // CameraGestureDetector.TouchPair provides y = viewHeight - rawY, so negate dy to match screen-down direction.
-        val dy = -(y - lastGrabY).toFloat()
-        lastGrabX = x
-        lastGrabY = y
-        if (isStrafe) {
-            panByScreenDelta(dx, dy)
-        } else {
-            orbitByScreenDelta(dx, dy)
-        }
-    }
+    override fun grabUpdate(x: Int, y: Int) = Unit
 
-    override fun grabEnd() {
-        isGrabbing = false
-    }
+    override fun grabEnd() = Unit
 
-    override fun scrollBegin(x: Int, y: Int, scrollDelta: Float) {
-        lastScrollDelta = scrollDelta
-    }
+    override fun scrollBegin(x: Int, y: Int, scrollDelta: Float) = Unit
 
-    override fun scrollUpdate(x: Int, y: Int, scrollDelta: Float, prevScrollDelta: Float) {
-        val diff = scrollDelta - prevScrollDelta
-        val factor = (1f + diff * 0.45f).coerceIn(0.85f, 1.18f)
-        zoomByScaleFactor(factor)
-        lastScrollDelta = scrollDelta
-    }
+    override fun scrollUpdate(x: Int, y: Int, scrollDelta: Float, prevScrollDelta: Float) = Unit
 
-    override fun scrollEnd() {
-        lastScrollDelta = 0f
-    }
+    override fun scrollEnd() = Unit
 
     override fun update(deltaTime: Float) = Unit
 }
@@ -307,20 +369,28 @@ fun SceneView3DViewport(
     engine: Engine,
     rates: Map<String, MaterialRateInfo>,
     selectedPartId: String?,
+    selectedPartIds: Set<String> = emptySet(),
     selectedCompartmentId: String?,
     doorsOpen: Boolean,
     explodedFactor: Float,
     showDimensions: Boolean,
+    showAllPartsDimensions: Boolean = true,
     cameraPreset: CameraPreset,
     unitSystem: UnitSystem,
     onPartTapped: (String?) -> Unit,
+    onPartLongPressed: (String) -> Unit = {},
     onSnapshotReady: ((() -> Unit) -> Unit)? = null,
     onBitmapCaptured: (Bitmap) -> Unit = {},
     isFullScreen: Boolean = false,
     onToggleFullScreen: (() -> Unit)? = null,
     isWireframeMode: Boolean = false,
+    isTransformGizmoMode: Boolean = false,
     isEdgeEditMode: Boolean = false,
     isMovePartMode: Boolean = false,
+    isRotatePartMode: Boolean = false,
+    isPanMode: Boolean = false,
+    isMultiSelectMode: Boolean = false,
+    isAdditiveMarquee: Boolean = false,
     showGrid: Boolean = true,
     gridSpacingMm: Int = 150,
     showAxes: Boolean = true,
@@ -330,7 +400,17 @@ fun SceneView3DViewport(
     liveReadoutBottomOffset: Dp = 64.dp,
     focusPartTrigger: Int = 0,
     resetCameraTrigger: Int = 0,
+    onMarqueeSelected: (partIds: Set<String>, additive: Boolean) -> Unit = { _, _ -> },
     onCommitEdgeResize: (
+        partId: String?,
+        newBoxWidthXMm: Double,
+        newBoxHeightYMm: Double,
+        newBoxDepthZMm: Double,
+        newCenterXMm: Double,
+        newCenterYMm: Double,
+        newCenterZMm: Double
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onCommitUniversalScale: (
         partId: String?,
         newBoxWidthXMm: Double,
         newBoxHeightYMm: Double,
@@ -345,6 +425,28 @@ fun SceneView3DViewport(
         yMm: Double,
         zMm: Double
     ) -> Unit = { _, _, _, _ -> },
+    onCommitPartRotate: (
+        partId: String,
+        rxDeg: Double,
+        ryDeg: Double,
+        rzDeg: Double
+    ) -> Unit = { _, _, _, _ -> },
+    onCommitGroupMove: (dxMm: Double, dyMm: Double, dzMm: Double) -> Unit = { _, _, _ -> },
+    onCommitGroupRotate: (axis: StudioArrayAxis, deltaDeg: Double, pivotXMm: Double, pivotYMm: Double, pivotZMm: Double) -> Unit = { _, _, _, _, _ -> },
+    onCommitGroupScale: (
+        oldCenterXMm: Double,
+        oldCenterYMm: Double,
+        oldCenterZMm: Double,
+        oldWidthXMm: Double,
+        oldHeightYMm: Double,
+        oldDepthZMm: Double,
+        newCenterXMm: Double,
+        newCenterYMm: Double,
+        newCenterZMm: Double,
+        newWidthXMm: Double,
+        newHeightYMm: Double,
+        newDepthZMm: Double
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
     modifier: Modifier = Modifier,
     overlayContent: @Composable BoxScope.() -> Unit = {}
 ) {
@@ -423,7 +525,7 @@ fun SceneView3DViewport(
             design.spec.overallDepthMm
         ).toFloat() / 1000f).coerceAtLeast(0.3f)
     }
-    val centerY = (design.spec.overallHeightMm / 2000.0).toFloat()
+    val centerY = if (design.parts.isEmpty()) 0.35f else (design.spec.overallHeightMm / 2000.0).toFloat()
 
     val cameraManipulator = remember {
         WoodCraftCameraManipulator(centerY, maxDimM)
@@ -433,38 +535,73 @@ fun SceneView3DViewport(
         cameraManipulator.sensitivity = cameraSensitivity.coerceIn(0.5f, 1.8f)
     }
 
+    LaunchedEffect(isPanMode) {
+        cameraManipulator.forcePanMode = isPanMode
+    }
+
     val cameraNode = rememberCameraNode(engine) {
         transform = cameraManipulator.getTransform()
     }
+
+    var projectedTick by remember { mutableLongStateOf(0L) }
 
     // Sync camera presets & manual Reset View trigger
     LaunchedEffect(cameraPreset, resetCameraTrigger, design.id) {
         cameraManipulator.resetToPreset(cameraPreset, maxDimM, centerY)
         cameraNode.transform = cameraManipulator.getTransform()
+        projectedTick++
     }
 
-    // Zoom onto selected part when user clicks "Zoom Part"
+    val effectiveSelectedIds = remember(selectedPartId, selectedPartIds) {
+        if (selectedPartIds.isNotEmpty()) selectedPartIds else setOfNotNull(selectedPartId)
+    }
+
+    // Zoom onto selected part(s) when user clicks "Zoom Part"
     LaunchedEffect(focusPartTrigger) {
-        if (focusPartTrigger > 0 && selectedPartId != null) {
-            val part = design.parts.firstOrNull { it.id == selectedPartId }
-            if (part != null) {
-                val (bw, bh, bd) = resolveBoxDimensionsM(part)
-                val center = Float3(
-                    (part.positionMm.x / 1000.0).toFloat(),
-                    (part.positionMm.y / 1000.0).toFloat(),
-                    (part.positionMm.z / 1000.0).toFloat()
-                )
-                cameraManipulator.focusOnBox(center, maxOf(bw, bh, bd).coerceAtLeast(0.18f))
-                cameraNode.transform = cameraManipulator.getTransform()
+        if (focusPartTrigger > 0 && effectiveSelectedIds.isNotEmpty()) {
+            val targets = design.parts.filter { it.id in effectiveSelectedIds }
+            if (targets.size > 1) {
+                FreeDesignEngine.computeGroupBoundingBoxMm(targets)?.let { (gCenter, gDims) ->
+                    cameraManipulator.focusOnBox(
+                        Float3((gCenter.x / 1000.0).toFloat(), (gCenter.y / 1000.0).toFloat(), (gCenter.z / 1000.0).toFloat()),
+                        maxOf((gDims.widthX / 1000.0).toFloat(), (gDims.heightY / 1000.0).toFloat(), (gDims.depthZ / 1000.0).toFloat()).coerceAtLeast(0.24f)
+                    )
+                    cameraNode.transform = cameraManipulator.getTransform()
+                    projectedTick++
+                }
+            } else {
+                val part = targets.firstOrNull()
+                if (part != null) {
+                    val bbox = FreeDesignEngine.resolveBoundingDimsMm(part)
+                    val bw = (bbox.widthX / 1000.0).toFloat()
+                    val bh = (bbox.heightY / 1000.0).toFloat()
+                    val bd = (bbox.depthZ / 1000.0).toFloat()
+                    val center = Float3(
+                        (part.positionMm.x / 1000.0).toFloat(),
+                        (part.positionMm.y / 1000.0).toFloat(),
+                        (part.positionMm.z / 1000.0).toFloat()
+                    )
+                    cameraManipulator.focusOnBox(center, maxOf(bw, bh, bd).coerceAtLeast(0.18f))
+                    cameraNode.transform = cameraManipulator.getTransform()
+                    projectedTick++
+                }
             }
         }
     }
 
     val currentOnPartTapped by rememberUpdatedState(onPartTapped)
+    val currentOnPartLongPressed by rememberUpdatedState(onPartLongPressed)
+    val hapticFeedback = LocalHapticFeedback.current
     val currentOnSnapshotReady by rememberUpdatedState(onSnapshotReady)
     val currentOnBitmapCaptured by rememberUpdatedState(onBitmapCaptured)
+    val currentOnMarqueeSelected by rememberUpdatedState(onMarqueeSelected)
     val currentOnCommitEdgeResize by rememberUpdatedState(onCommitEdgeResize)
+    val currentOnCommitUniversalScale by rememberUpdatedState(onCommitUniversalScale)
     val currentOnCommitPartMove by rememberUpdatedState(onCommitPartMove)
+    val currentOnCommitPartRotate by rememberUpdatedState(onCommitPartRotate)
+    val currentOnCommitGroupMove by rememberUpdatedState(onCommitGroupMove)
+    val currentOnCommitGroupRotate by rememberUpdatedState(onCommitGroupRotate)
+    val currentOnCommitGroupScale by rememberUpdatedState(onCommitGroupScale)
 
     val childNodes = rememberNodes {
         add(fillLightNode)
@@ -505,11 +642,81 @@ fun SceneView3DViewport(
     val axisZMat = remember(materialLoader) {
         materialLoader.createColorInstance(color = Color(0xFF2563EB), metallic = 0f, roughness = 0.95f, reflectance = 0f)
     }
+    val choolSelectedMat = remember(materialLoader) {
+        materialLoader.createColorInstance(color = Color(0xFFEA580C), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
+    }
+    val choolMortiseMat = remember(materialLoader) {
+        materialLoader.createColorInstance(color = Color(0xFFD97706), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
+    }
+    val choolDadoMat = remember(materialLoader) {
+        materialLoader.createColorInstance(color = Color(0xFF0EA5E9), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
+    }
+    val choolShoulderMat = remember(materialLoader) {
+        materialLoader.createColorInstance(color = Color(0xFFDC2626), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
+    }
+    val tenonEdgeMat = remember(materialLoader) {
+        materialLoader.createColorInstance(color = Color(0xFF4A2E1B), metallic = 0f, roughness = 0.9f, reflectance = 0.05f)
+    }
+    val mortisePocketMat = remember(materialLoader) {
+        materialLoader.createColorInstance(color = Color(0xFF1F120A), metallic = 0f, roughness = 0.96f, reflectance = 0.0f)
+    }
+    val mortiseRimMat = remember(materialLoader) {
+        materialLoader.createColorInstance(color = Color(0xFF9A653A), metallic = 0f, roughness = 0.85f, reflectance = 0.1f)
+    }
+
+    val selectionGlowPair = remember(engine, materialLoader) {
+        val bmp = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(0xFFFF7A00.toInt())
+        }
+        val tex = runCatching {
+            ImageTexture.Builder()
+                .bitmap(bmp, TextureType.COLOR)
+                .build(engine)
+        }.getOrNull()
+        bmp.recycle()
+        val mat = if (tex != null) {
+            materialLoader.createImageInstance(tex)
+        } else {
+            wireSelectedMat
+        }
+        tex to mat
+    }
+    val selectionHighlightMat = selectionGlowPair.second
 
     val gridNodes = remember { mutableListOf<Node>() }
     val partNodesMap = remember { mutableMapOf<Node, String>() }
+    val extraPartNodes = remember { mutableListOf<Node>() }
+    val activePartMaterials = remember { mutableListOf<MaterialInstance>() }
+    val cachedFinishTextures = remember { mutableMapOf<String, Texture>() }
+    val activeDecalNodes = remember { mutableListOf<Node>() }
+    val activeDecalTextures = remember { mutableListOf<Texture>() }
+    val activeDecalMaterials = remember { mutableListOf<MaterialInstance>() }
     var partBindings by remember { mutableStateOf<List<PartNodeBinding>>(emptyList()) }
+    var partBvh by remember { mutableStateOf<SpatialBvh?>(null) }
+    var choolBindings by remember { mutableStateOf<List<ChoolNodeBinding>>(emptyList()) }
+    var mortiseBindings by remember { mutableStateOf<List<MortiseNodeBinding>>(emptyList()) }
+    var hardwareBindings by remember { mutableStateOf<List<HardwareNodeBinding>>(emptyList()) }
     var leafBoundsState by remember { mutableStateOf<Map<String, Pair<Float, Float>>>(emptyMap()) }
+    val choolJoints = remember(design) { FrameJoineryEngine.extractFrameJoints(design) }
+
+    DisposableEffect(engine, materialLoader) {
+        onDispose {
+            activePartMaterials.forEach { m -> runCatching { materialLoader.destroyMaterialInstance(m) } }
+            activePartMaterials.clear()
+            cachedFinishTextures.values.forEach { t -> runCatching { engine.destroyTexture(t) } }
+            cachedFinishTextures.clear()
+            activeDecalNodes.forEach { n -> runCatching { n.destroy() } }
+            activeDecalNodes.clear()
+            activeDecalMaterials.forEach { m -> runCatching { materialLoader.destroyMaterialInstance(m) } }
+            activeDecalMaterials.clear()
+            activeDecalTextures.forEach { t -> runCatching { engine.destroyTexture(t) } }
+            activeDecalTextures.clear()
+            selectionGlowPair.first?.let { tex ->
+                runCatching { materialLoader.destroyMaterialInstance(selectionGlowPair.second) }
+                runCatching { engine.destroyTexture(tex) }
+            }
+        }
+    }
 
     // Manage 3D Floor Grid and X/Y/Z Origin Axes
     LaunchedEffect(showGrid, gridSpacingMm, showAxes, viewportTheme, maxDimM) {
@@ -563,13 +770,17 @@ fun SceneView3DViewport(
         }
     }
 
-    // Rebuild 3D nodes when design, materials, selection, or wireframe toggle changes
-    LaunchedEffect(design, rates, selectedPartId, selectedCompartmentId, isWireframeMode) {
-        val oldNodes = partNodesMap.keys.toList()
+    // Rebuild 3D geometry nodes only when design, materials, wireframe toggle, or joinery change (NOT on selection changes)
+    LaunchedEffect(design, rates, isWireframeMode, choolJoints) {
+        val oldNodes = partNodesMap.keys.toList() + extraPartNodes.toList()
         partNodesMap.clear()
+        extraPartNodes.clear()
         if (oldNodes.isNotEmpty()) {
             childNodes.removeAll(oldNodes.toSet())
+            oldNodes.forEach { n -> runCatching { n.destroy() } }
         }
+        activePartMaterials.forEach { m -> runCatching { materialLoader.destroyMaterialInstance(m) } }
+        activePartMaterials.clear()
 
         val leafBounds = mutableMapOf<String, Pair<Float, Float>>()
         design.parts.forEach { p ->
@@ -587,69 +798,140 @@ fun SceneView3DViewport(
             }
         }
 
+        val nodesToAdd = ArrayList<Node>(design.parts.size + choolJoints.size * 4)
         val newBindings = ArrayList<PartNodeBinding>(design.parts.size)
         design.parts.forEach { part ->
             val (boxW, boxH, boxD) = resolveBoxDimensionsM(part)
-            val isSelectedPart = part.id == selectedPartId
-            val isSelectedComp = selectedCompartmentId != null && part.groupId == selectedCompartmentId
+            val factoryHex = MaterialColorCatalog.factoryDefaultHex(part.materialId, part.materialCategory)
+            val rateHex = rates[part.materialId]?.colorHex
+            val explicitFinish = MaterialFinishCatalog.findById(part.surfaceFinishId)
+            val hasCustomRateColor = rateHex != null && rateHex != factoryHex
+            val resolvedFinish = explicitFinish ?: if (part.customColorHex == null && !hasCustomRateColor) {
+                MaterialFinishCatalog.defaultFinishForMaterial(part.materialId)
+            } else {
+                null
+            }
+            val baseHex = explicitFinish?.baseColorHex
+                ?: part.customColorHex
+                ?: rateHex
+                ?: factoryHex
 
+            var bodyLocalOffsetM = Float3(0f, 0f, 0f)
+            var renderedBodyW = boxW
+            var renderedBodyH = boxH
+            var renderedBodyD = boxD
             val node: Node = if (isWireframeMode) {
-                val wireMat: MaterialInstance = when {
-                    isSelectedPart -> wireSelectedMat
-                    isSelectedComp -> wireCompMat
-                    else -> wireDefaultMat
-                }
                 val geom = buildWireframeBoxGeometry(engine, boxW, boxH, boxD)
                 GeometryNode(
                     engine = engine,
                     geometry = geom,
-                    materialInstance = wireMat
+                    materialInstance = wireDefaultMat
                 )
             } else {
-                val baseHex = rates[part.materialId]?.colorHex ?: when (part.materialCategory) {
-                    MaterialCategory.GLASS -> 0xFF9ED8E8
-                    MaterialCategory.MIRROR -> 0xFFCDE2F0
-                    MaterialCategory.JALI -> 0xFF5A5A5A
-                    MaterialCategory.HARDWARE -> 0xFFB0B8C1
-                    else -> 0xFF9C6B3F
-                }
-                val composeColor = when {
-                    isSelectedPart -> Color(0xFFE8A33D)
-                    isSelectedComp -> Color(baseHex).copy(alpha = 1f)
-                    else -> Color(baseHex)
-                }
-                val roughness = when (part.materialCategory) {
+                val shouldered = FrameJoineryEngine.computeShoulderedBodySpan(part, choolJoints)
+                val bodyW = (shouldered.bodySizeMm.x / 1000.0).toFloat().coerceAtLeast(0.005f)
+                val bodyH = (shouldered.bodySizeMm.y / 1000.0).toFloat().coerceAtLeast(0.005f)
+                val bodyD = (shouldered.bodySizeMm.z / 1000.0).toFloat().coerceAtLeast(0.005f)
+                renderedBodyW = bodyW
+                renderedBodyH = bodyH
+                renderedBodyD = bodyD
+                bodyLocalOffsetM = Float3(
+                    ((shouldered.bodyCenterMm.x - part.positionMm.x) / 1000.0).toFloat(),
+                    ((shouldered.bodyCenterMm.y - part.positionMm.y) / 1000.0).toFloat(),
+                    ((shouldered.bodyCenterMm.z - part.positionMm.z) / 1000.0).toFloat()
+                )
+
+                val renderColor = Color(baseHex)
+                val roughness = resolvedFinish?.roughness ?: when (part.materialCategory) {
                     MaterialCategory.GLASS -> 0.14f
                     MaterialCategory.MIRROR -> 0.12f
                     MaterialCategory.HARDWARE -> 0.35f
                     else -> 0.72f
                 }
-                val metallic = when (part.materialCategory) {
+                val metallic = resolvedFinish?.metallic ?: when (part.materialCategory) {
                     MaterialCategory.HARDWARE -> 0.25f
                     MaterialCategory.MIRROR -> 0.15f
                     MaterialCategory.GLASS -> 0.05f
                     else -> 0.0f
                 }
-                val reflectance = when (part.materialCategory) {
+                val reflectance = resolvedFinish?.reflectance ?: when (part.materialCategory) {
                     MaterialCategory.MIRROR -> 0.9f
                     MaterialCategory.GLASS -> 0.75f
                     MaterialCategory.HARDWARE -> 0.65f
                     else -> 0.3f
                 }
-                val matInstance = materialLoader.createColorInstance(
-                    color = composeColor,
-                    metallic = metallic,
-                    roughness = roughness,
-                    reflectance = reflectance
-                )
+
+                val matInstance = if (resolvedFinish != null && resolvedFinish.isWoodTexture &&
+                    part.materialCategory != MaterialCategory.GLASS &&
+                    part.materialCategory != MaterialCategory.MIRROR &&
+                    part.materialCategory != MaterialCategory.HARDWARE
+                ) {
+                    val verticalGrain = MaterialTextureGenerator.resolveVerticalGrain(part.grainDirection)
+                    val texKey = "${resolvedFinish.id}_${verticalGrain}_0"
+                    val finishTexture = cachedFinishTextures[texKey] ?: run {
+                        val bmp = MaterialTextureGenerator.generateBitmap(
+                            spec = resolvedFinish,
+                            sizePx = 256,
+                            verticalGrain = verticalGrain,
+                            tintColorArgb = null,
+                            tintFraction = 0f
+                        )
+                        val created = runCatching {
+                            ImageTexture.Builder()
+                                .bitmap(bmp, TextureType.COLOR)
+                                .build(engine)
+                        }.getOrNull()
+                        bmp.recycle()
+                        if (created != null) {
+                            cachedFinishTextures[texKey] = created
+                        }
+                        created
+                    }
+                    if (finishTexture != null) {
+                        materialLoader.createTextureInstance(
+                            finishTexture,
+                            true,
+                            metallic,
+                            roughness,
+                            reflectance
+                        )
+                    } else {
+                        materialLoader.createColorInstance(
+                            color = renderColor,
+                            metallic = metallic,
+                            roughness = roughness,
+                            reflectance = reflectance
+                        )
+                    }
+                } else {
+                    materialLoader.createColorInstance(
+                        color = renderColor,
+                        metallic = metallic,
+                        roughness = roughness,
+                        reflectance = reflectance
+                    )
+                }
+                activePartMaterials.add(matInstance)
                 CubeNode(
                     engine = engine,
-                    size = Size(boxW, boxH, boxD),
+                    size = Size(bodyW, bodyH, bodyD),
                     materialInstance = matInstance
                 )
             }
 
-            val binding = PartNodeBinding(node = node, part = part, boxW = boxW, boxH = boxH, boxD = boxD)
+            val binding = PartNodeBinding(
+                node = node,
+                highlightNode = null,
+                part = part,
+                boxW = boxW,
+                boxH = boxH,
+                boxD = boxD,
+                bodyW = renderedBodyW,
+                bodyH = renderedBodyH,
+                bodyD = renderedBodyD,
+                baseColorHex = baseHex,
+                bodyLocalOffsetM = bodyLocalOffsetM
+            )
             applyPartTransform(
                 binding = binding,
                 centerY = centerY,
@@ -659,14 +941,383 @@ fun SceneView3DViewport(
             )
             partNodesMap[node] = part.id
             newBindings.add(binding)
-            childNodes.add(node)
+            nodesToAdd.add(node)
         }
+
+        // Build 3D Chool tenon nodes & receiving Mortise/Dado pocket nodes anchored to their parent PartNodeBindings
+        val bindingByPartId = newBindings.associateBy { it.part.id }
+        val newChoolBindings = ArrayList<ChoolNodeBinding>(choolJoints.size)
+        val newMortiseBindings = ArrayList<MortiseNodeBinding>(choolJoints.size)
+        choolJoints.forEach { joint ->
+            val parentBinding = bindingByPartId[joint.tenonPartId] ?: return@forEach
+            val tenonPart = parentBinding.part
+            val localOffsetM = Float3(
+                ((joint.centerMm.x - tenonPart.positionMm.x) / 1000.0).toFloat(),
+                ((joint.centerMm.y - tenonPart.positionMm.y) / 1000.0).toFloat(),
+                ((joint.centerMm.z - tenonPart.positionMm.z) / 1000.0).toFloat()
+            )
+            val sx = (joint.sizeMm.x / 1000.0).toFloat().coerceAtLeast(0.004f)
+            val sy = (joint.sizeMm.y / 1000.0).toFloat().coerceAtLeast(0.004f)
+            val sz = (joint.sizeMm.z / 1000.0).toFloat().coerceAtLeast(0.004f)
+
+            val tenonNode: Node
+            var shoulderNode: Node? = null
+            var outlineNode: Node? = null
+            if (isWireframeMode) {
+                val lineMat = if (joint.jointType == ChoolJointType.MORTISE_TENON) choolMortiseMat else choolDadoMat
+                val boxGeom = buildDashedChoolBoxGeometry(engine, sx, sy, sz)
+                tenonNode = GeometryNode(
+                    engine = engine,
+                    geometry = boxGeom,
+                    materialInstance = lineMat
+                )
+                val ringGeom = buildDashedShoulderRingGeometry(engine, sx, sy, sz, joint.cutAxis, joint.directionSign)
+                shoulderNode = GeometryNode(
+                    engine = engine,
+                    geometry = ringGeom,
+                    materialInstance = choolShoulderMat
+                ).also { sh ->
+                    extraPartNodes.add(sh)
+                    nodesToAdd.add(sh)
+                }
+            } else {
+                val parentHex = tenonPart.customColorHex
+                    ?: rates[tenonPart.materialId]?.colorHex
+                    ?: MaterialColorCatalog.factoryDefaultHex(tenonPart.materialId, tenonPart.materialCategory)
+                val baseColor = Color(parentHex)
+                val lum = 0.299f * baseColor.red + 0.587f * baseColor.green + 0.114f * baseColor.blue
+                val tenonShade = if (lum > 0.35f) {
+                    Color(
+                        red = (baseColor.red * 0.78f).coerceIn(0f, 1f),
+                        green = (baseColor.green * 0.71f).coerceIn(0f, 1f),
+                        blue = (baseColor.blue * 0.62f).coerceIn(0f, 1f),
+                        alpha = 1f
+                    )
+                } else {
+                    Color(
+                        red = (baseColor.red + (0.76f - baseColor.red) * 0.28f).coerceIn(0f, 1f),
+                        green = (baseColor.green + (0.56f - baseColor.green) * 0.28f).coerceIn(0f, 1f),
+                        blue = (baseColor.blue + (0.36f - baseColor.blue) * 0.28f).coerceIn(0f, 1f),
+                        alpha = 1f
+                    )
+                }
+                val matInstance = materialLoader.createColorInstance(
+                    color = tenonShade,
+                    metallic = 0f,
+                    roughness = 0.86f,
+                    reflectance = 0.15f
+                )
+                activePartMaterials.add(matInstance)
+                tenonNode = CubeNode(
+                    engine = engine,
+                    size = Size(sx, sy, sz),
+                    materialInstance = matInstance
+                )
+                partNodesMap[tenonNode] = tenonPart.id
+                val tenonEdgeGeom = buildWireframeBoxGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f)
+                outlineNode = GeometryNode(
+                    engine = engine,
+                    geometry = tenonEdgeGeom,
+                    materialInstance = tenonEdgeMat
+                ).also { ol ->
+                    extraPartNodes.add(ol)
+                    nodesToAdd.add(ol)
+                }
+            }
+
+            val cb = ChoolNodeBinding(
+                node = tenonNode,
+                shoulderNode = shoulderNode,
+                outlineNode = outlineNode,
+                joint = joint,
+                tenonPart = tenonPart,
+                localOffsetM = localOffsetM
+            )
+            applyChoolTransform(cb, parentBinding)
+            extraPartNodes.add(tenonNode)
+            newChoolBindings.add(cb)
+            nodesToAdd.add(tenonNode)
+
+            val mortiseBinding = bindingByPartId[joint.mortisePartId]
+            if (mortiseBinding != null) {
+                val mortisePart = mortiseBinding.part
+                val mortiseLocalOffsetM: Float3
+                val msx: Float
+                val msy: Float
+                val msz: Float
+                when (joint.cutAxis) {
+                    ChoolCutAxis.X -> {
+                        mortiseLocalOffsetM = Float3(
+                            ((joint.shoulderPlanePosMm - mortisePart.positionMm.x) / 1000.0).toFloat() - joint.directionSign * 0.0006f,
+                            ((joint.centerMm.y - mortisePart.positionMm.y) / 1000.0).toFloat(),
+                            ((joint.centerMm.z - mortisePart.positionMm.z) / 1000.0).toFloat()
+                        )
+                        msx = 0.0014f
+                        msy = sy
+                        msz = sz
+                    }
+                    ChoolCutAxis.Y -> {
+                        mortiseLocalOffsetM = Float3(
+                            ((joint.centerMm.x - mortisePart.positionMm.x) / 1000.0).toFloat(),
+                            ((joint.shoulderPlanePosMm - mortisePart.positionMm.y) / 1000.0).toFloat() - joint.directionSign * 0.0006f,
+                            ((joint.centerMm.z - mortisePart.positionMm.z) / 1000.0).toFloat()
+                        )
+                        msx = sx
+                        msy = 0.0014f
+                        msz = sz
+                    }
+                    ChoolCutAxis.Z -> {
+                        mortiseLocalOffsetM = Float3(
+                            ((joint.centerMm.x - mortisePart.positionMm.x) / 1000.0).toFloat(),
+                            ((joint.centerMm.y - mortisePart.positionMm.y) / 1000.0).toFloat(),
+                            ((joint.shoulderPlanePosMm - mortisePart.positionMm.z) / 1000.0).toFloat() - joint.directionSign * 0.0006f
+                        )
+                        msx = sx
+                        msy = sy
+                        msz = 0.0014f
+                    }
+                }
+
+                val mortiseNode: Node
+                var rimNode: Node? = null
+                if (isWireframeMode) {
+                    val pocketWireGeom = buildDashedChoolBoxGeometry(engine, msx, msy, msz)
+                    mortiseNode = GeometryNode(
+                        engine = engine,
+                        geometry = pocketWireGeom,
+                        materialInstance = if (joint.jointType == ChoolJointType.MORTISE_TENON) choolMortiseMat else choolDadoMat
+                    )
+                } else {
+                    mortiseNode = CubeNode(
+                        engine = engine,
+                        size = Size(msx, msy, msz),
+                        materialInstance = mortisePocketMat
+                    )
+                    val rimGeom = buildWireframeBoxGeometry(engine, msx + 0.0004f, msy + 0.0004f, msz + 0.0004f)
+                    rimNode = GeometryNode(
+                        engine = engine,
+                        geometry = rimGeom,
+                        materialInstance = mortiseRimMat
+                    ).also { rm ->
+                        extraPartNodes.add(rm)
+                        nodesToAdd.add(rm)
+                    }
+                }
+
+                val mb = MortiseNodeBinding(
+                    node = mortiseNode,
+                    rimNode = rimNode,
+                    joint = joint,
+                    mortisePart = mortisePart,
+                    localOffsetM = mortiseLocalOffsetM
+                )
+                applyMortiseTransform(
+                    binding = mb,
+                    parentBinding = mortiseBinding,
+                    showPocket = isWireframeMode || explodedFactor > 0.015f
+                )
+                extraPartNodes.add(mortiseNode)
+                newMortiseBindings.add(mb)
+                nodesToAdd.add(mortiseNode)
+            }
+        }
+
+        val attachmentsByPartId = design.hardwareAttachments.groupBy { it.partId }
+        val newHardwareBindings = ArrayList<HardwareNodeBinding>()
+        attachmentsByPartId.forEach { (partId, partAtts) ->
+            val parentBinding = bindingByPartId[partId] ?: return@forEach
+            val builtHw = Hardware3DNodeBuilder.buildForPart(
+                engine = engine,
+                materialLoader = materialLoader,
+                part = parentBinding.part,
+                boxW = parentBinding.boxW,
+                boxH = parentBinding.boxH,
+                boxD = parentBinding.boxD,
+                attachments = partAtts,
+                isWireframeMode = isWireframeMode,
+                wireFallbackMat = wireDefaultMat
+            )
+            activePartMaterials.addAll(builtHw.materials)
+            builtHw.bindings.forEach { hb ->
+                applyHardwareTransform(hb, parentBinding)
+                partNodesMap[hb.node] = partId
+                extraPartNodes.add(hb.node)
+                nodesToAdd.add(hb.node)
+                newHardwareBindings.add(hb)
+            }
+        }
+
+        if (nodesToAdd.isNotEmpty()) {
+            childNodes.addAll(nodesToAdd)
+        }
+        val bvh = SpatialBvh(newBindings.size)
+        for (i in newBindings.indices) {
+            populateBvhItemFromBinding(bvh, i, newBindings[i])
+        }
+        bvh.build()
         leafBoundsState = leafBounds
         partBindings = newBindings
+        partBvh = bvh
+        choolBindings = newChoolBindings
+        mortiseBindings = newMortiseBindings
+        hardwareBindings = newHardwareBindings
+    }
+
+    // O(1) selection highlighting: toggle thick outline nodes & swap wireframe materials in-place without rebuilding scene nodes
+    LaunchedEffect(partBindings, choolBindings, mortiseBindings, effectiveSelectedIds, selectedCompartmentId, isWireframeMode) {
+        if (partBindings.isEmpty()) return@LaunchedEffect
+        val newHighlights = mutableListOf<Node>()
+        partBindings.forEach { binding ->
+            val isSel = binding.part.id in effectiveSelectedIds
+            val isComp = selectedCompartmentId != null && binding.part.groupId == selectedCompartmentId
+            binding.isSelected = isSel
+            if (isSel && binding.highlightNode == null) {
+                val (ow, oh, od) = if (isWireframeMode) {
+                    Triple(binding.boxW, binding.boxH, binding.boxD)
+                } else {
+                    Triple(binding.bodyW, binding.bodyH, binding.bodyD)
+                }
+                val outlineGeom = buildThickSelectionOutlineGeometry(engine, ow, oh, od)
+                val hn = GeometryNode(
+                    engine = engine,
+                    geometry = outlineGeom,
+                    materialInstance = selectionHighlightMat
+                ) {
+                    castShadows(false)
+                    receiveShadows(false)
+                    priority(6)
+                }
+                binding.highlightNode = hn
+                partNodesMap[hn] = binding.part.id
+                extraPartNodes.add(hn)
+                newHighlights.add(hn)
+            }
+            if (isWireframeMode) {
+                val wireMat = when {
+                    isSel -> wireSelectedMat
+                    isComp -> wireCompMat
+                    else -> wireDefaultMat
+                }
+                (binding.node as? RenderableNode)?.materialInstance = wireMat
+            }
+            syncPartNodePositions(binding)
+        }
+        if (newHighlights.isNotEmpty()) {
+            childNodes.addAll(newHighlights)
+        }
+        choolBindings.forEach { cb ->
+            val isSelJoint = cb.joint.tenonPartId in effectiveSelectedIds || cb.joint.mortisePartId in effectiveSelectedIds
+            if (isWireframeMode) {
+                val mat = when {
+                    isSelJoint -> choolSelectedMat
+                    cb.joint.jointType == ChoolJointType.MORTISE_TENON -> choolMortiseMat
+                    else -> choolDadoMat
+                }
+                (cb.node as? RenderableNode)?.materialInstance = mat
+            } else {
+                (cb.outlineNode as? RenderableNode)?.materialInstance = if (isSelJoint) choolSelectedMat else tenonEdgeMat
+            }
+        }
+        mortiseBindings.forEach { mb ->
+            val isSelJoint = mb.joint.tenonPartId in effectiveSelectedIds || mb.joint.mortisePartId in effectiveSelectedIds
+            if (isWireframeMode) {
+                val mat = when {
+                    isSelJoint -> choolSelectedMat
+                    mb.joint.jointType == ChoolJointType.MORTISE_TENON -> choolMortiseMat
+                    else -> choolDadoMat
+                }
+                (mb.node as? RenderableNode)?.materialInstance = mat
+            } else {
+                (mb.rimNode as? RenderableNode)?.materialInstance = if (isSelJoint) choolSelectedMat else mortiseRimMat
+            }
+        }
+    }
+
+    // Limit surface dimension decals during multi-selection to avoid generating dozens of GPU textures on main thread
+    val decalTargetIds = remember(effectiveSelectedIds, selectedPartId, showAllPartsDimensions) {
+        when {
+            showAllPartsDimensions -> null
+            effectiveSelectedIds.size <= 1 -> effectiveSelectedIds
+            else -> setOfNotNull(selectedPartId ?: effectiveSelectedIds.firstOrNull())
+        }
+    }
+
+    // Build true 3D wood-ink surface decals anchored directly on timber faces (1:1 zoom & perspective)
+    LaunchedEffect(
+        partBindings,
+        design,
+        choolJoints,
+        decalTargetIds,
+        showDimensions,
+        showAllPartsDimensions,
+        unitSystem,
+        isWireframeMode,
+        viewportTheme
+    ) {
+        if (activeDecalNodes.isNotEmpty()) {
+            childNodes.removeAll(activeDecalNodes.toSet())
+            activeDecalNodes.forEach { n ->
+                partNodesMap.remove(n)
+                runCatching { n.destroy() }
+            }
+            activeDecalNodes.clear()
+        }
+        if (activeDecalMaterials.isNotEmpty()) {
+            activeDecalMaterials.forEach { m -> runCatching { materialLoader.destroyMaterialInstance(m) } }
+            activeDecalMaterials.clear()
+        }
+        if (activeDecalTextures.isNotEmpty()) {
+            activeDecalTextures.forEach { t -> runCatching { engine.destroyTexture(t) } }
+            activeDecalTextures.clear()
+        }
+        partBindings.forEach { it.decalNodes = emptyList() }
+
+        if (showDimensions && partBindings.isNotEmpty() && (decalTargetIds == null || decalTargetIds.isNotEmpty())) {
+            val partBreakdowns = design.parts.associate { part ->
+                part.id to FrameJoineryEngine.computePartBreakdown(part, choolJoints)
+            }
+            val newDecalNodes = ArrayList<Node>()
+            partBindings.forEach { binding ->
+                val targetSet = decalTargetIds
+                if (targetSet != null && binding.part.id !in targetSet) return@forEach
+                val isPrimaryDecal = binding.part.id == (selectedPartId ?: targetSet?.firstOrNull())
+                val breakdown = partBreakdowns[binding.part.id]
+                    ?: FrameJoineryEngine.computePartBreakdown(binding.part, choolJoints)
+                val built = buildWoodPartSurfaceDecals(
+                    engine = engine,
+                    materialLoader = materialLoader,
+                    part = binding.part,
+                    breakdown = breakdown,
+                    bodyW = binding.bodyW,
+                    bodyH = binding.bodyH,
+                    bodyD = binding.bodyD,
+                    baseHex = binding.baseColorHex,
+                    isSelected = isPrimaryDecal,
+                    isWireframeMode = isWireframeMode,
+                    viewportTheme = viewportTheme,
+                    unitSystem = unitSystem
+                )
+                if (built.nodes.isNotEmpty()) {
+                    binding.decalNodes = built.nodes
+                    syncPartNodePositions(binding)
+                    built.nodes.forEach { dn ->
+                        partNodesMap[dn] = binding.part.id
+                        activeDecalNodes.add(dn)
+                        newDecalNodes.add(dn)
+                    }
+                    activeDecalMaterials.addAll(built.materials)
+                    activeDecalTextures.addAll(built.textures)
+                }
+            }
+            if (newDecalNodes.isNotEmpty()) {
+                childNodes.addAll(newDecalNodes)
+            }
+        }
     }
 
     // Animate doors/drawers/exploded slider without reallocating nodes
-    LaunchedEffect(partBindings, leafBoundsState, openProgress, explodedFactor, centerY) {
+    LaunchedEffect(partBindings, choolBindings, mortiseBindings, hardwareBindings, leafBoundsState, openProgress, explodedFactor, isWireframeMode, centerY) {
+        val byId = partBindings.associateBy { it.part.id }
         partBindings.forEach { binding ->
             applyPartTransform(
                 binding = binding,
@@ -675,6 +1326,20 @@ fun SceneView3DViewport(
                 explodedFactor = explodedFactor,
                 leafBounds = leafBoundsState
             )
+        }
+        choolBindings.forEach { cb ->
+            applyChoolTransform(cb, byId[cb.tenonPart.id])
+        }
+        val showPocket = isWireframeMode || explodedFactor > 0.015f
+        mortiseBindings.forEach { mb ->
+            applyMortiseTransform(mb, byId[mb.mortisePart.id], showPocket = showPocket)
+        }
+        hardwareBindings.forEach { hb ->
+            applyHardwareTransform(hb, byId[hb.attachment.partId])
+        }
+        partBvh?.isDirty = true
+        if (isWireframeMode) {
+            projectedTick++
         }
     }
 
@@ -703,70 +1368,357 @@ fun SceneView3DViewport(
         }
     }
 
-    // Desktop-style Window-Edge Resize & Move 3D target state
+    // Desktop-style Window-Edge Resize, Move & Rotate 3D target state (single item OR multi-selected group)
     val isCustomDesign = design.spec is ProductSpec.CustomSpec
-    val selectedPartForResize = remember(design, selectedPartId, isCustomDesign) {
-        if (isCustomDesign && selectedPartId != null) {
-            design.parts.firstOrNull { it.id == selectedPartId }
-        } else null
+    val selectedPartsList = remember(design.parts, effectiveSelectedIds) {
+        design.parts.filter { it.id in effectiveSelectedIds }
     }
+    val selectedSinglePart = remember(selectedPartsList) {
+        if (selectedPartsList.size == 1) selectedPartsList.first() else null
+    }
+    val selectedPartForResize = remember(design, selectedPartsList, isCustomDesign) {
+        if (isCustomDesign && selectedPartsList.size == 1) selectedPartsList.first() else null
+    }
+    val singleTargetForBox = if (isTransformGizmoMode || isMovePartMode || isRotatePartMode) {
+        selectedSinglePart
+    } else {
+        selectedPartForResize
+    }
+    val hasActiveGroupSelection = selectedPartsList.size > 1
+    val hasAnyTransformSelection = selectedPartsList.isNotEmpty() && (isCustomDesign || hasActiveGroupSelection)
 
-    val baseEditBox = remember(design.spec, selectedPartForResize) {
-        if (selectedPartForResize != null) {
-            val (bw, bh, bd) = resolveBoxDimensionsM(selectedPartForResize)
-            val cx = (selectedPartForResize.positionMm.x / 1000.0).toFloat()
-            val cy = (selectedPartForResize.positionMm.y / 1000.0).toFloat()
-            val cz = (selectedPartForResize.positionMm.z / 1000.0).toFloat()
-            BoxMeters(
-                minX = cx - bw / 2f, maxX = cx + bw / 2f,
-                minY = cy - bh / 2f, maxY = cy + bh / 2f,
-                minZ = cz - bd / 2f, maxZ = cz + bd / 2f
-            )
-        } else {
-            val hw = (design.spec.overallWidthMm / 2000.0).toFloat()
-            val h = (design.spec.overallHeightMm / 1000.0).toFloat()
-            val hd = (design.spec.overallDepthMm / 2000.0).toFloat()
-            BoxMeters(-hw, hw, 0f, h, -hd, hd)
+    val baseEditBox = remember(design.spec, selectedPartsList, singleTargetForBox) {
+        when {
+            selectedPartsList.size > 1 -> {
+                val gb = FreeDesignEngine.computeGroupBoundingBoxMm(selectedPartsList)
+                if (gb != null) {
+                    val (c, d) = gb
+                    val cx = (c.x / 1000.0).toFloat()
+                    val cy = (c.y / 1000.0).toFloat()
+                    val cz = (c.z / 1000.0).toFloat()
+                    val bw = (d.widthX / 1000.0).toFloat()
+                    val bh = (d.heightY / 1000.0).toFloat()
+                    val bd = (d.depthZ / 1000.0).toFloat()
+                    BoxMeters(cx - bw / 2f, cx + bw / 2f, cy - bh / 2f, cy + bh / 2f, cz - bd / 2f, cz + bd / 2f)
+                } else {
+                    val hw = (design.spec.overallWidthMm / 2000.0).toFloat()
+                    val h = (design.spec.overallHeightMm / 1000.0).toFloat()
+                    val hd = (design.spec.overallDepthMm / 2000.0).toFloat()
+                    BoxMeters(-hw, hw, 0f, h, -hd, hd)
+                }
+            }
+            singleTargetForBox != null -> {
+                val bbox = FreeDesignEngine.resolveBoundingDimsMm(singleTargetForBox)
+                val bw = (bbox.widthX / 1000.0).toFloat()
+                val bh = (bbox.heightY / 1000.0).toFloat()
+                val bd = (bbox.depthZ / 1000.0).toFloat()
+                val cx = (singleTargetForBox.positionMm.x / 1000.0).toFloat()
+                val cy = (singleTargetForBox.positionMm.y / 1000.0).toFloat()
+                val cz = (singleTargetForBox.positionMm.z / 1000.0).toFloat()
+                BoxMeters(
+                    minX = cx - bw / 2f, maxX = cx + bw / 2f,
+                    minY = cy - bh / 2f, maxY = cy + bh / 2f,
+                    minZ = cz - bd / 2f, maxZ = cz + bd / 2f
+                )
+            }
+            else -> {
+                val hw = (design.spec.overallWidthMm / 2000.0).toFloat()
+                val h = (design.spec.overallHeightMm / 1000.0).toFloat()
+                val hd = (design.spec.overallDepthMm / 2000.0).toFloat()
+                BoxMeters(-hw, hw, 0f, h, -hd, hd)
+            }
         }
     }
 
     var viewportSize by remember { mutableStateOf(IntSize(1, 1)) }
     var activeDragFace by remember { mutableStateOf<ResizeEdgeFace?>(null) }
-    var previewBox by remember(baseEditBox, isEdgeEditMode) { mutableStateOf(baseEditBox) }
-    var activeMoveHandle by remember(selectedPartForResize?.id, isMovePartMode) { mutableStateOf<MoveAxisHandle?>(null) }
-    var movePreviewOffsetM by remember(baseEditBox, isMovePartMode) { mutableStateOf(Float3(0f, 0f, 0f)) }
-    var projectedTick by remember { mutableLongStateOf(0L) }
+    var previewBox by remember(baseEditBox, isEdgeEditMode, isTransformGizmoMode) { mutableStateOf(baseEditBox) }
+    var activeMoveHandle by remember(effectiveSelectedIds, isMovePartMode) { mutableStateOf<MoveAxisHandle?>(null) }
+    var activeUniversalHandle by remember(effectiveSelectedIds, isTransformGizmoMode) { mutableStateOf<UniversalGizmoHandle?>(null) }
+    var movePreviewOffsetM by remember(baseEditBox, isMovePartMode, isTransformGizmoMode) { mutableStateOf(Float3(0f, 0f, 0f)) }
+    var activeRotAxis by remember(effectiveSelectedIds, isRotatePartMode) { mutableStateOf<StudioArrayAxis?>(null) }
+    var rotatePreviewTilt by remember(selectedSinglePart?.id, selectedSinglePart?.tiltRotationDeg, isRotatePartMode, isTransformGizmoMode) {
+        mutableStateOf<RotationDeg?>(null)
+    }
+    var groupRotatePreview by remember(effectiveSelectedIds, isRotatePartMode, isTransformGizmoMode) {
+        mutableStateOf<Pair<StudioArrayAxis, Double>?>(null)
+    }
+    val marqueeStartState = remember(isMultiSelectMode) { mutableStateOf<Offset?>(null) }
+    val marqueeEndState = remember(isMultiSelectMode) { mutableStateOf<Offset?>(null) }
 
-    // Live-preview selected part translation during Move 3D drag
-    LaunchedEffect(partBindings, selectedPartForResize?.id, movePreviewOffsetM, leafBoundsState, openProgress, explodedFactor, centerY) {
-        val activeMoveId = selectedPartForResize?.id
-        partBindings.forEach { binding ->
-            applyPartTransform(
-                binding = binding,
-                centerY = centerY,
-                openProgress = openProgress,
-                explodedFactor = explodedFactor,
-                leafBounds = leafBoundsState
-            )
-            if (activeMoveId != null && binding.part.id == activeMoveId &&
-                (abs(movePreviewOffsetM.x) > 0.0001f || abs(movePreviewOffsetM.y) > 0.0001f || abs(movePreviewOffsetM.z) > 0.0001f)
-            ) {
-                val nx = binding.worldX + movePreviewOffsetM.x
-                val ny = binding.worldY + movePreviewOffsetM.y
-                val nz = binding.worldZ + movePreviewOffsetM.z
-                binding.worldX = nx
-                binding.worldY = ny
-                binding.worldZ = nz
-                binding.node.position = Position(nx, ny, nz)
+    // Update Perspective vs Orthographic-like narrow CAD FOV whenever cameraPreset or viewport size changes
+    LaunchedEffect(cameraPreset, viewportSize.width, viewportSize.height) {
+        if (viewportSize.width > 10 && viewportSize.height > 10) {
+            val fovDeg = if (cameraPreset == CameraPreset.PERSPECTIVE) 52.0 else 28.0
+            val aspect = viewportSize.width.toDouble() / viewportSize.height.toDouble()
+            runCatching {
+                cameraNode.setProjection(
+                    fovDeg,
+                    aspect,
+                    0.03,
+                    60.0,
+                    com.google.android.filament.Camera.Fov.VERTICAL
+                )
             }
         }
     }
 
-    // 2-finger gesture tracker (Pan + Pinch Zoom together without CameraGestureDetector interference)
-    var twoFingerActive by remember { mutableStateOf(false) }
-    var prevMidX by remember { mutableFloatStateOf(0f) }
-    var prevMidY by remember { mutableFloatStateOf(0f) }
-    var prevSpan by remember { mutableFloatStateOf(0f) }
+    val currentChoolBindings by rememberUpdatedState(choolBindings)
+    val currentMortiseBindings by rememberUpdatedState(mortiseBindings)
+    val currentHardwareBindings by rememberUpdatedState(hardwareBindings)
+    val currentLeafBounds by rememberUpdatedState(leafBoundsState)
+    val currentOpenProgress by rememberUpdatedState(openProgress)
+    val currentExplodedFactor by rememberUpdatedState(explodedFactor)
+    val currentEffectiveSelectedIds by rememberUpdatedState(effectiveSelectedIds)
+
+    fun applyLiveTransformsSnapshot(
+        bindings: List<PartNodeBinding>,
+        cBindings: List<ChoolNodeBinding>,
+        mBindings: List<MortiseNodeBinding>,
+        selIds: Set<String>,
+        selPartsCount: Int,
+        baseBox: BoxMeters,
+        livePreviewBox: BoxMeters,
+        liveMoveOffset: Float3,
+        liveRotateTilt: RotationDeg?,
+        liveGroupRotate: Pair<StudioArrayAxis, Double>?,
+        isScalingLive: Boolean,
+        centerYVal: Float,
+        openProg: Float,
+        explodedFac: Float,
+        leafBoundsVal: Map<String, Pair<Float, Float>>,
+        wireframe: Boolean,
+        hBindings: List<HardwareNodeBinding> = currentHardwareBindings
+    ) {
+        val byId = bindings.associateBy { it.part.id }
+        val isGroup = selPartsCount > 1
+        val sx = if (isScalingLive) (livePreviewBox.widthX / baseBox.widthX.coerceAtLeast(0.01f)).coerceIn(0.1f, 10f) else 1f
+        val sy = if (isScalingLive) (livePreviewBox.heightY / baseBox.heightY.coerceAtLeast(0.01f)).coerceIn(0.1f, 10f) else 1f
+        val sz = if (isScalingLive) (livePreviewBox.depthZ / baseBox.depthZ.coerceAtLeast(0.01f)).coerceIn(0.1f, 10f) else 1f
+        val targetIds = if (isScalingLive && selIds.isEmpty()) bindings.mapTo(HashSet()) { it.part.id } else selIds
+        val liveScaleByPartId = HashMap<String, Float3>(targetIds.size.coerceAtLeast(1))
+
+        bindings.forEach { binding ->
+            applyPartTransform(
+                binding = binding,
+                centerY = centerYVal,
+                openProgress = openProg,
+                explodedFactor = explodedFac,
+                leafBounds = leafBoundsVal
+            )
+            if (binding.part.id in targetIds) {
+                var liveScale = Scale(1f, 1f, 1f)
+                var touched = false
+                if (isGroup && liveGroupRotate != null) {
+                    val qDelta = FreeDesignEngine.axisAngleQuat(liveGroupRotate.first, liveGroupRotate.second)
+                    val rel = FreeDesignEngine.rotateVecByQuat(
+                        qDelta,
+                        (binding.worldX - baseBox.centerX).toDouble(),
+                        (binding.worldY - baseBox.centerY).toDouble(),
+                        (binding.worldZ - baseBox.centerZ).toDouble()
+                    )
+                    binding.worldX = baseBox.centerX + rel.x.toFloat()
+                    binding.worldY = baseBox.centerY + rel.y.toFloat()
+                    binding.worldZ = baseBox.centerZ + rel.z.toFloat()
+                    binding.totalQuat = FreeDesignEngine.mulQuat(qDelta, binding.totalQuat)
+                    touched = true
+                } else if (!isGroup && liveRotateTilt != null) {
+                    val baseTilt = FreeDesignEngine.eulerDegToQuat(liveRotateTilt.rx, liveRotateTilt.ry, liveRotateTilt.rz)
+                    binding.totalQuat = if (abs(binding.rotYDeg) > 0.01f) {
+                        FreeDesignEngine.mulQuat(FreeDesignEngine.eulerDegToQuat(0.0, binding.rotYDeg.toDouble(), 0.0), baseTilt)
+                    } else {
+                        baseTilt
+                    }
+                    touched = true
+                }
+                if (abs(liveMoveOffset.x) > 0.0001f || abs(liveMoveOffset.y) > 0.0001f || abs(liveMoveOffset.z) > 0.0001f) {
+                    binding.worldX += liveMoveOffset.x
+                    binding.worldY += liveMoveOffset.y
+                    binding.worldZ += liveMoveOffset.z
+                    touched = true
+                }
+                if (isScalingLive) {
+                    binding.worldX = livePreviewBox.centerX + (binding.worldX - baseBox.centerX) * sx
+                    binding.worldY = livePreviewBox.centerY + (binding.worldY - baseBox.centerY) * sy
+                    binding.worldZ = livePreviewBox.centerZ + (binding.worldZ - baseBox.centerZ) * sz
+                    val q = binding.totalQuat
+                    val isIdentityQuat = abs(q.x) < 0.005f && abs(q.y) < 0.005f && abs(q.z) < 0.005f
+                    liveScale = if (isIdentityQuat) {
+                        Scale(sx, sy, sz)
+                    } else {
+                        val ux = FreeDesignEngine.rotateVecByQuat(q, 1.0, 0.0, 0.0)
+                        val uy = FreeDesignEngine.rotateVecByQuat(q, 0.0, 1.0, 0.0)
+                        val uz = FreeDesignEngine.rotateVecByQuat(q, 0.0, 0.0, 1.0)
+                        fun axisMag(v: com.bilal.woodworks.domain.model.Vector3Mm): Float = sqrt(
+                            (sx * v.x) * (sx * v.x) +
+                                (sy * v.y) * (sy * v.y) +
+                                (sz * v.z) * (sz * v.z)
+                        ).toFloat().coerceIn(0.1f, 10f)
+                        Scale(axisMag(ux), axisMag(uy), axisMag(uz))
+                    }
+                    liveScaleByPartId[binding.part.id] = liveScale
+                    touched = true
+                }
+                if (touched) {
+                    syncPartNodePositions(binding, liveScale)
+                }
+            }
+        }
+        cBindings.forEach { cb ->
+            applyChoolTransform(cb, byId[cb.tenonPart.id], liveScaleByPartId[cb.tenonPart.id] ?: Scale(1f, 1f, 1f))
+        }
+        val showPocket = wireframe || explodedFac > 0.015f
+        mBindings.forEach { mb ->
+            applyMortiseTransform(mb, byId[mb.mortisePart.id], showPocket = showPocket, parentScale = liveScaleByPartId[mb.mortisePart.id] ?: Scale(1f, 1f, 1f))
+        }
+        hBindings.forEach { hb ->
+            applyHardwareTransform(hb, byId[hb.attachment.partId], parentScale = liveScaleByPartId[hb.attachment.partId] ?: Scale(1f, 1f, 1f))
+        }
+        partBvh?.isDirty = true
+    }
+
+    // Live-preview selected part(s) translation, rotation & scaling during Move/Rotate/Scale 3D drag
+    LaunchedEffect(
+        partBindings,
+        choolBindings,
+        mortiseBindings,
+        hardwareBindings,
+        effectiveSelectedIds,
+        selectedPartsList,
+        movePreviewOffsetM,
+        rotatePreviewTilt,
+        groupRotatePreview,
+        isEdgeEditMode,
+        isTransformGizmoMode,
+        activeDragFace,
+        activeUniversalHandle,
+        previewBox,
+        baseEditBox,
+        leafBoundsState,
+        openProgress,
+        explodedFactor,
+        isWireframeMode,
+        centerY
+    ) {
+        val isScalingLive = (isEdgeEditMode && activeDragFace != null) ||
+            (isTransformGizmoMode && activeUniversalHandle?.isScale == true && selectedPartsList.isNotEmpty())
+        applyLiveTransformsSnapshot(
+            bindings = partBindings,
+            cBindings = choolBindings,
+            mBindings = mortiseBindings,
+            selIds = effectiveSelectedIds,
+            selPartsCount = selectedPartsList.size,
+            baseBox = baseEditBox,
+            livePreviewBox = previewBox,
+            liveMoveOffset = movePreviewOffsetM,
+            liveRotateTilt = rotatePreviewTilt,
+            liveGroupRotate = groupRotatePreview,
+            isScalingLive = isScalingLive,
+            centerYVal = centerY,
+            openProg = openProgress,
+            explodedFac = explodedFactor,
+            leafBoundsVal = leafBoundsState,
+            wireframe = isWireframeMode,
+            hBindings = hardwareBindings
+        )
+        if (isWireframeMode) {
+            projectedTick++
+        }
+    }
+
+    // Latest-state snapshots so Scene's AndroidView touch handler always sees current tools/selection/sizes
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val touchSlopPx = remember(context) { ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(10f) }
+    val edgeHitRadiusPx = with(density) { 30.dp.toPx() }
+    val moveHitRadiusPx = with(density) { 32.dp.toPx() }
+    val rotRingHitRadiusPx = with(density) { 22.dp.toPx() }
+
+    val currentIsTransformGizmoMode by rememberUpdatedState(isTransformGizmoMode)
+    val currentIsEdgeEditMode by rememberUpdatedState(isEdgeEditMode)
+    val currentIsMovePartMode by rememberUpdatedState(isMovePartMode)
+    val currentIsRotatePartMode by rememberUpdatedState(isRotatePartMode)
+    val currentIsPanMode by rememberUpdatedState(isPanMode)
+    val currentIsMultiSelectMode by rememberUpdatedState(isMultiSelectMode)
+    val currentIsAdditiveMarquee by rememberUpdatedState(isAdditiveMarquee)
+    val currentIsWireframeMode by rememberUpdatedState(isWireframeMode)
+    val currentSelectedPart by rememberUpdatedState(selectedPartForResize)
+    val currentSelectedPartsList by rememberUpdatedState(selectedPartsList)
+    val currentBaseEditBox by rememberUpdatedState(baseEditBox)
+    val currentPreviewBox by rememberUpdatedState(previewBox)
+    val currentMoveOffset by rememberUpdatedState(movePreviewOffsetM)
+    val currentRotatePreviewTilt by rememberUpdatedState(rotatePreviewTilt)
+    val currentGroupRotatePreview by rememberUpdatedState(groupRotatePreview)
+    val currentViewportSize by rememberUpdatedState(viewportSize)
+    val currentPartBindings by rememberUpdatedState(partBindings)
+    val currentPartBvh by rememberUpdatedState(partBvh)
+    val currentCameraPreset by rememberUpdatedState(cameraPreset)
+    val currentMaxDimM by rememberUpdatedState(maxDimM)
+    val currentCenterY by rememberUpdatedState(centerY)
+
+    val touchState = remember { ViewportTouchState() }
+    val cachedVpMatrix = remember { FloatArray(16) }
+
+    fun projectWorldToPx(worldPos: Float3): Offset? {
+        val vpW = currentViewportSize.width.toFloat()
+        val vpH = currentViewportSize.height.toFloat()
+        if (vpW <= 10f || vpH <= 10f) return null
+        return try {
+            val uv = cameraNode.worldToView(worldPos)
+            val sx = uv.x * vpW
+            val sy = (1f - uv.y) * vpH
+            if (sx.isNaN() || sy.isNaN() || !sx.isFinite() || !sy.isFinite()) null else Offset(sx, sy)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun collectMarqueePartIndices(pA: Offset, pB: Offset): List<Int> {
+        val bindings = currentPartBindings
+        if (bindings.isEmpty()) return emptyList()
+        val left = min(pA.x, pB.x)
+        val right = max(pA.x, pB.x)
+        val top = min(pA.y, pB.y)
+        val bottom = max(pA.y, pB.y)
+        val vpW = currentViewportSize.width.toFloat()
+        val vpH = currentViewportSize.height.toFloat()
+        if (vpW <= 10f || vpH <= 10f) return emptyList()
+
+        val bvh = ensureFreshBvh(currentPartBvh, bindings)
+        if (bvh != null && extractColumnMajorVpMatrix(cameraNode, cachedVpMatrix)) {
+            val frustum = MarqueeFrustum.fromColumnMajorVP(
+                vp = cachedVpMatrix,
+                vpW = vpW,
+                vpH = vpH,
+                leftPx = left,
+                topPx = top,
+                rightPx = right,
+                bottomPx = bottom
+            )
+            val hits = ArrayList<Int>(16)
+            bvh.queryMarqueeIndices(frustum, hits) { idx ->
+                obbOverlapsScreenRectVp(
+                    vp = cachedVpMatrix,
+                    vpW = vpW,
+                    vpH = vpH,
+                    left = left,
+                    top = top,
+                    right = right,
+                    bottom = bottom,
+                    b = bindings[idx]
+                )
+            }
+            return hits
+        }
+
+        val fallback = ArrayList<Int>()
+        for (idx in bindings.indices) {
+            if (obbOverlapsScreenRectFallback(bindings[idx], left, top, right, bottom, ::projectWorldToPx)) {
+                fallback.add(idx)
+            }
+        }
+        return fallback
+    }
 
     val cornerShape = if (isFullScreen) RoundedCornerShape(0.dp) else RoundedCornerShape(16.dp)
     Box(
@@ -794,86 +1746,905 @@ fun SceneView3DViewport(
             environment = studioEnvironment,
             childNodes = childNodes,
             onFrame = { _ ->
-                if (isEdgeEditMode || isWireframeMode || isMovePartMode) {
-                    projectedTick++
+                if (currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
+                    val t = cameraManipulator.target
+                    val d = cameraManipulator.distance
+                    val yaw = cameraManipulator.yawRad
+                    val pitch = cameraManipulator.pitchRad
+                    val op = currentOpenProgress
+                    val changed = touchState.lastFrameCamTargetX != t.x ||
+                        touchState.lastFrameCamTargetY != t.y ||
+                        touchState.lastFrameCamTargetZ != t.z ||
+                        touchState.lastFrameCamDist != d ||
+                        touchState.lastFrameCamYaw != yaw ||
+                        touchState.lastFrameCamPitch != pitch ||
+                        abs(touchState.lastFrameOpenProg - op) > 0.001f
+                    if (changed) {
+                        touchState.lastFrameCamTargetX = t.x
+                        touchState.lastFrameCamTargetY = t.y
+                        touchState.lastFrameCamTargetZ = t.z
+                        touchState.lastFrameCamDist = d
+                        touchState.lastFrameCamYaw = yaw
+                        touchState.lastFrameCamPitch = pitch
+                        touchState.lastFrameOpenProg = op
+                        projectedTick++
+                    }
                 }
             },
             onTouchEvent = { event, _ ->
                 when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        touchState.mode = ActiveViewportTouchMode.NONE
+                        touchState.twoFingerUsed = false
+                        touchState.longPressTriggered = false
+                        touchState.downX = event.x
+                        touchState.downY = event.y
+                        touchState.prevX = event.x
+                        touchState.prevY = event.y
+
+                        val vpW = currentViewportSize.width
+                        val vpH = currentViewportSize.height
+                        val selPart = currentSelectedPart
+                        val selParts = currentSelectedPartsList
+                        val curBox = currentBaseEditBox
+
+                        // 1. Check active Gizmo Handles first (3ds Max: grab handle = manipulate; grab elsewhere = orbit/pan/marquee/tap)
+                        if (currentIsEdgeEditMode && vpW > 10 && vpH > 10) {
+                            val box = currentPreviewBox
+                            val nearest = ResizeEdgeFace.entries
+                                .mapNotNull { face ->
+                                    val pt = projectWorldToPx(box.faceCenter(face)) ?: return@mapNotNull null
+                                    Triple(face, pt, hypot(event.x - pt.x, event.y - pt.y))
+                                }
+                                .filter { it.third <= edgeHitRadiusPx }
+                                .minByOrNull { it.third }
+                            if (nearest != null) {
+                                val face = nearest.first
+                                val fCenter = box.faceCenter(face)
+                                touchState.mode = ActiveViewportTouchMode.EDGE_GIZMO
+                                touchState.draggedEdgeFace = face
+                                touchState.startBox = box
+                                touchState.dragTotalDx = 0f
+                                touchState.dragTotalDy = 0f
+                                touchState.edgeP0 = projectWorldToPx(fCenter)
+                                touchState.edgeP1 = projectWorldToPx(fCenter + face.axis * 0.25f)
+                                activeDragFace = face
+                                return@Scene true
+                            }
+                        } else if (currentIsMovePartMode && selParts.isNotEmpty() && vpW > 10 && vpH > 10) {
+                            val curOff = currentMoveOffset
+                            val curOrigin = Float3(curBox.centerX + curOff.x, curBox.centerY + curOff.y, curBox.centerZ + curOff.z)
+                            val curArmM = (cameraManipulator.distance * 0.22f).coerceIn(0.16f, 0.58f)
+                            val candidates = buildList {
+                                projectWorldToPx(curOrigin)?.let {
+                                    add(MoveAxisHandle.FREE_XZ to hypot(event.x - it.x, event.y - it.y))
+                                }
+                                listOf(MoveAxisHandle.X, MoveAxisHandle.Y, MoveAxisHandle.Z).forEach { h ->
+                                    val axis = h.axis ?: return@forEach
+                                    listOf(1f, 0.65f, 0.35f).forEach { frac ->
+                                        projectWorldToPx(curOrigin + axis * (curArmM * frac))?.let {
+                                            add(h to hypot(event.x - it.x, event.y - it.y))
+                                        }
+                                    }
+                                }
+                            }
+                            val nearest = candidates.filter { it.second <= moveHitRadiusPx }.minByOrNull { it.second }
+                            if (nearest != null) {
+                                val handle = nearest.first
+                                touchState.mode = ActiveViewportTouchMode.MOVE_GIZMO
+                                touchState.draggedMoveHandle = handle
+                                touchState.startMoveOffset = curOff
+                                touchState.dragTotalDx = 0f
+                                touchState.dragTotalDy = 0f
+                                touchState.moveP0 = projectWorldToPx(curOrigin)
+                                touchState.movePxEnd = projectWorldToPx(curOrigin + Float3(0.25f, 0f, 0f))
+                                touchState.movePyEnd = projectWorldToPx(curOrigin + Float3(0f, 0.25f, 0f))
+                                touchState.movePzEnd = projectWorldToPx(curOrigin + Float3(0f, 0f, 0.25f))
+                                activeMoveHandle = handle
+                                return@Scene true
+                            }
+                        } else if (currentIsRotatePartMode && selParts.isNotEmpty() && vpW > 10 && vpH > 10) {
+                            val curTilt = if (selParts.size == 1 && selPart != null) {
+                                currentRotatePreviewTilt ?: selPart.tiltRotationDeg
+                            } else {
+                                val gp = currentGroupRotatePreview
+                                if (gp != null) {
+                                    when (gp.first) {
+                                        StudioArrayAxis.X -> RotationDeg(rx = gp.second)
+                                        StudioArrayAxis.Y -> RotationDeg(ry = gp.second)
+                                        StudioArrayAxis.Z -> RotationDeg(rz = gp.second)
+                                    }
+                                } else RotationDeg()
+                            }
+                            val rotQuat = FreeDesignEngine.eulerDegToQuat(curTilt.rx, curTilt.ry, curTilt.rz)
+                            val gizmoOrigin = Float3(curBox.centerX, curBox.centerY, curBox.centerZ)
+                            val ringRadiusM = (maxOf(curBox.widthX, curBox.heightY, curBox.depthZ) * 0.65f)
+                                .coerceIn(0.14f, 0.45f).toDouble()
+                            val steps = 32
+                            fun sampleRing(axis: StudioArrayAxis, localPt: (Double) -> Triple<Double, Double, Double>): Triple<StudioArrayAxis, Float, Pair<Float, Float>>? {
+                                var bestDist = Float.MAX_VALUE
+                                var bestTangent = 1f to 0f
+                                for (i in 0 until steps) {
+                                    val a0 = (i.toDouble() / steps) * 2.0 * PI
+                                    val a1 = ((i + 1).toDouble() / steps) * 2.0 * PI
+                                    val (lx0, ly0, lz0) = localPt(a0)
+                                    val (lx1, ly1, lz1) = localPt(a1)
+                                    val r0 = FreeDesignEngine.rotateVecByQuat(rotQuat, lx0, ly0, lz0)
+                                    val r1 = FreeDesignEngine.rotateVecByQuat(rotQuat, lx1, ly1, lz1)
+                                    val p0 = projectWorldToPx(Float3(gizmoOrigin.x + r0.x.toFloat(), gizmoOrigin.y + r0.y.toFloat(), gizmoOrigin.z + r0.z.toFloat())) ?: continue
+                                    val d = hypot(event.x - p0.x, event.y - p0.y)
+                                    if (d < bestDist) {
+                                        bestDist = d
+                                        val p1 = projectWorldToPx(Float3(gizmoOrigin.x + r1.x.toFloat(), gizmoOrigin.y + r1.y.toFloat(), gizmoOrigin.z + r1.z.toFloat()))
+                                        if (p1 != null) {
+                                            val tx = p1.x - p0.x
+                                            val ty = p1.y - p0.y
+                                            val tl = hypot(tx, ty).coerceAtLeast(1f)
+                                            bestTangent = (tx / tl) to (ty / tl)
+                                        }
+                                    }
+                                }
+                                return if (bestDist <= rotRingHitRadiusPx) Triple(axis, bestDist, bestTangent) else null
+                            }
+                            val bestRing = listOfNotNull(
+                                sampleRing(StudioArrayAxis.X) { a -> Triple(0.0, ringRadiusM * cos(a), ringRadiusM * sin(a)) },
+                                sampleRing(StudioArrayAxis.Y) { a -> Triple(ringRadiusM * cos(a), 0.0, ringRadiusM * sin(a)) },
+                                sampleRing(StudioArrayAxis.Z) { a -> Triple(ringRadiusM * cos(a), ringRadiusM * sin(a), 0.0) }
+                            ).minByOrNull { it.second }
+                            if (bestRing != null) {
+                                touchState.mode = ActiveViewportTouchMode.ROTATE_GIZMO
+                                touchState.draggedRotAxis = bestRing.first
+                                touchState.rotTangentX = bestRing.third.first
+                                touchState.rotTangentY = bestRing.third.second
+                                touchState.startTilt = curTilt
+                                touchState.dragTotalDx = 0f
+                                touchState.dragTotalDy = 0f
+                                activeRotAxis = bestRing.first
+                                if (selParts.size == 1) {
+                                    rotatePreviewTilt = curTilt
+                                } else {
+                                    groupRotatePreview = bestRing.first to 0.0
+                                }
+                                return@Scene true
+                            }
+                        } else if (currentIsTransformGizmoMode && selParts.isNotEmpty() && vpW > 10 && vpH > 10) {
+                            val curOff = currentMoveOffset
+                            val curOrigin = Float3(curBox.centerX + curOff.x, curBox.centerY + curOff.y, curBox.centerZ + curOff.z)
+                            val curArmM = (cameraManipulator.distance * 0.24f).coerceIn(0.18f, 0.72f)
+                            val hit = hitTestUniversalGizmo(
+                                touchX = event.x,
+                                touchY = event.y,
+                                origin = curOrigin,
+                                armM = curArmM,
+                                coneHitRadiusPx = moveHitRadiusPx * 0.82f,
+                                sphereHitRadiusPx = moveHitRadiusPx * 0.95f,
+                                arcHitRadiusPx = rotRingHitRadiusPx * 0.90f,
+                                planeEdgeTolerancePx = rotRingHitRadiusPx * 0.75f,
+                                project = ::projectWorldToPx
+                            )
+                            if (hit != null) {
+                                val handle = hit.handle
+                                touchState.mode = ActiveViewportTouchMode.UNIVERSAL_GIZMO
+                                touchState.draggedUniversalHandle = handle
+                                touchState.dragTotalDx = 0f
+                                touchState.dragTotalDy = 0f
+                                activeUniversalHandle = handle
+                                when {
+                                    handle.isMove -> {
+                                        touchState.startMoveOffset = curOff
+                                        touchState.moveP0 = projectWorldToPx(curOrigin)
+                                        touchState.movePxEnd = projectWorldToPx(curOrigin + Float3(0.25f, 0f, 0f))
+                                        touchState.movePyEnd = projectWorldToPx(curOrigin + Float3(0f, 0.25f, 0f))
+                                        touchState.movePzEnd = projectWorldToPx(curOrigin + Float3(0f, 0f, 0.25f))
+                                    }
+                                    handle.isScale -> {
+                                        val sBox = currentPreviewBox
+                                        touchState.startBox = sBox
+                                        touchState.moveP0 = projectWorldToPx(curOrigin)
+                                        touchState.movePxEnd = projectWorldToPx(curOrigin + Float3(0.25f, 0f, 0f))
+                                        touchState.movePyEnd = projectWorldToPx(curOrigin + Float3(0f, 0.25f, 0f))
+                                        touchState.movePzEnd = projectWorldToPx(curOrigin + Float3(0f, 0f, 0.25f))
+                                    }
+                                    handle.isRotate -> {
+                                        val selSingle = if (selParts.size == 1) selParts.first() else null
+                                        val curTilt = if (selSingle != null) {
+                                            currentRotatePreviewTilt ?: selSingle.tiltRotationDeg
+                                        } else {
+                                            val gp = currentGroupRotatePreview
+                                            if (gp != null) {
+                                                when (gp.first) {
+                                                    StudioArrayAxis.X -> RotationDeg(rx = gp.second)
+                                                    StudioArrayAxis.Y -> RotationDeg(ry = gp.second)
+                                                    StudioArrayAxis.Z -> RotationDeg(rz = gp.second)
+                                                }
+                                            } else RotationDeg()
+                                        }
+                                        touchState.rotTangentX = hit.tangentX
+                                        touchState.rotTangentY = hit.tangentY
+                                        touchState.startTilt = curTilt
+                                        val rotAxis = handle.axis ?: StudioArrayAxis.Y
+                                        if (selParts.size == 1) {
+                                            rotatePreviewTilt = curTilt
+                                        } else {
+                                            groupRotatePreview = rotAxis to 0.0
+                                        }
+                                    }
+                                }
+                                return@Scene true
+                            }
+                        }
+                        // No gizmo handle grabbed -> pass DOWN to GestureDetector so taps & double-taps work cleanly
+                        false
+                    }
                     MotionEvent.ACTION_POINTER_DOWN -> {
-                        if (event.pointerCount >= 2) {
-                            cameraManipulator.grabEnd()
-                            twoFingerActive = true
+                        val isGizmoActive = touchState.mode == ActiveViewportTouchMode.EDGE_GIZMO ||
+                            touchState.mode == ActiveViewportTouchMode.MOVE_GIZMO ||
+                            touchState.mode == ActiveViewportTouchMode.ROTATE_GIZMO ||
+                            touchState.mode == ActiveViewportTouchMode.UNIVERSAL_GIZMO
+                        if (!isGizmoActive && event.pointerCount >= 2) {
+                            marqueeStartState.value = null
+                            marqueeEndState.value = null
+                            touchState.mode = ActiveViewportTouchMode.TWO_FINGER_PAN_ZOOM
+                            touchState.twoFingerUsed = true
                             val x0 = event.getX(0)
                             val y0 = event.getY(0)
                             val x1 = event.getX(1)
                             val y1 = event.getY(1)
-                            prevMidX = (x0 + x1) * 0.5f
-                            prevMidY = (y0 + y1) * 0.5f
-                            prevSpan = hypot(x1 - x0, y1 - y0)
+                            touchState.prevMidX = (x0 + x1) * 0.5f
+                            touchState.prevMidY = (y0 + y1) * 0.5f
+                            touchState.prevSpan = hypot(x1 - x0, y1 - y0)
                             true
                         } else false
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        if (event.pointerCount >= 2) {
-                            val x0 = event.getX(0)
-                            val y0 = event.getY(0)
-                            val x1 = event.getX(1)
-                            val y1 = event.getY(1)
-                            val midX = (x0 + x1) * 0.5f
-                            val midY = (y0 + y1) * 0.5f
-                            val span = hypot(x1 - x0, y1 - y0)
-                            if (!twoFingerActive) {
-                                twoFingerActive = true
-                                prevMidX = midX
-                                prevMidY = midY
-                                prevSpan = span
-                            } else {
-                                cameraManipulator.panByScreenDelta(midX - prevMidX, midY - prevMidY)
-                                if (prevSpan > 15f && span > 15f) {
-                                    val scale = (span / prevSpan).coerceIn(0.86f, 1.16f)
-                                    cameraManipulator.zoomByScaleFactor(scale)
-                                }
-                                cameraNode.transform = cameraManipulator.getTransform()
-                                prevMidX = midX
-                                prevMidY = midY
-                                prevSpan = span
+                        when {
+                            touchState.mode == ActiveViewportTouchMode.EDGE_GIZMO -> {
+                                val face = touchState.draggedEdgeFace ?: return@Scene false
+                                val sBox = touchState.startBox ?: return@Scene false
+                                val dx = event.x - touchState.prevX
+                                val dy = event.y - touchState.prevY
+                                touchState.prevX = event.x
+                                touchState.prevY = event.y
+                                touchState.dragTotalDx += dx
+                                touchState.dragTotalDy += dy
+                                val p0 = touchState.edgeP0
+                                val p1 = touchState.edgeP1
+                                val stepWorld = 0.25f
+                                val worldDelta = if (p0 != null && p1 != null) {
+                                    val ax = p1.x - p0.x
+                                    val ay = p1.y - p0.y
+                                    val axLen = hypot(ax, ay)
+                                    if (axLen > 4f) {
+                                        val projPx = (touchState.dragTotalDx * (ax / axLen)) + (touchState.dragTotalDy * (ay / axLen))
+                                        (projPx / axLen) * stepWorld
+                                    } else 0f
+                                } else 0f
+                                val minDimM = if (currentSelectedPartsList.isNotEmpty()) 0.02f else 0.15f
+                                val nextBox = applyEdgeResizeDelta(sBox, face, worldDelta, minDimM)
+                                previewBox = nextBox
+                                applyLiveTransformsSnapshot(
+                                    bindings = currentPartBindings,
+                                    cBindings = currentChoolBindings,
+                                    mBindings = currentMortiseBindings,
+                                    selIds = currentEffectiveSelectedIds,
+                                    selPartsCount = currentSelectedPartsList.size,
+                                    baseBox = currentBaseEditBox,
+                                    livePreviewBox = nextBox,
+                                    liveMoveOffset = currentMoveOffset,
+                                    liveRotateTilt = currentRotatePreviewTilt,
+                                    liveGroupRotate = currentGroupRotatePreview,
+                                    isScalingLive = true,
+                                    centerYVal = currentCenterY,
+                                    openProg = currentOpenProgress,
+                                    explodedFac = currentExplodedFactor,
+                                    leafBoundsVal = currentLeafBounds,
+                                    wireframe = currentIsWireframeMode
+                                )
+                                projectedTick++
+                                true
                             }
-                            true
-                        } else if (twoFingerActive) {
-                            // Consume trailing move while lifting 2nd finger to avoid camera snap
-                            true
-                        } else false
+                            touchState.mode == ActiveViewportTouchMode.MOVE_GIZMO -> {
+                                val handle = touchState.draggedMoveHandle ?: return@Scene false
+                                val dx = event.x - touchState.prevX
+                                val dy = event.y - touchState.prevY
+                                touchState.prevX = event.x
+                                touchState.prevY = event.y
+                                touchState.dragTotalDx += dx
+                                touchState.dragTotalDy += dy
+                                val stepWorld = 0.25f
+                                val p0 = touchState.moveP0
+                                val pxEnd = touchState.movePxEnd
+                                val pyEnd = touchState.movePyEnd
+                                val pzEnd = touchState.movePzEnd
+                                val totalDx = touchState.dragTotalDx
+                                val totalDy = touchState.dragTotalDy
+                                val worldDelta: Float3 = when (handle) {
+                                    MoveAxisHandle.X -> {
+                                        val d = if (p0 != null && pxEnd != null) {
+                                            val ax = pxEnd.x - p0.x; val ay = pxEnd.y - p0.y
+                                            val len = hypot(ax, ay)
+                                            if (len > 4f) ((totalDx * (ax / len) + totalDy * (ay / len)) / len) * stepWorld else 0f
+                                        } else 0f
+                                        Float3(d, 0f, 0f)
+                                    }
+                                    MoveAxisHandle.Y -> {
+                                        val d = if (p0 != null && pyEnd != null) {
+                                            val ax = pyEnd.x - p0.x; val ay = pyEnd.y - p0.y
+                                            val len = hypot(ax, ay)
+                                            if (len > 4f) ((totalDx * (ax / len) + totalDy * (ay / len)) / len) * stepWorld else 0f
+                                        } else 0f
+                                        Float3(0f, d, 0f)
+                                    }
+                                    MoveAxisHandle.Z -> {
+                                        val d = if (p0 != null && pzEnd != null) {
+                                            val ax = pzEnd.x - p0.x; val ay = pzEnd.y - p0.y
+                                            val len = hypot(ax, ay)
+                                            if (len > 4f) ((totalDx * (ax / len) + totalDy * (ay / len)) / len) * stepWorld else 0f
+                                        } else 0f
+                                        Float3(0f, 0f, d)
+                                    }
+                                    MoveAxisHandle.FREE_XZ -> {
+                                        if (p0 != null && pxEnd != null && pzEnd != null) {
+                                            val axX = pxEnd.x - p0.x; val axY = pxEnd.y - p0.y
+                                            val azX = pzEnd.x - p0.x; val azY = pzEnd.y - p0.y
+                                            val det = axX * azY - axY * azX
+                                            if (abs(det) > 25f) {
+                                                val dxM = ((totalDx * azY - totalDy * azX) / det) * stepWorld
+                                                val dzM = ((axX * totalDy - axY * totalDx) / det) * stepWorld
+                                                Float3(dxM, 0f, dzM)
+                                            } else {
+                                                val lenX = hypot(axX, axY).coerceAtLeast(4f)
+                                                val lenZ = hypot(azX, azY).coerceAtLeast(4f)
+                                                val dxM = ((totalDx * (axX / lenX) + totalDy * (axY / lenX)) / lenX) * stepWorld
+                                                val dzM = ((totalDx * (azX / lenZ) + totalDy * (azY / lenZ)) / lenZ) * stepWorld
+                                                Float3(dxM, 0f, dzM)
+                                            }
+                                        } else Float3(0f, 0f, 0f)
+                                    }
+                                }
+                                val minCenterY = currentBaseEditBox.heightY * 0.5f
+                                val sOff = touchState.startMoveOffset
+                                val nextY = (currentBaseEditBox.centerY + sOff.y + worldDelta.y)
+                                    .coerceAtLeast(minCenterY) - currentBaseEditBox.centerY
+                                val nextOff = Float3(sOff.x + worldDelta.x, nextY, sOff.z + worldDelta.z)
+                                movePreviewOffsetM = nextOff
+                                applyLiveTransformsSnapshot(
+                                    bindings = currentPartBindings,
+                                    cBindings = currentChoolBindings,
+                                    mBindings = currentMortiseBindings,
+                                    selIds = currentEffectiveSelectedIds,
+                                    selPartsCount = currentSelectedPartsList.size,
+                                    baseBox = currentBaseEditBox,
+                                    livePreviewBox = currentPreviewBox,
+                                    liveMoveOffset = nextOff,
+                                    liveRotateTilt = currentRotatePreviewTilt,
+                                    liveGroupRotate = currentGroupRotatePreview,
+                                    isScalingLive = false,
+                                    centerYVal = currentCenterY,
+                                    openProg = currentOpenProgress,
+                                    explodedFac = currentExplodedFactor,
+                                    leafBoundsVal = currentLeafBounds,
+                                    wireframe = currentIsWireframeMode
+                                )
+                                projectedTick++
+                                true
+                            }
+                            touchState.mode == ActiveViewportTouchMode.ROTATE_GIZMO -> {
+                                val axis = touchState.draggedRotAxis ?: return@Scene false
+                                val dx = event.x - touchState.prevX
+                                val dy = event.y - touchState.prevY
+                                touchState.prevX = event.x
+                                touchState.prevY = event.y
+                                touchState.dragTotalDx += dx
+                                touchState.dragTotalDy += dy
+                                val proj = touchState.dragTotalDx * touchState.rotTangentX + touchState.dragTotalDy * touchState.rotTangentY
+                                val deltaDeg = (proj * 0.55).coerceIn(-180.0, 180.0)
+                                var nextTilt = currentRotatePreviewTilt
+                                var nextGrpRot = currentGroupRotatePreview
+                                if (currentSelectedPartsList.size > 1) {
+                                    nextGrpRot = axis to deltaDeg
+                                    groupRotatePreview = nextGrpRot
+                                } else {
+                                    val st = touchState.startTilt
+                                    fun wrapAngle(a: Double): Double {
+                                        var v = ((a + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+                                        if (v == -180.0) v = 180.0
+                                        return v
+                                    }
+                                    nextTilt = when (axis) {
+                                        StudioArrayAxis.X -> st.copy(rx = wrapAngle(st.rx + deltaDeg))
+                                        StudioArrayAxis.Y -> st.copy(ry = wrapAngle(st.ry + deltaDeg))
+                                        StudioArrayAxis.Z -> st.copy(rz = wrapAngle(st.rz + deltaDeg))
+                                    }
+                                    rotatePreviewTilt = nextTilt
+                                }
+                                applyLiveTransformsSnapshot(
+                                    bindings = currentPartBindings,
+                                    cBindings = currentChoolBindings,
+                                    mBindings = currentMortiseBindings,
+                                    selIds = currentEffectiveSelectedIds,
+                                    selPartsCount = currentSelectedPartsList.size,
+                                    baseBox = currentBaseEditBox,
+                                    livePreviewBox = currentPreviewBox,
+                                    liveMoveOffset = currentMoveOffset,
+                                    liveRotateTilt = nextTilt,
+                                    liveGroupRotate = nextGrpRot,
+                                    isScalingLive = false,
+                                    centerYVal = currentCenterY,
+                                    openProg = currentOpenProgress,
+                                    explodedFac = currentExplodedFactor,
+                                    leafBoundsVal = currentLeafBounds,
+                                    wireframe = currentIsWireframeMode
+                                )
+                                projectedTick++
+                                true
+                            }
+                            touchState.mode == ActiveViewportTouchMode.UNIVERSAL_GIZMO -> {
+                                val handle = touchState.draggedUniversalHandle ?: return@Scene false
+                                val dx = event.x - touchState.prevX
+                                val dy = event.y - touchState.prevY
+                                touchState.prevX = event.x
+                                touchState.prevY = event.y
+                                touchState.dragTotalDx += dx
+                                touchState.dragTotalDy += dy
+                                val stepWorld = 0.25f
+                                val p0 = touchState.moveP0
+                                val pxEnd = touchState.movePxEnd
+                                val pyEnd = touchState.movePyEnd
+                                val pzEnd = touchState.movePzEnd
+                                val totalDx = touchState.dragTotalDx
+                                val totalDy = touchState.dragTotalDy
+
+                                fun axisScreenDelta(pEnd: Offset?): Float {
+                                    if (p0 == null || pEnd == null) return 0f
+                                    val ax = pEnd.x - p0.x
+                                    val ay = pEnd.y - p0.y
+                                    val len = hypot(ax, ay)
+                                    return if (len > 4f) ((totalDx * (ax / len) + totalDy * (ay / len)) / len) * stepWorld else 0f
+                                }
+
+                                fun planeScreenDelta(pU: Offset?, pV: Offset?): Pair<Float, Float> {
+                                    if (p0 == null || pU == null || pV == null) return 0f to 0f
+                                    val ux = pU.x - p0.x; val uy = pU.y - p0.y
+                                    val vx = pV.x - p0.x; val vy = pV.y - p0.y
+                                    val det = ux * vy - uy * vx
+                                    return if (abs(det) > 25f) {
+                                        val du = ((totalDx * vy - totalDy * vx) / det) * stepWorld
+                                        val dv = ((ux * totalDy - uy * totalDx) / det) * stepWorld
+                                        du to dv
+                                    } else {
+                                        val lenU = hypot(ux, uy).coerceAtLeast(4f)
+                                        val lenV = hypot(vx, vy).coerceAtLeast(4f)
+                                        val du = ((totalDx * (ux / lenU) + totalDy * (uy / lenU)) / lenU) * stepWorld
+                                        val dv = ((totalDx * (vx / lenV) + totalDy * (vy / lenV)) / lenV) * stepWorld
+                                        du to dv
+                                    }
+                                }
+
+                                var nextOff = currentMoveOffset
+                                var nextBox = currentPreviewBox
+                                var nextTilt = currentRotatePreviewTilt
+                                var nextGrpRot = currentGroupRotatePreview
+
+                                when {
+                                    handle.isMove -> {
+                                        val worldDelta = when (handle) {
+                                            UniversalGizmoHandle.MOVE_X -> Float3(axisScreenDelta(pxEnd), 0f, 0f)
+                                            UniversalGizmoHandle.MOVE_Y -> Float3(0f, axisScreenDelta(pyEnd), 0f)
+                                            UniversalGizmoHandle.MOVE_Z -> Float3(0f, 0f, axisScreenDelta(pzEnd))
+                                            UniversalGizmoHandle.PLANE_XZ -> {
+                                                val (du, dv) = planeScreenDelta(pxEnd, pzEnd)
+                                                Float3(du, 0f, dv)
+                                            }
+                                            UniversalGizmoHandle.PLANE_XY -> {
+                                                val (du, dv) = planeScreenDelta(pxEnd, pyEnd)
+                                                Float3(du, dv, 0f)
+                                            }
+                                            UniversalGizmoHandle.PLANE_YZ -> {
+                                                val (du, dv) = planeScreenDelta(pyEnd, pzEnd)
+                                                Float3(0f, du, dv)
+                                            }
+                                            else -> Float3(0f, 0f, 0f)
+                                        }
+                                        val minCenterY = currentBaseEditBox.heightY * 0.5f
+                                        val sOff = touchState.startMoveOffset
+                                        val nextY = (currentBaseEditBox.centerY + sOff.y + worldDelta.y)
+                                            .coerceAtLeast(minCenterY) - currentBaseEditBox.centerY
+                                        nextOff = Float3(sOff.x + worldDelta.x, nextY, sOff.z + worldDelta.z)
+                                        movePreviewOffsetM = nextOff
+                                    }
+                                    handle.isScale -> {
+                                        val sBox = touchState.startBox ?: return@Scene false
+                                        val minDimM = 0.02f
+                                        nextBox = when (handle) {
+                                            UniversalGizmoHandle.SCALE_X -> {
+                                                val d = axisScreenDelta(pxEnd)
+                                                val nextW = (sBox.widthX + d * 2f).coerceAtLeast(minDimM)
+                                                val half = nextW * 0.5f
+                                                sBox.copy(minX = sBox.centerX - half, maxX = sBox.centerX + half)
+                                            }
+                                            UniversalGizmoHandle.SCALE_Y -> {
+                                                val d = axisScreenDelta(pyEnd)
+                                                val nextH = (sBox.heightY + d * 2f).coerceAtLeast(minDimM)
+                                                val nextMinY = if (sBox.minY <= 0.002f) 0f else (sBox.centerY - nextH * 0.5f).coerceAtLeast(0f)
+                                                sBox.copy(minY = nextMinY, maxY = nextMinY + nextH)
+                                            }
+                                            UniversalGizmoHandle.SCALE_Z -> {
+                                                val d = axisScreenDelta(pzEnd)
+                                                val nextD = (sBox.depthZ + d * 2f).coerceAtLeast(minDimM)
+                                                val half = nextD * 0.5f
+                                                sBox.copy(minZ = sBox.centerZ - half, maxZ = sBox.centerZ + half)
+                                            }
+                                            else -> sBox
+                                        }
+                                        previewBox = nextBox
+                                    }
+                                    handle.isRotate -> {
+                                        val axis = handle.axis ?: StudioArrayAxis.Y
+                                        val proj = totalDx * touchState.rotTangentX + totalDy * touchState.rotTangentY
+                                        val deltaDeg = (proj * 0.65).coerceIn(-180.0, 180.0)
+                                        if (currentSelectedPartsList.size > 1) {
+                                            nextGrpRot = axis to deltaDeg
+                                            groupRotatePreview = nextGrpRot
+                                        } else {
+                                            val st = touchState.startTilt
+                                            val qStart = FreeDesignEngine.eulerDegToQuat(st.rx, st.ry, st.rz)
+                                            val qDelta = FreeDesignEngine.axisAngleQuat(axis, deltaDeg)
+                                            nextTilt = FreeDesignEngine.quatToEulerDeg(FreeDesignEngine.mulQuat(qDelta, qStart))
+                                            rotatePreviewTilt = nextTilt
+                                        }
+                                    }
+                                }
+                                applyLiveTransformsSnapshot(
+                                    bindings = currentPartBindings,
+                                    cBindings = currentChoolBindings,
+                                    mBindings = currentMortiseBindings,
+                                    selIds = currentEffectiveSelectedIds,
+                                    selPartsCount = currentSelectedPartsList.size,
+                                    baseBox = currentBaseEditBox,
+                                    livePreviewBox = nextBox,
+                                    liveMoveOffset = nextOff,
+                                    liveRotateTilt = nextTilt,
+                                    liveGroupRotate = nextGrpRot,
+                                    isScalingLive = handle.isScale && currentSelectedPartsList.isNotEmpty(),
+                                    centerYVal = currentCenterY,
+                                    openProg = currentOpenProgress,
+                                    explodedFac = currentExplodedFactor,
+                                    leafBoundsVal = currentLeafBounds,
+                                    wireframe = currentIsWireframeMode
+                                )
+                                projectedTick++
+                                true
+                            }
+                            touchState.mode == ActiveViewportTouchMode.MARQUEE_BOX -> {
+                                if (hypot(event.x - touchState.prevX, event.y - touchState.prevY) >= 2f) {
+                                    touchState.prevX = event.x
+                                    touchState.prevY = event.y
+                                    marqueeEndState.value = Offset(event.x, event.y)
+                                }
+                                true
+                            }
+                            event.pointerCount >= 2 -> {
+                                marqueeStartState.value = null
+                                marqueeEndState.value = null
+                                val x0 = event.getX(0)
+                                val y0 = event.getY(0)
+                                val x1 = event.getX(1)
+                                val y1 = event.getY(1)
+                                val midX = (x0 + x1) * 0.5f
+                                val midY = (y0 + y1) * 0.5f
+                                val span = hypot(x1 - x0, y1 - y0)
+                                if (touchState.mode != ActiveViewportTouchMode.TWO_FINGER_PAN_ZOOM) {
+                                    touchState.mode = ActiveViewportTouchMode.TWO_FINGER_PAN_ZOOM
+                                    touchState.twoFingerUsed = true
+                                    touchState.prevMidX = midX
+                                    touchState.prevMidY = midY
+                                    touchState.prevSpan = span
+                                } else {
+                                    cameraManipulator.panByScreenDelta(midX - touchState.prevMidX, midY - touchState.prevMidY)
+                                    if (touchState.prevSpan > 15f && span > 15f) {
+                                        val scale = (span / touchState.prevSpan).coerceIn(0.86f, 1.16f)
+                                        cameraManipulator.zoomByScaleFactor(scale)
+                                    }
+                                    cameraNode.transform = cameraManipulator.getTransform()
+                                    if (currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
+                                        projectedTick++
+                                    }
+                                    touchState.prevMidX = midX
+                                    touchState.prevMidY = midY
+                                    touchState.prevSpan = span
+                                }
+                                true
+                            }
+                            event.pointerCount == 1 -> {
+                                if (touchState.mode == ActiveViewportTouchMode.TWO_FINGER_PAN_ZOOM) {
+                                    touchState.mode = ActiveViewportTouchMode.CAMERA_ORBIT_OR_PAN
+                                    touchState.prevX = event.x
+                                    touchState.prevY = event.y
+                                    true
+                                } else if (touchState.mode == ActiveViewportTouchMode.NONE) {
+                                    val movedDist = hypot(event.x - touchState.downX, event.y - touchState.downY)
+                                    if (movedDist > touchSlopPx) {
+                                        if (currentIsMultiSelectMode) {
+                                            touchState.mode = ActiveViewportTouchMode.MARQUEE_BOX
+                                            touchState.prevX = event.x
+                                            touchState.prevY = event.y
+                                            marqueeStartState.value = Offset(touchState.downX, touchState.downY)
+                                            marqueeEndState.value = Offset(event.x, event.y)
+                                            true
+                                        } else {
+                                            touchState.mode = ActiveViewportTouchMode.CAMERA_ORBIT_OR_PAN
+                                            val dx = event.x - touchState.prevX
+                                            val dy = event.y - touchState.prevY
+                                            if (currentIsPanMode) {
+                                                cameraManipulator.panByScreenDelta(dx, dy)
+                                            } else {
+                                                cameraManipulator.orbitByScreenDelta(dx, dy)
+                                            }
+                                            cameraNode.transform = cameraManipulator.getTransform()
+                                            if (currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
+                                                projectedTick++
+                                            }
+                                            touchState.prevX = event.x
+                                            touchState.prevY = event.y
+                                            true
+                                        }
+                                    } else {
+                                        false
+                                    }
+                                } else if (touchState.mode == ActiveViewportTouchMode.CAMERA_ORBIT_OR_PAN) {
+                                    val dx = event.x - touchState.prevX
+                                    val dy = event.y - touchState.prevY
+                                    if (currentIsPanMode) {
+                                        cameraManipulator.panByScreenDelta(dx, dy)
+                                    } else {
+                                        cameraManipulator.orbitByScreenDelta(dx, dy)
+                                    }
+                                    cameraNode.transform = cameraManipulator.getTransform()
+                                    if (currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
+                                        projectedTick++
+                                    }
+                                    touchState.prevX = event.x
+                                    touchState.prevY = event.y
+                                    true
+                                } else false
+                            }
+                            else -> false
+                        }
                     }
                     MotionEvent.ACTION_POINTER_UP -> {
-                        if (twoFingerActive) {
+                        if (touchState.mode == ActiveViewportTouchMode.TWO_FINGER_PAN_ZOOM) {
                             if (event.pointerCount <= 2) {
-                                twoFingerActive = false
+                                val keepIdx = if (event.actionIndex == 0 && event.pointerCount > 1) 1 else 0
+                                if (keepIdx < event.pointerCount) {
+                                    val kx = event.getX(keepIdx)
+                                    val ky = event.getY(keepIdx)
+                                    touchState.prevX = kx
+                                    touchState.prevY = ky
+                                    touchState.downX = kx
+                                    touchState.downY = ky
+                                }
+                                touchState.mode = ActiveViewportTouchMode.NONE
                             }
                             true
                         } else false
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        val wasTwo = twoFingerActive
-                        twoFingerActive = false
-                        wasTwo
+                        val wasMode = touchState.mode
+                        val wasTwoFinger = touchState.twoFingerUsed
+                        touchState.mode = ActiveViewportTouchMode.NONE
+                        touchState.twoFingerUsed = false
+
+                        when (wasMode) {
+                            ActiveViewportTouchMode.MARQUEE_BOX -> {
+                                val pA = marqueeStartState.value
+                                val pB = if (event.actionMasked == MotionEvent.ACTION_UP) Offset(event.x, event.y) else marqueeEndState.value
+                                marqueeStartState.value = null
+                                marqueeEndState.value = null
+                                if (event.actionMasked == MotionEvent.ACTION_UP && pA != null && pB != null) {
+                                    val bindings = currentPartBindings
+                                    val hitIndices = collectMarqueePartIndices(pA, pB)
+                                    val hitIds = hitIndices.mapTo(HashSet(hitIndices.size)) { bindings[it].part.id }
+                                    currentOnMarqueeSelected(hitIds, currentIsAdditiveMarquee)
+                                }
+                                true
+                            }
+                            ActiveViewportTouchMode.EDGE_GIZMO -> {
+                                val committed = currentPreviewBox
+                                val baseBox = currentBaseEditBox
+                                val selParts = currentSelectedPartsList
+                                activeDragFace = null
+                                touchState.draggedEdgeFace = null
+                                touchState.startBox = null
+                                if (selParts.size > 1) {
+                                    currentOnCommitGroupScale(
+                                        baseBox.centerX * 1000.0,
+                                        baseBox.centerY * 1000.0,
+                                        baseBox.centerZ * 1000.0,
+                                        baseBox.widthX * 1000.0,
+                                        baseBox.heightY * 1000.0,
+                                        baseBox.depthZ * 1000.0,
+                                        committed.centerX * 1000.0,
+                                        committed.centerY * 1000.0,
+                                        committed.centerZ * 1000.0,
+                                        committed.widthX * 1000.0,
+                                        committed.heightY * 1000.0,
+                                        committed.depthZ * 1000.0
+                                    )
+                                } else {
+                                    currentOnCommitEdgeResize(
+                                        currentSelectedPart?.id,
+                                        committed.widthX * 1000.0,
+                                        committed.heightY * 1000.0,
+                                        committed.depthZ * 1000.0,
+                                        committed.centerX * 1000.0,
+                                        committed.centerY * 1000.0,
+                                        committed.centerZ * 1000.0
+                                    )
+                                }
+                                true
+                            }
+                            ActiveViewportTouchMode.MOVE_GIZMO -> {
+                                val selParts = currentSelectedPartsList
+                                val sel = currentSelectedPart
+                                val finalOffset = currentMoveOffset
+                                activeMoveHandle = null
+                                touchState.draggedMoveHandle = null
+                                movePreviewOffsetM = Float3(0f, 0f, 0f)
+                                if (selParts.size > 1) {
+                                    currentOnCommitGroupMove(
+                                        finalOffset.x * 1000.0,
+                                        finalOffset.y * 1000.0,
+                                        finalOffset.z * 1000.0
+                                    )
+                                } else if (sel != null) {
+                                    currentOnCommitPartMove(
+                                        sel.id,
+                                        sel.positionMm.x + finalOffset.x * 1000.0,
+                                        (sel.positionMm.y + finalOffset.y * 1000.0)
+                                            .coerceAtLeast(currentBaseEditBox.heightY * 500.0),
+                                        sel.positionMm.z + finalOffset.z * 1000.0
+                                    )
+                                }
+                                true
+                            }
+                            ActiveViewportTouchMode.ROTATE_GIZMO -> {
+                                val selParts = currentSelectedPartsList
+                                val sel = currentSelectedPart
+                                val finalTilt = currentRotatePreviewTilt
+                                val finalGroupRot = currentGroupRotatePreview
+                                val curBox = currentBaseEditBox
+                                activeRotAxis = null
+                                touchState.draggedRotAxis = null
+                                rotatePreviewTilt = null
+                                groupRotatePreview = null
+                                if (selParts.size > 1 && finalGroupRot != null) {
+                                    currentOnCommitGroupRotate(
+                                        finalGroupRot.first,
+                                        finalGroupRot.second,
+                                        curBox.centerX * 1000.0,
+                                        curBox.centerY * 1000.0,
+                                        curBox.centerZ * 1000.0
+                                    )
+                                } else if (sel != null && finalTilt != null) {
+                                    currentOnCommitPartRotate(sel.id, finalTilt.rx, finalTilt.ry, finalTilt.rz)
+                                }
+                                true
+                            }
+                            ActiveViewportTouchMode.UNIVERSAL_GIZMO -> {
+                                val handle = touchState.draggedUniversalHandle
+                                val selParts = currentSelectedPartsList
+                                val selSingle = if (selParts.size == 1) selParts.first() else null
+                                val finalOffset = currentMoveOffset
+                                val committedBox = currentPreviewBox
+                                val baseBox = currentBaseEditBox
+                                val finalTilt = currentRotatePreviewTilt
+                                val finalGroupRot = currentGroupRotatePreview
+                                activeUniversalHandle = null
+                                touchState.draggedUniversalHandle = null
+                                touchState.startBox = null
+                                movePreviewOffsetM = Float3(0f, 0f, 0f)
+                                rotatePreviewTilt = null
+                                groupRotatePreview = null
+                                if (handle != null && event.actionMasked == MotionEvent.ACTION_UP) {
+                                    when {
+                                        handle.isMove -> {
+                                            if (selParts.size > 1) {
+                                                currentOnCommitGroupMove(
+                                                    finalOffset.x * 1000.0,
+                                                    finalOffset.y * 1000.0,
+                                                    finalOffset.z * 1000.0
+                                                )
+                                            } else if (selSingle != null) {
+                                                currentOnCommitPartMove(
+                                                    selSingle.id,
+                                                    selSingle.positionMm.x + finalOffset.x * 1000.0,
+                                                    (selSingle.positionMm.y + finalOffset.y * 1000.0)
+                                                        .coerceAtLeast(baseBox.heightY * 500.0),
+                                                    selSingle.positionMm.z + finalOffset.z * 1000.0
+                                                )
+                                            }
+                                        }
+                                        handle.isScale -> {
+                                            if (selParts.size > 1) {
+                                                currentOnCommitGroupScale(
+                                                    baseBox.centerX * 1000.0,
+                                                    baseBox.centerY * 1000.0,
+                                                    baseBox.centerZ * 1000.0,
+                                                    baseBox.widthX * 1000.0,
+                                                    baseBox.heightY * 1000.0,
+                                                    baseBox.depthZ * 1000.0,
+                                                    committedBox.centerX * 1000.0,
+                                                    committedBox.centerY * 1000.0,
+                                                    committedBox.centerZ * 1000.0,
+                                                    committedBox.widthX * 1000.0,
+                                                    committedBox.heightY * 1000.0,
+                                                    committedBox.depthZ * 1000.0
+                                                )
+                                            } else if (selSingle != null) {
+                                                currentOnCommitUniversalScale(
+                                                    selSingle.id,
+                                                    committedBox.widthX * 1000.0,
+                                                    committedBox.heightY * 1000.0,
+                                                    committedBox.depthZ * 1000.0,
+                                                    committedBox.centerX * 1000.0,
+                                                    committedBox.centerY * 1000.0,
+                                                    committedBox.centerZ * 1000.0
+                                                )
+                                            }
+                                        }
+                                        handle.isRotate -> {
+                                            if (selParts.size > 1 && finalGroupRot != null) {
+                                                currentOnCommitGroupRotate(
+                                                    finalGroupRot.first,
+                                                    finalGroupRot.second,
+                                                    baseBox.centerX * 1000.0,
+                                                    baseBox.centerY * 1000.0,
+                                                    baseBox.centerZ * 1000.0
+                                                )
+                                            } else if (selSingle != null && finalTilt != null) {
+                                                currentOnCommitPartRotate(selSingle.id, finalTilt.rx, finalTilt.ry, finalTilt.rz)
+                                            }
+                                        }
+                                    }
+                                }
+                                true
+                            }
+                            ActiveViewportTouchMode.CAMERA_ORBIT_OR_PAN -> true
+                            ActiveViewportTouchMode.TWO_FINGER_PAN_ZOOM -> true
+                            ActiveViewportTouchMode.NONE -> wasTwoFinger
+                        }
                     }
                     else -> false
                 }
             },
             onGestureListener = rememberOnGestureListener(
+                onLongPress = { motionEvent, node ->
+                    if (touchState.mode == ActiveViewportTouchMode.NONE && !touchState.twoFingerUsed) {
+                        val hitByNode = node?.let { partNodesMap[it] }
+                        val hitByRay = pickPartByRay(cameraNode, motionEvent.x, motionEvent.y, currentPartBindings, currentPartBvh)
+                        val targetId = hitByNode ?: hitByRay
+                        if (targetId != null) {
+                            touchState.longPressTriggered = true
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentOnPartLongPressed(targetId)
+                        }
+                    }
+                },
                 onSingleTapConfirmed = { motionEvent, node ->
-                    val hitByNode = node?.let { partNodesMap[it] }
-                    val hitByRay = pickPartByRay(cameraNode, motionEvent.x, motionEvent.y, partBindings)
-                    currentOnPartTapped(hitByNode ?: hitByRay)
+                    if (!touchState.longPressTriggered) {
+                        val hitByNode = node?.let { partNodesMap[it] }
+                        val hitByRay = pickPartByRay(cameraNode, motionEvent.x, motionEvent.y, currentPartBindings, currentPartBvh)
+                        currentOnPartTapped(hitByNode ?: hitByRay)
+                    }
                 },
                 onDoubleTap = { motionEvent, node ->
                     val hitByNode = node?.let { partNodesMap[it] }
-                    val hitByRay = pickPartByRay(cameraNode, motionEvent.x, motionEvent.y, partBindings)
+                    val hitByRay = pickPartByRay(cameraNode, motionEvent.x, motionEvent.y, currentPartBindings, currentPartBvh)
                     val targetId = hitByNode ?: hitByRay
                     if (targetId != null) {
                         currentOnPartTapped(targetId)
-                        val binding = partBindings.firstOrNull { it.part.id == targetId }
+                        val binding = currentPartBindings.firstOrNull { it.part.id == targetId }
                         if (binding != null) {
                             val center = Float3(binding.worldX, binding.worldY, binding.worldZ)
                             val partMax = maxOf(binding.boxW, binding.boxH, binding.boxD).coerceAtLeast(0.18f)
@@ -881,29 +2652,18 @@ fun SceneView3DViewport(
                             cameraNode.transform = cameraManipulator.getTransform()
                         }
                     } else {
-                        cameraManipulator.resetToPreset(cameraPreset, maxDimM, centerY)
+                        cameraManipulator.resetToPreset(currentCameraPreset, currentMaxDimM, currentCenterY)
                         cameraNode.transform = cameraManipulator.getTransform()
                     }
                 }
             )
         )
 
-        // Desktop-style Window-Edge Resize Interactive Overlay
+        // Desktop-style Window-Edge Resize Visual Overlay (pure visual; touches fall through cleanly to Scene)
         if (isEdgeEditMode && viewportSize.width > 10 && viewportSize.height > 10) {
             val activeBox = if (activeDragFace != null) previewBox else baseEditBox
             val vpW = viewportSize.width.toFloat()
             val vpH = viewportSize.height.toFloat()
-
-            fun projectWorldToPx(worldPos: Float3): Offset? {
-                return try {
-                    val uv = cameraNode.worldToView(worldPos)
-                    val sx = uv.x * vpW
-                    val sy = (1f - uv.y) * vpH
-                    if (sx.isNaN() || sy.isNaN() || !sx.isFinite() || !sy.isFinite()) null else Offset(sx, sy)
-                } catch (_: Throwable) {
-                    null
-                }
-            }
 
             // Force periodic recompute tied to frame ticks so handles follow orbit/pan/zoom smoothly
             val frameTick = projectedTick
@@ -916,92 +2676,7 @@ fun SceneView3DViewport(
                 }
             }
 
-            val hitRadiusPx = with(LocalDensity.current) { 30.dp.toPx() }
-            val currentMinDimM = if (selectedPartForResize != null) 0.015f else 0.15f
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(baseEditBox, selectedPartForResize?.id, isEdgeEditMode, vpW, vpH) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val nearest = ResizeEdgeFace.entries
-                                .mapNotNull { face ->
-                                    val pt = projectWorldToPx(previewBox.faceCenter(face)) ?: return@mapNotNull null
-                                    val dist = hypot(down.position.x - pt.x, down.position.y - pt.y)
-                                    Triple(face, pt, dist)
-                                }
-                                .filter { it.third <= hitRadiusPx }
-                                .minByOrNull { it.third }
-
-                            if (nearest == null) {
-                                // Do NOT consume down/drags outside handles so 1-finger orbit / 2-finger pan pass through cleanly!
-                                return@awaitEachGesture
-                            }
-
-                            val draggedFace = nearest.first
-                            activeDragFace = draggedFace
-                            val startBox = previewBox
-                            down.consume()
-
-                            var totalScreenDx = 0f
-                            var totalScreenDy = 0f
-
-                            // Compute 2D projection of unit outward 3D axis vector around the face center
-                            val fCenter = startBox.faceCenter(draggedFace)
-                            val p0 = projectWorldToPx(fCenter)
-                            val stepWorld = 0.25f
-                            val p1 = projectWorldToPx(fCenter + draggedFace.axis * stepWorld)
-
-                            val pointerId = down.id
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                                if (!change.pressed) {
-                                    change.consume()
-                                    break
-                                }
-                                val delta = change.position - change.previousPosition
-                                if (delta != Offset.Zero) {
-                                    change.consume()
-                                    totalScreenDx += delta.x
-                                    totalScreenDy += delta.y
-
-                                    val worldDeltaMeters = if (p0 != null && p1 != null) {
-                                        val ax = p1.x - p0.x
-                                        val ay = p1.y - p0.y
-                                        val axLen = hypot(ax, ay)
-                                        if (axLen > 4f) {
-                                            val projPx = (totalScreenDx * (ax / axLen)) + (totalScreenDy * (ay / axLen))
-                                            (projPx / axLen) * stepWorld
-                                        } else {
-                                            0f
-                                        }
-                                    } else 0f
-
-                                    previewBox = applyEdgeResizeDelta(
-                                        startBox = startBox,
-                                        face = draggedFace,
-                                        deltaMeters = worldDeltaMeters,
-                                        minSizeM = currentMinDimM
-                                    )
-                                }
-                            }
-
-                            val committed = previewBox
-                            activeDragFace = null
-                            currentOnCommitEdgeResize(
-                                selectedPartForResize?.id,
-                                committed.widthX * 1000.0,
-                                committed.heightY * 1000.0,
-                                committed.depthZ * 1000.0,
-                                committed.centerX * 1000.0,
-                                committed.centerY * 1000.0,
-                                committed.centerZ * 1000.0
-                            )
-                        }
-                    }
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val edgePairs = listOf(
                         0 to 1, 1 to 2, 2 to 3, 3 to 0,
@@ -1070,20 +2745,9 @@ fun SceneView3DViewport(
                     }
                 }
             }
-        } else if (isMovePartMode && selectedPartForResize != null && viewportSize.width > 10 && viewportSize.height > 10) {
+        } else if (isMovePartMode && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
             val vpW = viewportSize.width.toFloat()
             val vpH = viewportSize.height.toFloat()
-
-            fun projectWorldToPxMove(worldPos: Float3): Offset? {
-                return try {
-                    val uv = cameraNode.worldToView(worldPos)
-                    val sx = uv.x * vpW
-                    val sy = (1f - uv.y) * vpH
-                    if (sx.isNaN() || sy.isNaN() || !sx.isFinite() || !sy.isFinite()) null else Offset(sx, sy)
-                } catch (_: Throwable) {
-                    null
-                }
-            }
 
             val movedBox = BoxMeters(
                 minX = baseEditBox.minX + movePreviewOffsetM.x,
@@ -1098,162 +2762,22 @@ fun SceneView3DViewport(
             val frameTick = projectedTick
 
             val projectedCorners = remember(frameTick, movedBox, vpW, vpH) {
-                movedBox.corners().map { projectWorldToPxMove(it) }
+                movedBox.corners().map { projectWorldToPx(it) }
             }
             val centerPx = remember(frameTick, gizmoOrigin, vpW, vpH) {
-                projectWorldToPxMove(gizmoOrigin)
+                projectWorldToPx(gizmoOrigin)
             }
             val tipPxMap = remember(frameTick, gizmoOrigin, armM, vpW, vpH) {
                 mapOf(
-                    MoveAxisHandle.X to projectWorldToPxMove(gizmoOrigin + Float3(armM, 0f, 0f)),
-                    MoveAxisHandle.Y to projectWorldToPxMove(gizmoOrigin + Float3(0f, armM, 0f)),
-                    MoveAxisHandle.Z to projectWorldToPxMove(gizmoOrigin + Float3(0f, 0f, armM))
+                    MoveAxisHandle.X to projectWorldToPx(gizmoOrigin + Float3(armM, 0f, 0f)),
+                    MoveAxisHandle.Y to projectWorldToPx(gizmoOrigin + Float3(0f, armM, 0f)),
+                    MoveAxisHandle.Z to projectWorldToPx(gizmoOrigin + Float3(0f, 0f, armM))
                 )
             }
 
-            val hitRadiusPx = with(LocalDensity.current) { 32.dp.toPx() }
-            val minCenterY = baseEditBox.heightY * 0.5f
-
             val gizmoTextMeasurer = rememberTextMeasurer()
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(selectedPartForResize.id, baseEditBox, isMovePartMode, vpW, vpH) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val curOrigin = Float3(
-                                baseEditBox.centerX + movePreviewOffsetM.x,
-                                baseEditBox.centerY + movePreviewOffsetM.y,
-                                baseEditBox.centerZ + movePreviewOffsetM.z
-                            )
-                            val curArmM = (cameraManipulator.distance * 0.22f).coerceIn(0.16f, 0.58f)
-                            val candidates = buildList {
-                                projectWorldToPxMove(curOrigin)?.let {
-                                    add(MoveAxisHandle.FREE_XZ to hypot(down.position.x - it.x, down.position.y - it.y))
-                                }
-                                listOf(MoveAxisHandle.X, MoveAxisHandle.Y, MoveAxisHandle.Z).forEach { h ->
-                                    val axis = h.axis ?: return@forEach
-                                    projectWorldToPxMove(curOrigin + axis * curArmM)?.let {
-                                        add(h to hypot(down.position.x - it.x, down.position.y - it.y))
-                                    }
-                                    projectWorldToPxMove(curOrigin + axis * (curArmM * 0.65f))?.let {
-                                        add(h to hypot(down.position.x - it.x, down.position.y - it.y))
-                                    }
-                                    projectWorldToPxMove(curOrigin + axis * (curArmM * 0.35f))?.let {
-                                        add(h to hypot(down.position.x - it.x, down.position.y - it.y))
-                                    }
-                                }
-                            }
-                            val nearest = candidates
-                                .filter { it.second <= hitRadiusPx }
-                                .minByOrNull { it.second }
-
-                            if (nearest == null) {
-                                // Let 1-finger orbit & 2-finger pan/zoom pass through freely
-                                return@awaitEachGesture
-                            }
-
-                            val draggedHandle = nearest.first
-                            activeMoveHandle = draggedHandle
-                            val startOffset = movePreviewOffsetM
-                            down.consume()
-
-                            var totalScreenDx = 0f
-                            var totalScreenDy = 0f
-                            val stepWorld = 0.25f
-                            val p0 = projectWorldToPxMove(curOrigin)
-                            val pxEnd = projectWorldToPxMove(curOrigin + Float3(stepWorld, 0f, 0f))
-                            val pyEnd = projectWorldToPxMove(curOrigin + Float3(0f, stepWorld, 0f))
-                            val pzEnd = projectWorldToPxMove(curOrigin + Float3(0f, 0f, stepWorld))
-
-                            val pointerId = down.id
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                                if (!change.pressed) {
-                                    change.consume()
-                                    break
-                                }
-                                val delta = change.position - change.previousPosition
-                                if (delta != Offset.Zero) {
-                                    change.consume()
-                                    totalScreenDx += delta.x
-                                    totalScreenDy += delta.y
-
-                                    val worldDelta: Float3 = when (draggedHandle) {
-                                        MoveAxisHandle.X -> {
-                                            val d = if (p0 != null && pxEnd != null) {
-                                                val ax = pxEnd.x - p0.x
-                                                val ay = pxEnd.y - p0.y
-                                                val len = hypot(ax, ay)
-                                                if (len > 4f) ((totalScreenDx * (ax / len) + totalScreenDy * (ay / len)) / len) * stepWorld else 0f
-                                            } else 0f
-                                            Float3(d, 0f, 0f)
-                                        }
-                                        MoveAxisHandle.Y -> {
-                                            val d = if (p0 != null && pyEnd != null) {
-                                                val ax = pyEnd.x - p0.x
-                                                val ay = pyEnd.y - p0.y
-                                                val len = hypot(ax, ay)
-                                                if (len > 4f) ((totalScreenDx * (ax / len) + totalScreenDy * (ay / len)) / len) * stepWorld else 0f
-                                            } else 0f
-                                            Float3(0f, d, 0f)
-                                        }
-                                        MoveAxisHandle.Z -> {
-                                            val d = if (p0 != null && pzEnd != null) {
-                                                val ax = pzEnd.x - p0.x
-                                                val ay = pzEnd.y - p0.y
-                                                val len = hypot(ax, ay)
-                                                if (len > 4f) ((totalScreenDx * (ax / len) + totalScreenDy * (ay / len)) / len) * stepWorld else 0f
-                                            } else 0f
-                                            Float3(0f, 0f, d)
-                                        }
-                                        MoveAxisHandle.FREE_XZ -> {
-                                            if (p0 != null && pxEnd != null && pzEnd != null) {
-                                                val axX = pxEnd.x - p0.x
-                                                val axY = pxEnd.y - p0.y
-                                                val azX = pzEnd.x - p0.x
-                                                val azY = pzEnd.y - p0.y
-                                                val det = axX * azY - axY * azX
-                                                if (abs(det) > 25f) {
-                                                    val dxM = ((totalScreenDx * azY - totalScreenDy * azX) / det) * stepWorld
-                                                    val dzM = ((axX * totalScreenDy - axY * totalScreenDx) / det) * stepWorld
-                                                    Float3(dxM, 0f, dzM)
-                                                } else {
-                                                    val lenX = hypot(axX, axY).coerceAtLeast(4f)
-                                                    val lenZ = hypot(azX, azY).coerceAtLeast(4f)
-                                                    val dxM = ((totalScreenDx * (axX / lenX) + totalScreenDy * (axY / lenX)) / lenX) * stepWorld
-                                                    val dzM = ((totalScreenDx * (azX / lenZ) + totalScreenDy * (azY / lenZ)) / lenZ) * stepWorld
-                                                    Float3(dxM, 0f, dzM)
-                                                }
-                                            } else Float3(0f, 0f, 0f)
-                                        }
-                                    }
-
-                                    val nextY = (baseEditBox.centerY + startOffset.y + worldDelta.y)
-                                        .coerceAtLeast(minCenterY) - baseEditBox.centerY
-                                    movePreviewOffsetM = Float3(
-                                        startOffset.x + worldDelta.x,
-                                        nextY,
-                                        startOffset.z + worldDelta.z
-                                    )
-                                }
-                            }
-
-                            val finalOffset = movePreviewOffsetM
-                            activeMoveHandle = null
-                            movePreviewOffsetM = Float3(0f, 0f, 0f)
-                            currentOnCommitPartMove(
-                                selectedPartForResize.id,
-                                selectedPartForResize.positionMm.x + finalOffset.x * 1000.0,
-                                (selectedPartForResize.positionMm.y + finalOffset.y * 1000.0)
-                                    .coerceAtLeast(baseEditBox.heightY * 500.0),
-                                selectedPartForResize.positionMm.z + finalOffset.z * 1000.0
-                            )
-                        }
-                    }
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val edgePairs = listOf(
                         0 to 1, 1 to 2, 2 to 3, 3 to 0,
@@ -1305,7 +2829,6 @@ fun SceneView3DViewport(
                                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
                                 )
                             } else {
-                                // Subtle negative tail stub for clearer 3D orientation
                                 drawLine(
                                     color = handle.color.copy(alpha = 0.42f),
                                     start = Offset(origin.x - dx * 0.25f, origin.y - dy * 0.25f),
@@ -1319,7 +2842,6 @@ fun SceneView3DViewport(
                             val headHalfW = if (isActive) 9.5.dp.toPx() else 8.dp.toPx()
                             val shaftEnd = Offset(tip.x - ux * (headLen * 0.72f), tip.y - uy * (headLen * 0.72f))
 
-                            // White halo + colored shaft
                             drawLine(
                                 color = Color.White.copy(alpha = 0.85f),
                                 start = origin,
@@ -1333,7 +2855,6 @@ fun SceneView3DViewport(
                                 strokeWidth = if (isActive) 7.5f else 5.5f
                             )
 
-                            // Crisp 3D triangular arrowhead
                             val arrowPath = androidx.compose.ui.graphics.Path().apply {
                                 moveTo(tip.x, tip.y)
                                 lineTo(
@@ -1353,7 +2874,6 @@ fun SceneView3DViewport(
                                 style = Stroke(width = 2.dp.toPx())
                             )
 
-                            // Axis badge pill ("X", "Y", "Z") just past tip
                             val labelCenter = Offset(tip.x + ux * 15.dp.toPx(), tip.y + uy * 15.dp.toPx())
                             val badgeR = if (isActive) 11.dp.toPx() else 9.5.dp.toPx()
                             drawCircle(color = Color.White, radius = badgeR + 1.5.dp.toPx(), center = labelCenter)
@@ -1371,7 +2891,6 @@ fun SceneView3DViewport(
                             )
                         }
 
-                        // Center XZ plane diamond + circle handle
                         val centerRadius = if (activeMoveHandle == MoveAxisHandle.FREE_XZ) 19.dp.toPx() else 14.dp.toPx()
                         drawCircle(color = Color.White, radius = centerRadius + 2.dp.toPx(), center = origin)
                         drawCircle(color = MoveAxisHandle.FREE_XZ.color, radius = centerRadius, center = origin)
@@ -1391,13 +2910,21 @@ fun SceneView3DViewport(
                     val dxMm = movePreviewOffsetM.x * 1000.0
                     val dyMm = movePreviewOffsetM.y * 1000.0
                     val dzMm = movePreviewOffsetM.z * 1000.0
-                    val xMm = selectedPartForResize.positionMm.x + dxMm
-                    val yMm = (selectedPartForResize.positionMm.y + dyMm)
-                        .coerceAtLeast(baseEditBox.heightY * 500.0)
-                    val zMm = selectedPartForResize.positionMm.z + dzMm
-                    val xStr = UnitConverter.format(xMm, unitSystem)
-                    val yStr = UnitConverter.format(yMm, unitSystem)
-                    val zStr = UnitConverter.format(zMm, unitSystem)
+                    val readoutText = if (selectedPartsList.size > 1) {
+                        val dxStr = UnitConverter.format(dxMm, unitSystem)
+                        val dyStr = UnitConverter.format(dyMm, unitSystem)
+                        val dzStr = UnitConverter.format(dzMm, unitSystem)
+                        "Group (${selectedPartsList.size}) ${handle.label}: ΔX $dxStr • ΔY $dyStr • ΔZ $dzStr"
+                    } else {
+                        val single = selectedPartsList.first()
+                        val xMm = single.positionMm.x + dxMm
+                        val yMm = (single.positionMm.y + dyMm).coerceAtLeast(baseEditBox.heightY * 500.0)
+                        val zMm = single.positionMm.z + dzMm
+                        val xStr = UnitConverter.format(xMm, unitSystem)
+                        val yStr = UnitConverter.format(yMm, unitSystem)
+                        val zStr = UnitConverter.format(zMm, unitSystem)
+                        "${handle.label}:  X $xStr  •  Y $yStr  •  Z $zStr"
+                    }
                     Surface(
                         color = Color(0xFF1F2937).copy(alpha = 0.92f),
                         shape = RoundedCornerShape(12.dp),
@@ -1406,7 +2933,165 @@ fun SceneView3DViewport(
                             .padding(bottom = liveReadoutBottomOffset)
                     ) {
                         Text(
-                            text = "${handle.label}:  X $xStr  •  Y $yStr  •  Z $zStr",
+                            text = readoutText,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        } else if (isRotatePartMode && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
+            val gizmoOrigin = Float3(baseEditBox.centerX, baseEditBox.centerY, baseEditBox.centerZ)
+            val ringRadiusM = (maxOf(baseEditBox.widthX, baseEditBox.heightY, baseEditBox.depthZ) * 0.65f)
+                .coerceIn(0.14f, 0.45f)
+            val frameTick = projectedTick
+            val shownTilt = if (selectedPartsList.size == 1 && selectedPartForResize != null) {
+                rotatePreviewTilt ?: selectedPartForResize.tiltRotationDeg
+            } else {
+                val gp = groupRotatePreview
+                if (gp != null) {
+                    when (gp.first) {
+                        StudioArrayAxis.X -> RotationDeg(rx = gp.second)
+                        StudioArrayAxis.Y -> RotationDeg(ry = gp.second)
+                        StudioArrayAxis.Z -> RotationDeg(rz = gp.second)
+                    }
+                } else RotationDeg()
+            }
+            val rotQuat = FreeDesignEngine.eulerDegToQuat(shownTilt.rx, shownTilt.ry, shownTilt.rz)
+
+            @Suppress("UNUSED_EXPRESSION")
+            frameTick
+
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val steps = 28
+                fun drawAxisRing(axis: StudioArrayAxis, color: Color, localPt: (Double) -> Triple<Double, Double, Double>) {
+                    val isActive = activeRotAxis == axis
+                    var prev: Offset? = null
+                    for (i in 0..steps) {
+                        val a = (i.toDouble() / steps) * 2.0 * PI
+                        val (lx, ly, lz) = localPt(a)
+                        val rVec = FreeDesignEngine.rotateVecByQuat(rotQuat, lx, ly, lz)
+                        val wp = Float3(
+                            gizmoOrigin.x + rVec.x.toFloat(),
+                            gizmoOrigin.y + rVec.y.toFloat(),
+                            gizmoOrigin.z + rVec.z.toFloat()
+                        )
+                        val cur = projectWorldToPx(wp)
+                        if (prev != null && cur != null) {
+                            drawLine(
+                                color = if (isActive) Color(0xFFE8A33D) else color.copy(alpha = 0.80f),
+                                start = prev!!,
+                                end = cur,
+                                strokeWidth = if (isActive) 6.5f else 4.0f
+                            )
+                        }
+                        prev = cur
+                    }
+                }
+                val r = ringRadiusM.toDouble()
+                drawAxisRing(StudioArrayAxis.X, Color(0xFFEF4444)) { a -> Triple(0.0, r * cos(a), r * sin(a)) }
+                drawAxisRing(StudioArrayAxis.Y, Color(0xFF16A34A)) { a -> Triple(r * cos(a), 0.0, r * sin(a)) }
+                drawAxisRing(StudioArrayAxis.Z, Color(0xFF2563EB)) { a -> Triple(r * cos(a), r * sin(a), 0.0) }
+            }
+
+            Surface(
+                color = Color(0xFF1F2937).copy(alpha = 0.90f),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = liveReadoutBottomOffset)
+            ) {
+                val label = if (selectedPartsList.size > 1) {
+                    val gp = groupRotatePreview
+                    if (gp != null) "Group (${selectedPartsList.size}) Rotate ${gp.first.name}: ${gp.second.roundToInt()}°"
+                    else "Group (${selectedPartsList.size}) Rotate: Drag X/Y/Z ring"
+                } else {
+                    "Rotate: X ${shownTilt.rx.roundToInt()}° • Y ${shownTilt.ry.roundToInt()}° • Z ${shownTilt.rz.roundToInt()}°"
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        } else if (isTransformGizmoMode && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
+            val activeHandle = activeUniversalHandle
+            val shownBox = when {
+                activeHandle?.isScale == true -> previewBox
+                else -> BoxMeters(
+                    minX = baseEditBox.minX + movePreviewOffsetM.x,
+                    maxX = baseEditBox.maxX + movePreviewOffsetM.x,
+                    minY = (baseEditBox.minY + movePreviewOffsetM.y).coerceAtLeast(0f),
+                    maxY = (baseEditBox.maxY + movePreviewOffsetM.y).coerceAtLeast(baseEditBox.heightY),
+                    minZ = baseEditBox.minZ + movePreviewOffsetM.z,
+                    maxZ = baseEditBox.maxZ + movePreviewOffsetM.z
+                )
+            }
+            val gizmoOrigin = Float3(shownBox.centerX, shownBox.centerY, shownBox.centerZ)
+            val armM = (cameraManipulator.distance * 0.24f).coerceIn(0.18f, 0.72f)
+            val frameTick = projectedTick
+            val gizmoTextMeasurer = rememberTextMeasurer()
+
+            @Suppress("UNUSED_EXPRESSION")
+            frameTick
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawUniversalTransformGizmo(
+                        origin = gizmoOrigin,
+                        armM = armM,
+                        activeHandle = activeHandle,
+                        textMeasurer = gizmoTextMeasurer,
+                        project = ::projectWorldToPx
+                    )
+                }
+
+                activeHandle?.let { h ->
+                    val readoutText = when {
+                        h.isMove -> {
+                            val dxMm = movePreviewOffsetM.x * 1000.0
+                            val dyMm = movePreviewOffsetM.y * 1000.0
+                            val dzMm = movePreviewOffsetM.z * 1000.0
+                            if (selectedPartsList.size > 1) {
+                                "${h.label} (${selectedPartsList.size}): ΔX ${UnitConverter.format(dxMm, unitSystem)} • ΔY ${UnitConverter.format(dyMm, unitSystem)} • ΔZ ${UnitConverter.format(dzMm, unitSystem)}"
+                            } else {
+                                val single = selectedPartsList.first()
+                                val xMm = single.positionMm.x + dxMm
+                                val yMm = (single.positionMm.y + dyMm).coerceAtLeast(baseEditBox.heightY * 500.0)
+                                val zMm = single.positionMm.z + dzMm
+                                "${h.label}:  X ${UnitConverter.format(xMm, unitSystem)}  •  Y ${UnitConverter.format(yMm, unitSystem)}  •  Z ${UnitConverter.format(zMm, unitSystem)}"
+                            }
+                        }
+                        h.isScale -> {
+                            val wStr = UnitConverter.format(shownBox.widthX * 1000.0, unitSystem)
+                            val hStr = UnitConverter.format(shownBox.heightY * 1000.0, unitSystem)
+                            val dStr = UnitConverter.format(shownBox.depthZ * 1000.0, unitSystem)
+                            "${h.label}:  W $wStr × H $hStr × D $dStr"
+                        }
+                        else -> {
+                            if (selectedPartsList.size > 1) {
+                                val gp = groupRotatePreview
+                                "${h.label} (${selectedPartsList.size}): ${gp?.second?.roundToInt() ?: 0}°"
+                            } else {
+                                val t = rotatePreviewTilt ?: selectedPartsList.first().tiltRotationDeg
+                                "${h.label}: X ${t.rx.roundToInt()}° • Y ${t.ry.roundToInt()}° • Z ${t.rz.roundToInt()}°"
+                            }
+                        }
+                    }
+                    Surface(
+                        color = Color(0xFF1F2937).copy(alpha = 0.92f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = liveReadoutBottomOffset)
+                            .testTag("universal_gizmo_live_readout")
+                    ) {
+                        Text(
+                            text = readoutText,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
@@ -1417,25 +3102,103 @@ fun SceneView3DViewport(
             }
         }
 
-        if (showDimensions) {
-            val wLabel = UnitConverter.format(design.spec.overallWidthMm, unitSystem)
-            val hLabel = UnitConverter.format(design.spec.overallHeightMm, unitSystem)
-            val dLabel = UnitConverter.format(design.spec.overallDepthMm, unitSystem)
+        // Marquee Selection Box Overlay (isolated child composable powered by BVH query & O(K) dot draw)
+        MarqueeSelectionOverlay(
+            isMultiSelectMode = isMultiSelectMode,
+            startState = marqueeStartState,
+            endState = marqueeEndState,
+            bindings = partBindings,
+            liveReadoutBottomOffset = liveReadoutBottomOffset,
+            project = ::projectWorldToPx,
+            collectHitIndices = ::collectMarqueePartIndices
+        )
 
-            Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                shape = RoundedCornerShape(10.dp),
-                tonalElevation = 2.dp,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp)
-            ) {
-                Text(
-                    text = "W: $wLabel  |  H: $hLabel  |  D: $dLabel",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
+        // Wireframe Mode: 2D Dimension Pill Badges for Chool Joints
+        if (isWireframeMode && choolBindings.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
+            val vpW = viewportSize.width.toFloat()
+            val vpH = viewportSize.height.toFloat()
+            val choolMeasurer = rememberTextMeasurer()
+            val choolFrameTick = projectedTick
+            val choolBadgeLabelPrefix = stringResource(R.string.chool_wireframe_badge)
+
+            fun projectChoolPt(worldPos: Float3): Offset? {
+                return try {
+                    val uv = cameraNode.worldToView(worldPos)
+                    val sx = uv.x * vpW
+                    val sy = (1f - uv.y) * vpH
+                    if (sx.isNaN() || sy.isNaN() || !sx.isFinite() || !sy.isFinite()) null else Offset(sx, sy)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+
+            @Suppress("UNUSED_EXPRESSION")
+            choolFrameTick
+
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val shoulderDash = PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f)
+                val placedBadgeCenters = mutableListOf<Offset>()
+                val candidateBindings = choolBindings.sortedByDescending { cb ->
+                    val j = cb.joint
+                    if (j.tenonPartId == selectedPartId || j.mortisePartId == selectedPartId) 1 else 0
+                }
+
+                candidateBindings.forEach { cb ->
+                    val joint = cb.joint
+                    val isSelectedJoint = joint.tenonPartId in effectiveSelectedIds || joint.mortisePartId in effectiveSelectedIds
+                    val lineColor = when {
+                        isSelectedJoint -> Color(0xFFEA580C)
+                        joint.jointType == ChoolJointType.MORTISE_TENON -> Color(0xFFD97706)
+                        else -> Color(0xFF0EA5E9)
+                    }
+
+                    val cPx = projectChoolPt(Float3(cb.worldX, cb.worldY, cb.worldZ))
+                    if (cPx != null &&
+                        cPx.x in 30f..(vpW - 30f) &&
+                        cPx.y in 60f..(vpH - 60f) &&
+                        placedBadgeCenters.size < 8 &&
+                        placedBadgeCenters.none { hypot(it.x - cPx.x, it.y - cPx.y) < 110f }
+                    ) {
+                        placedBadgeCenters += cPx
+                        val dTxt = UnitConverter.format(joint.tenonDepthMm, unitSystem)
+                        val wTxt = UnitConverter.format(joint.tenonWidthMm, unitSystem)
+                        val tTxt = UnitConverter.format(joint.tenonThicknessMm, unitSystem)
+                        val badgeText = "$choolBadgeLabelPrefix $dTxt×$wTxt×$tTxt"
+                        val measured = choolMeasurer.measure(
+                            text = AnnotatedString(badgeText),
+                            style = TextStyle(
+                                color = Color.White,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                        val padH = 5.dp.toPx()
+                        val padV = 2.5.dp.toPx()
+                        val bw = measured.size.width + padH * 2f
+                        val bh = measured.size.height + padV * 2f
+                        val badgeX = (cPx.x - bw * 0.5f).coerceIn(8f, (vpW - bw - 8f).coerceAtLeast(8f))
+                        val badgeY = (cPx.y - bh - 12f).coerceIn(48f, (vpH - bh - 48f).coerceAtLeast(48f))
+
+                        drawLine(
+                            color = lineColor.copy(alpha = 0.85f),
+                            start = cPx,
+                            end = Offset(badgeX + bw * 0.5f, badgeY + bh),
+                            strokeWidth = 2f,
+                            pathEffect = shoulderDash
+                        )
+                        drawCircle(color = lineColor, radius = 3.5.dp.toPx(), center = cPx)
+                        drawRoundRect(
+                            color = Color(0xFF1F2937).copy(alpha = 0.88f),
+                            topLeft = Offset(badgeX, badgeY),
+                            size = androidx.compose.ui.geometry.Size(bw, bh),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                        )
+                        drawText(
+                            textLayoutResult = measured,
+                            topLeft = Offset(badgeX + padH, badgeY + padV)
+                        )
+                    }
+                }
             }
         }
 
@@ -1476,17 +3239,218 @@ private fun applyEdgeResizeDelta(
     }
 }
 
+@Composable
+private fun BoxScope.MarqueeSelectionOverlay(
+    isMultiSelectMode: Boolean,
+    startState: State<Offset?>,
+    endState: State<Offset?>,
+    bindings: List<PartNodeBinding>,
+    liveReadoutBottomOffset: Dp,
+    project: (Float3) -> Offset?,
+    collectHitIndices: (Offset, Offset) -> List<Int>
+) {
+    if (!isMultiSelectMode) return
+    val mStart = startState.value ?: return
+    val mEnd = endState.value ?: return
+    val previewHitIndices = remember(mStart, mEnd, bindings) {
+        collectHitIndices(mStart, mEnd)
+    }
+    val left = min(mStart.x, mEnd.x)
+    val top = min(mStart.y, mEnd.y)
+    val w = (max(mStart.x, mEnd.x) - left).coerceAtLeast(2f)
+    val h = (max(mStart.y, mEnd.y) - top).coerceAtLeast(2f)
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawRect(
+            color = Color(0xFF0EA5E9).copy(alpha = 0.16f),
+            topLeft = Offset(left, top),
+            size = androidx.compose.ui.geometry.Size(w, h)
+        )
+        drawRect(
+            color = Color(0xFF38BDF8),
+            topLeft = Offset(left, top),
+            size = androidx.compose.ui.geometry.Size(w, h),
+            style = Stroke(
+                width = 3.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 10f), 0f)
+            )
+        )
+        for (i in previewHitIndices.indices) {
+            val b = bindings.getOrNull(previewHitIndices[i]) ?: continue
+            project(Float3(b.worldX, b.worldY, b.worldZ))?.let { c ->
+                drawCircle(color = Color.White, radius = 8.dp.toPx(), center = c)
+                drawCircle(color = Color(0xFFFF7A00), radius = 5.5.dp.toPx(), center = c)
+            }
+        }
+    }
+    Surface(
+        color = Color(0xFF0F172A).copy(alpha = 0.90f),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = liveReadoutBottomOffset)
+    ) {
+        Text(
+            text = "Box Select: ${previewHitIndices.size} items",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
+    }
+}
+
 private class PartNodeBinding(
     val node: Node,
+    var highlightNode: Node? = null,
+    var isSelected: Boolean = false,
+    var decalNodes: List<Node> = emptyList(),
     val part: WoodPart,
     val boxW: Float,
     val boxH: Float,
     val boxD: Float,
+    val bodyW: Float = boxW,
+    val bodyH: Float = boxH,
+    val bodyD: Float = boxD,
+    val baseColorHex: Long = 0xFFD2A679L,
+    val bodyLocalOffsetM: Float3 = Float3(0f, 0f, 0f),
     var worldX: Float = 0f,
     var worldY: Float = 0f,
     var worldZ: Float = 0f,
-    var rotYDeg: Float = 0f
+    var rotYDeg: Float = 0f,
+    var totalQuat: FreeDesignEngine.Quat4 = FreeDesignEngine.Quat4(0f, 0f, 0f, 1f)
 )
+
+private class ChoolNodeBinding(
+    val node: Node,
+    val shoulderNode: Node? = null,
+    val outlineNode: Node? = null,
+    val joint: FrameChoolJoint,
+    val tenonPart: WoodPart,
+    val localOffsetM: Float3,
+    var worldX: Float = 0f,
+    var worldY: Float = 0f,
+    var worldZ: Float = 0f
+)
+
+private class MortiseNodeBinding(
+    val node: Node,
+    val rimNode: Node? = null,
+    val joint: FrameChoolJoint,
+    val mortisePart: WoodPart,
+    val localOffsetM: Float3
+)
+
+private fun addDashedSegment3D(
+    vertices: MutableList<Geometry.Vertex>,
+    indices: MutableList<Int>,
+    start: Float3,
+    end: Float3,
+    dashLenM: Float = 0.007f,
+    gapLenM: Float = 0.0045f
+) {
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val dz = end.z - start.z
+    val total = sqrt(dx * dx + dy * dy + dz * dz)
+    if (total < 1e-4f) return
+    val step = (dashLenM + gapLenM).coerceAtLeast(0.002f)
+    val ux = dx / total
+    val uy = dy / total
+    val uz = dz / total
+    var t = 0f
+    while (t < total) {
+        val tEnd = min(t + dashLenM, total)
+        val baseIdx = vertices.size
+        vertices.add(Geometry.Vertex(position = Float3(start.x + ux * t, start.y + uy * t, start.z + uz * t)))
+        vertices.add(Geometry.Vertex(position = Float3(start.x + ux * tEnd, start.y + uy * tEnd, start.z + uz * tEnd)))
+        indices.add(baseIdx)
+        indices.add(baseIdx + 1)
+        t += step
+    }
+}
+
+private fun buildDashedChoolBoxGeometry(
+    engine: Engine,
+    widthM: Float,
+    heightM: Float,
+    depthM: Float
+): Geometry {
+    val hx = (widthM * 0.5f).coerceAtLeast(0.002f)
+    val hy = (heightM * 0.5f).coerceAtLeast(0.002f)
+    val hz = (depthM * 0.5f).coerceAtLeast(0.002f)
+    val c = arrayOf(
+        Float3(-hx, -hy, -hz),
+        Float3(hx, -hy, -hz),
+        Float3(hx, hy, -hz),
+        Float3(-hx, hy, -hz),
+        Float3(-hx, -hy, hz),
+        Float3(hx, -hy, hz),
+        Float3(hx, hy, hz),
+        Float3(-hx, hy, hz)
+    )
+    val pairs = arrayOf(
+        0 to 1, 1 to 2, 2 to 3, 3 to 0,
+        4 to 5, 5 to 6, 6 to 7, 7 to 4,
+        0 to 4, 1 to 5, 2 to 6, 3 to 7
+    )
+    val vertices = ArrayList<Geometry.Vertex>(96)
+    val indices = ArrayList<Int>(96)
+    pairs.forEach { (i, j) ->
+        addDashedSegment3D(vertices, indices, c[i], c[j])
+    }
+    return Geometry.Builder(RenderableManager.PrimitiveType.LINES)
+        .vertices(vertices)
+        .indices(indices)
+        .build(engine)
+}
+
+private fun buildDashedShoulderRingGeometry(
+    engine: Engine,
+    widthM: Float,
+    heightM: Float,
+    depthM: Float,
+    axis: ChoolCutAxis,
+    directionSign: Float
+): Geometry {
+    val pad = 0.0015f
+    val hx = (widthM * 0.5f).coerceAtLeast(0.002f)
+    val hy = (heightM * 0.5f).coerceAtLeast(0.002f)
+    val hz = (depthM * 0.5f).coerceAtLeast(0.002f)
+    val corners: List<Float3> = when (axis) {
+        ChoolCutAxis.X -> {
+            val sx = if (directionSign > 0f) -hx else hx
+            val py = hy + pad
+            val pz = hz + pad
+            listOf(Float3(sx, -py, -pz), Float3(sx, py, -pz), Float3(sx, py, pz), Float3(sx, -py, pz))
+        }
+        ChoolCutAxis.Y -> {
+            val sy = if (directionSign > 0f) -hy else hy
+            val px = hx + pad
+            val pz = hz + pad
+            listOf(Float3(-px, sy, -pz), Float3(px, sy, -pz), Float3(px, sy, pz), Float3(-px, sy, pz))
+        }
+        ChoolCutAxis.Z -> {
+            val sz = if (directionSign > 0f) -hz else hz
+            val px = hx + pad
+            val py = hy + pad
+            listOf(Float3(-px, -py, sz), Float3(px, -py, sz), Float3(px, py, sz), Float3(-px, py, sz))
+        }
+    }
+    val vertices = ArrayList<Geometry.Vertex>(32)
+    val indices = ArrayList<Int>(32)
+    for (k in 0..3) {
+        addDashedSegment3D(
+            vertices, indices,
+            corners[k], corners[(k + 1) % 4],
+            dashLenM = 0.0045f, gapLenM = 0.0035f
+        )
+    }
+    return Geometry.Builder(RenderableManager.PrimitiveType.LINES)
+        .vertices(vertices)
+        .indices(indices)
+        .build(engine)
+}
 
 private fun buildWireframeBoxGeometry(
     engine: Engine,
@@ -1513,6 +3477,69 @@ private fun buildWireframeBoxGeometry(
         0, 4, 1, 5, 2, 6, 3, 7  // Side edges
     )
     return Geometry.Builder(RenderableManager.PrimitiveType.LINES)
+        .vertices(vertices)
+        .indices(indices)
+        .build(engine)
+}
+
+private fun buildThickSelectionOutlineGeometry(
+    engine: Engine,
+    widthM: Float,
+    heightM: Float,
+    depthM: Float
+): Geometry {
+    val hx = (widthM * 0.5f).coerceAtLeast(0.003f)
+    val hy = (heightM * 0.5f).coerceAtLeast(0.003f)
+    val hz = (depthM * 0.5f).coerceAtLeast(0.003f)
+    val minSide = minOf(widthM, heightM, depthM).coerceAtLeast(0.006f)
+    val r = (minSide * 0.06f).coerceIn(0.0020f, 0.0044f)
+    val pad = 0.0018f
+    val ox = hx + pad
+    val oy = hy + pad
+    val oz = hz + pad
+
+    val vertices = ArrayList<Geometry.Vertex>(12 * 24)
+    val indices = ArrayList<Int>(12 * 36)
+    val uv = Float2(0.5f, 0.5f)
+
+    fun addBoxBar(cx: Float, cy: Float, cz: Float, sx: Float, sy: Float, sz: Float) {
+        fun addFace(c: Float3, right: Float3, up: Float3, n: Float3) {
+            val base = vertices.size
+            vertices.add(Geometry.Vertex(position = c - right - up, normal = n, uvCoordinate = uv))
+            vertices.add(Geometry.Vertex(position = c - right + up, normal = n, uvCoordinate = uv))
+            vertices.add(Geometry.Vertex(position = c + right + up, normal = n, uvCoordinate = uv))
+            vertices.add(Geometry.Vertex(position = c + right - up, normal = n, uvCoordinate = uv))
+            indices.add(base + 3); indices.add(base + 1); indices.add(base + 0)
+            indices.add(base + 3); indices.add(base + 2); indices.add(base + 1)
+        }
+        addFace(Float3(cx, cy, cz + sz), Float3(sx, 0f, 0f), Float3(0f, sy, 0f), Float3(0f, 0f, 1f))
+        addFace(Float3(cx, cy, cz - sz), Float3(-sx, 0f, 0f), Float3(0f, sy, 0f), Float3(0f, 0f, -1f))
+        addFace(Float3(cx + sx, cy, cz), Float3(0f, 0f, -sz), Float3(0f, sy, 0f), Float3(1f, 0f, 0f))
+        addFace(Float3(cx - sx, cy, cz), Float3(0f, 0f, sz), Float3(0f, sy, 0f), Float3(-1f, 0f, 0f))
+        addFace(Float3(cx, cy + sy, cz), Float3(sx, 0f, 0f), Float3(0f, 0f, -sz), Float3(0f, 1f, 0f))
+        addFace(Float3(cx, cy - sy, cz), Float3(sx, 0f, 0f), Float3(0f, 0f, sz), Float3(0f, -1f, 0f))
+    }
+
+    // 4 edges along X
+    for (sy in listOf(-oy, oy)) {
+        for (sz in listOf(-oz, oz)) {
+            addBoxBar(0f, sy, sz, ox + r, r, r)
+        }
+    }
+    // 4 edges along Y
+    for (sx in listOf(-ox, ox)) {
+        for (sz in listOf(-oz, oz)) {
+            addBoxBar(sx, 0f, sz, r, oy + r, r)
+        }
+    }
+    // 4 edges along Z
+    for (sx in listOf(-ox, ox)) {
+        for (sy in listOf(-oy, oy)) {
+            addBoxBar(sx, sy, 0f, r, r, oz + r)
+        }
+    }
+
+    return Geometry.Builder(RenderableManager.PrimitiveType.TRIANGLES)
         .vertices(vertices)
         .indices(indices)
         .build(engine)
@@ -1573,11 +3600,176 @@ private fun buildAxisLineGeometry(
         .build(engine)
 }
 
+private fun populateBvhItemFromBinding(
+    bvh: SpatialBvh,
+    idx: Int,
+    b: PartNodeBinding
+) {
+    val ax = FreeDesignEngine.rotateVecByQuat(b.totalQuat, b.boxW * 0.5, 0.0, 0.0)
+    val ay = FreeDesignEngine.rotateVecByQuat(b.totalQuat, 0.0, b.boxH * 0.5, 0.0)
+    val az = FreeDesignEngine.rotateVecByQuat(b.totalQuat, 0.0, 0.0, b.boxD * 0.5)
+    bvh.setItemObb(
+        itemIdx = idx,
+        worldX = b.worldX,
+        worldY = b.worldY,
+        worldZ = b.worldZ,
+        axX = ax.x.toFloat(), axY = ax.y.toFloat(), axZ = ax.z.toFloat(),
+        ayX = ay.x.toFloat(), ayY = ay.y.toFloat(), ayZ = ay.z.toFloat(),
+        azX = az.x.toFloat(), azY = az.y.toFloat(), azZ = az.z.toFloat()
+    )
+}
+
+private fun ensureFreshBvh(
+    bvh: SpatialBvh?,
+    bindings: List<PartNodeBinding>
+): SpatialBvh? {
+    if (bvh == null || bvh.itemCount != bindings.size) return null
+    if (bvh.isDirty) {
+        for (i in bindings.indices) {
+            populateBvhItemFromBinding(bvh, i, bindings[i])
+        }
+        bvh.refit()
+    }
+    return bvh
+}
+
+private fun extractColumnMajorVpMatrix(
+    cameraNode: CameraNode,
+    outVp: FloatArray
+): Boolean {
+    return try {
+        val vp = cameraNode.cullingProjectionTransform * cameraNode.viewTransform
+        val c0 = vp.x
+        val c1 = vp.y
+        val c2 = vp.z
+        val c3 = vp.w
+        outVp[0] = c0.x; outVp[1] = c0.y; outVp[2] = c0.z; outVp[3] = c0.w
+        outVp[4] = c1.x; outVp[5] = c1.y; outVp[6] = c1.z; outVp[7] = c1.w
+        outVp[8] = c2.x; outVp[9] = c2.y; outVp[10] = c2.z; outVp[11] = c2.w
+        outVp[12] = c3.x; outVp[13] = c3.y; outVp[14] = c3.z; outVp[15] = c3.w
+        outVp[0].isFinite() && outVp[5].isFinite() && outVp[10].isFinite() && outVp[15].isFinite()
+    } catch (_: Throwable) {
+        false
+    }
+}
+
+private fun obbOverlapsScreenRectVp(
+    vp: FloatArray,
+    vpW: Float,
+    vpH: Float,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    b: PartNodeBinding
+): Boolean {
+    val ax = FreeDesignEngine.rotateVecByQuat(b.totalQuat, b.boxW * 0.5, 0.0, 0.0)
+    val ay = FreeDesignEngine.rotateVecByQuat(b.totalQuat, 0.0, b.boxH * 0.5, 0.0)
+    val az = FreeDesignEngine.rotateVecByQuat(b.totalQuat, 0.0, 0.0, b.boxD * 0.5)
+    val axx = ax.x.toFloat(); val axy = ax.y.toFloat(); val axz = ax.z.toFloat()
+    val ayx = ay.x.toFloat(); val ayy = ay.y.toFloat(); val ayz = ay.z.toFloat()
+    val azx = az.x.toFloat(); val azy = az.y.toFloat(); val azz = az.z.toFloat()
+
+    var pMinX = Float.POSITIVE_INFINITY
+    var pMaxX = Float.NEGATIVE_INFINITY
+    var pMinY = Float.POSITIVE_INFINITY
+    var pMaxY = Float.NEGATIVE_INFINITY
+    var anyProj = false
+
+    val m0 = vp[0]; val m4 = vp[4]; val m8 = vp[8]; val m12 = vp[12]
+    val m1 = vp[1]; val m5 = vp[5]; val m9 = vp[9]; val m13 = vp[13]
+    val m3 = vp[3]; val m7 = vp[7]; val m11 = vp[11]; val m15 = vp[15]
+
+    for (i in 0 until 8) {
+        val sx = if ((i and 1) == 0) -1f else 1f
+        val sy = if ((i and 2) == 0) -1f else 1f
+        val sz = if ((i and 4) == 0) -1f else 1f
+        val wx = b.worldX + sx * axx + sy * ayx + sz * azx
+        val wy = b.worldY + sx * axy + sy * ayy + sz * azy
+        val wz = b.worldZ + sx * axz + sy * ayz + sz * azz
+        val cw = m3 * wx + m7 * wy + m11 * wz + m15
+        if (cw > 1e-4f) {
+            val invW = 1f / cw
+            val cx = (m0 * wx + m4 * wy + m8 * wz + m12) * invW
+            val cy = (m1 * wx + m5 * wy + m9 * wz + m13) * invW
+            val px = (cx * 0.5f + 0.5f) * vpW
+            val py = (0.5f - cy * 0.5f) * vpH
+            if (px.isFinite() && py.isFinite()) {
+                anyProj = true
+                if (px < pMinX) pMinX = px
+                if (px > pMaxX) pMaxX = px
+                if (py < pMinY) pMinY = py
+                if (py > pMaxY) pMaxY = py
+            }
+        }
+    }
+    if (!anyProj) {
+        val cw = m3 * b.worldX + m7 * b.worldY + m11 * b.worldZ + m15
+        if (cw > 1e-4f) {
+            val invW = 1f / cw
+            val cx = (m0 * b.worldX + m4 * b.worldY + m8 * b.worldZ + m12) * invW
+            val cy = (m1 * b.worldX + m5 * b.worldY + m9 * b.worldZ + m13) * invW
+            val px = (cx * 0.5f + 0.5f) * vpW
+            val py = (0.5f - cy * 0.5f) * vpH
+            if (px.isFinite() && py.isFinite()) {
+                anyProj = true
+                pMinX = px; pMaxX = px; pMinY = py; pMaxY = py
+            }
+        }
+    }
+    return anyProj && pMaxX >= left && pMinX <= right && pMaxY >= top && pMinY <= bottom
+}
+
+private fun obbOverlapsScreenRectFallback(
+    b: PartNodeBinding,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    projectWorldToPx: (Float3) -> Offset?
+): Boolean {
+    val ax = FreeDesignEngine.rotateVecByQuat(b.totalQuat, b.boxW * 0.5, 0.0, 0.0)
+    val ay = FreeDesignEngine.rotateVecByQuat(b.totalQuat, 0.0, b.boxH * 0.5, 0.0)
+    val az = FreeDesignEngine.rotateVecByQuat(b.totalQuat, 0.0, 0.0, b.boxD * 0.5)
+    val axx = ax.x.toFloat(); val axy = ax.y.toFloat(); val axz = ax.z.toFloat()
+    val ayx = ay.x.toFloat(); val ayy = ay.y.toFloat(); val ayz = ay.z.toFloat()
+    val azx = az.x.toFloat(); val azy = az.y.toFloat(); val azz = az.z.toFloat()
+    var pMinX = Float.POSITIVE_INFINITY
+    var pMaxX = Float.NEGATIVE_INFINITY
+    var pMinY = Float.POSITIVE_INFINITY
+    var pMaxY = Float.NEGATIVE_INFINITY
+    var anyProj = false
+    for (i in 0 until 8) {
+        val sx = if ((i and 1) == 0) -1f else 1f
+        val sy = if ((i and 2) == 0) -1f else 1f
+        val sz = if ((i and 4) == 0) -1f else 1f
+        val wx = b.worldX + sx * axx + sy * ayx + sz * azx
+        val wy = b.worldY + sx * axy + sy * ayy + sz * azy
+        val wz = b.worldZ + sx * axz + sy * ayz + sz * azz
+        val pt = projectWorldToPx(Float3(wx, wy, wz))
+        if (pt != null) {
+            anyProj = true
+            if (pt.x < pMinX) pMinX = pt.x
+            if (pt.x > pMaxX) pMaxX = pt.x
+            if (pt.y < pMinY) pMinY = pt.y
+            if (pt.y > pMaxY) pMaxY = pt.y
+        }
+    }
+    if (!anyProj) {
+        projectWorldToPx(Float3(b.worldX, b.worldY, b.worldZ))?.let { cPt ->
+            anyProj = true
+            pMinX = cPt.x; pMaxX = cPt.x; pMinY = cPt.y; pMaxY = cPt.y
+        }
+    }
+    return anyProj && pMaxX >= left && pMinX <= right && pMaxY >= top && pMinY <= bottom
+}
+
 private fun pickPartByRay(
     cameraNode: CameraNode,
     screenX: Float,
     screenY: Float,
-    bindings: List<PartNodeBinding>
+    bindings: List<PartNodeBinding>,
+    bvh: SpatialBvh? = null
 ): String? {
     if (bindings.isEmpty()) return null
     val ray = try {
@@ -1592,29 +3784,31 @@ private fun pickPartByRay(
     val dy = ray.direction.y
     val dz = ray.direction.z
 
-    var bestPartId: String? = null
-    var bestDist = Float.MAX_VALUE
-
-    for (b in bindings) {
-        // Transform ray into box local frame (undo translation and rotY)
-        val rx0 = ox - b.worldX
-        val ry0 = oy - b.worldY
-        val rz0 = oz - b.worldZ
-
-        val rad = -Math.toRadians(b.rotYDeg.toDouble())
-        val cosA = cos(rad).toFloat()
-        val sinA = sin(rad).toFloat()
-
-        val lox = rx0 * cosA - rz0 * sinA
-        val loz = rx0 * sinA + rz0 * cosA
-        val ldx = dx * cosA - dz * sinA
-        val ldz = dx * sinA + dz * cosA
-
-        val t = intersectRayBox(
-            ox = lox, oy = ry0, oz = loz,
-            dx = ldx, dy = dy, dz = ldz,
+    fun testPartObb(b: PartNodeBinding): Float? {
+        val rx0 = (ox - b.worldX).toDouble()
+        val ry0 = (oy - b.worldY).toDouble()
+        val rz0 = (oz - b.worldZ).toDouble()
+        val lo = FreeDesignEngine.invRotateVecByQuat(b.totalQuat, rx0, ry0, rz0)
+        val ld = FreeDesignEngine.invRotateVecByQuat(b.totalQuat, dx.toDouble(), dy.toDouble(), dz.toDouble())
+        return intersectRayBox(
+            ox = lo.x.toFloat(), oy = lo.y.toFloat(), oz = lo.z.toFloat(),
+            dx = ld.x.toFloat(), dy = ld.y.toFloat(), dz = ld.z.toFloat(),
             hx = b.boxW * 0.5f, hy = b.boxH * 0.5f, hz = b.boxD * 0.5f
         )
+    }
+
+    val freshBvh = ensureFreshBvh(bvh, bindings)
+    if (freshBvh != null) {
+        val hitIdx = freshBvh.queryRayFirstHit(ox, oy, oz, dx, dy, dz) { idx ->
+            testPartObb(bindings[idx])
+        }
+        return hitIdx?.let { bindings[it].part.id }
+    }
+
+    var bestPartId: String? = null
+    var bestDist = Float.MAX_VALUE
+    for (b in bindings) {
+        val t = testPartObb(b)
         if (t != null && t < bestDist) {
             bestDist = t
             bestPartId = b.part.id
@@ -1724,25 +3918,162 @@ private fun applyPartTransform(
     binding.worldY = py
     binding.worldZ = pz
     binding.rotYDeg = rotY
-    binding.node.position = Position(px, py, pz)
-    binding.node.rotation = Rotation(0f, rotY, 0f)
+    val baseTilt = FreeDesignEngine.eulerDegToQuat(
+        part.tiltRotationDeg.rx,
+        part.tiltRotationDeg.ry,
+        part.tiltRotationDeg.rz
+    )
+    binding.totalQuat = if (abs(rotY) > 0.01f) {
+        FreeDesignEngine.mulQuat(FreeDesignEngine.eulerDegToQuat(0.0, rotY.toDouble(), 0.0), baseTilt)
+    } else {
+        baseTilt
+    }
+    syncPartNodePositions(binding)
+}
+
+private fun transformLocalToWorld(
+    binding: PartNodeBinding,
+    localOffsetM: Float3
+): Position {
+    val rotated = FreeDesignEngine.rotateVecByQuat(
+        binding.totalQuat,
+        localOffsetM.x.toDouble(),
+        localOffsetM.y.toDouble(),
+        localOffsetM.z.toDouble()
+    )
+    return Position(
+        binding.worldX + rotated.x.toFloat(),
+        binding.worldY + rotated.y.toFloat(),
+        binding.worldZ + rotated.z.toFloat()
+    )
+}
+
+private fun syncPartNodePositions(
+    binding: PartNodeBinding,
+    scale: Float3 = Scale(1f, 1f, 1f)
+) {
+    val scaledOffset = Float3(
+        binding.bodyLocalOffsetM.x * scale.x,
+        binding.bodyLocalOffsetM.y * scale.y,
+        binding.bodyLocalOffsetM.z * scale.z
+    )
+    val bodyPos = transformLocalToWorld(binding, scaledOffset)
+    val q = Quaternion(
+        binding.totalQuat.x,
+        binding.totalQuat.y,
+        binding.totalQuat.z,
+        binding.totalQuat.w
+    )
+    val mat = Transform(position = bodyPos, quaternion = q, scale = scale)
+    binding.node.transform = mat
+    binding.highlightNode?.transform = if (binding.isSelected) {
+        mat
+    } else {
+        Transform(position = Position(0f, -100f, 0f), quaternion = q, scale = Scale(0.0001f))
+    }
+    binding.decalNodes.forEach { dn ->
+        dn.transform = mat
+    }
+}
+
+private fun applyChoolTransform(
+    binding: ChoolNodeBinding,
+    parentBinding: PartNodeBinding?,
+    parentScale: Float3 = Scale(1f, 1f, 1f)
+) {
+    if (parentBinding != null) {
+        val scaledOffset = Float3(
+            binding.localOffsetM.x * parentScale.x,
+            binding.localOffsetM.y * parentScale.y,
+            binding.localOffsetM.z * parentScale.z
+        )
+        val pos = transformLocalToWorld(parentBinding, scaledOffset)
+        binding.worldX = pos.x
+        binding.worldY = pos.y
+        binding.worldZ = pos.z
+        val q = Quaternion(
+            parentBinding.totalQuat.x,
+            parentBinding.totalQuat.y,
+            parentBinding.totalQuat.z,
+            parentBinding.totalQuat.w
+        )
+        val mat = Transform(position = pos, quaternion = q, scale = parentScale)
+        binding.node.transform = mat
+        binding.shoulderNode?.transform = mat
+        binding.outlineNode?.transform = mat
+    } else {
+        val wx = (binding.joint.centerMm.x / 1000.0).toFloat()
+        val wy = (binding.joint.centerMm.y / 1000.0).toFloat()
+        val wz = (binding.joint.centerMm.z / 1000.0).toFloat()
+        binding.worldX = wx
+        binding.worldY = wy
+        binding.worldZ = wz
+        val pos = Position(wx, wy, wz)
+        binding.node.position = pos
+        binding.shoulderNode?.let { it.position = pos }
+        binding.outlineNode?.let { it.position = pos }
+    }
+}
+
+private fun applyMortiseTransform(
+    binding: MortiseNodeBinding,
+    parentBinding: PartNodeBinding?,
+    showPocket: Boolean,
+    parentScale: Float3 = Scale(1f, 1f, 1f)
+) {
+    val s = if (showPocket) parentScale else Scale(0.0001f)
+    if (parentBinding != null) {
+        val scaledOffset = Float3(
+            binding.localOffsetM.x * parentScale.x,
+            binding.localOffsetM.y * parentScale.y,
+            binding.localOffsetM.z * parentScale.z
+        )
+        val pos = transformLocalToWorld(parentBinding, scaledOffset)
+        val q = Quaternion(
+            parentBinding.totalQuat.x,
+            parentBinding.totalQuat.y,
+            parentBinding.totalQuat.z,
+            parentBinding.totalQuat.w
+        )
+        val mat = Transform(position = pos, quaternion = q, scale = s)
+        binding.node.transform = mat
+        binding.rimNode?.transform = mat
+    } else {
+        binding.node.scale = Scale(0.0001f)
+        binding.rimNode?.scale = Scale(0.0001f)
+    }
+}
+
+private fun applyHardwareTransform(
+    binding: HardwareNodeBinding,
+    parentBinding: PartNodeBinding?,
+    parentScale: Float3 = Scale(1f, 1f, 1f)
+) {
+    if (parentBinding != null) {
+        val scaledOffset = Float3(
+            binding.localOffsetM.x * parentScale.x,
+            binding.localOffsetM.y * parentScale.y,
+            binding.localOffsetM.z * parentScale.z
+        )
+        val pos = transformLocalToWorld(parentBinding, scaledOffset)
+        val q = Quaternion(
+            parentBinding.totalQuat.x,
+            parentBinding.totalQuat.y,
+            parentBinding.totalQuat.z,
+            parentBinding.totalQuat.w
+        )
+        binding.node.transform = Transform(position = pos, quaternion = q, scale = Scale(1f, 1f, 1f))
+    } else {
+        binding.node.scale = Scale(0.0001f)
+    }
 }
 
 private fun resolveBoxDimensionsM(part: WoodPart): Triple<Float, Float, Float> {
-    val sx = (part.lengthMm / 1000.0).toFloat().coerceAtLeast(0.005f)
-    val sy = (part.widthMm / 1000.0).toFloat().coerceAtLeast(0.005f)
-    val sz = (part.thicknessMm / 1000.0).toFloat().coerceAtLeast(0.005f)
-    val rx90 = abs(part.rotationDeg.rx - 90.0) < 1.0
-    val ry90 = abs(part.rotationDeg.ry - 90.0) < 1.0
-    val rz90 = abs(part.rotationDeg.rz - 90.0) < 1.0
-    return when {
-        rx90 && ry90 -> Triple(sy, sz, sx)
-        ry90 && rz90 -> Triple(sz, sy, sx)
-        ry90 -> Triple(sz, sx, sy)
-        rx90 -> Triple(sx, sz, sy)
-        rz90 -> Triple(sy, sx, sz)
-        else -> Triple(sx, sy, sz)
-    }
+    val base = FreeDesignEngine.resolveBaseBoxDimsMm(part)
+    val bx = (base.widthX / 1000.0).toFloat().coerceAtLeast(0.005f)
+    val by = (base.heightY / 1000.0).toFloat().coerceAtLeast(0.005f)
+    val bz = (base.depthZ / 1000.0).toFloat().coerceAtLeast(0.005f)
+    return Triple(bx, by, bz)
 }
 
 private fun findSurfaceView(view: View): SurfaceView? {
@@ -1787,7 +4118,9 @@ private fun renderFallbackIsometricBitmap(
     }
 
     design.parts.sortedBy { it.positionMm.z }.forEach { part ->
-        val hex = rates[part.materialId]?.colorHex ?: 0xFF9C6B3F
+        val hex = part.customColorHex
+            ?: rates[part.materialId]?.colorHex
+            ?: MaterialColorCatalog.factoryDefaultHex(part.materialId, part.materialCategory)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = hex.toInt() or 0xFF000000.toInt()
             style = Paint.Style.FILL

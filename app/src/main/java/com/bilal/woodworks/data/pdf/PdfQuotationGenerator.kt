@@ -8,8 +8,10 @@ import com.bilal.woodworks.data.local.db.OrderEntity
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.calc.CostBreakdown
 import com.bilal.woodworks.domain.calc.CuttingOptimizationResult
+import com.bilal.woodworks.domain.calc.PackedLengthStock
 import com.bilal.woodworks.domain.calc.PackedSheet
 import com.bilal.woodworks.domain.model.DesignModel
+import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
 import java.io.File
@@ -133,9 +135,20 @@ object PdfQuotationGenerator {
             }
         }
 
+        fun newPageIfNeeded(needed: Float) {
+            if (y + needed > PAGE_H - MARGIN) {
+                doc.finishPage(page)
+                val nextInfo = PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, doc.pages.size + 1).create()
+                page = doc.startPage(nextInfo)
+                canvas = page.canvas
+                y = MARGIN
+            }
+        }
+
         val cur = settings.currencySymbol
         if (pdfType == QuotationPdfType.CLIENT) {
             // Client PDF: Hides internal cost breakdown and profit!
+            newPageIfNeeded(100f)
             canvas.drawRect(MARGIN, y, PAGE_W - MARGIN, y + 92f, accentFill)
             y += 22f
             canvas.drawText("Quotation Summary", MARGIN + 12f, y, subtitlePaint)
@@ -147,9 +160,45 @@ object PdfQuotationGenerator {
             canvas.drawText("Balance Due: $cur ${balance.roundToInt()}", PAGE_W / 2f, y, subtitlePaint)
             y += 38f
 
+            if (breakdown.hardwareLines.isNotEmpty()) {
+                newPageIfNeeded(36f)
+                canvas.drawText("Hardware & Joinery Included:", MARGIN, y, subtitlePaint)
+                y += 16f
+                breakdown.hardwareLines.forEach { hw ->
+                    newPageIfNeeded(16f)
+                    val displayName = hw.item.name.removeSuffix(" (Catalog)").take(56)
+                    canvas.drawText("• $displayName", MARGIN + 4f, y, bodyPaint)
+                    canvas.drawText("${hw.item.quantity} pcs", PAGE_W - MARGIN - 55f, y, bodyPaint)
+                    y += 14f
+                }
+                y += 10f
+            }
+
+            if (breakdown.edgeBandingLines.isNotEmpty()) {
+                newPageIfNeeded(38f)
+                canvas.drawText(
+                    "Edge Banding Strips Included (Total: ${String.format(Locale.ENGLISH, "%.2f", breakdown.edgeBandingMeters)} m):",
+                    MARGIN, y, subtitlePaint
+                )
+                y += 16f
+                breakdown.edgeBandingLines.forEach { eb ->
+                    newPageIfNeeded(16f)
+                    val typeLabel = EdgeBandingCatalog.stripTypeLabel(eb.stripType)
+                    canvas.drawText("• ${eb.materialName.take(44)} ($typeLabel)", MARGIN + 4f, y, bodyPaint)
+                    canvas.drawText(
+                        "${String.format(Locale.ENGLISH, "%.2f", eb.linearMeters)} m",
+                        PAGE_W - MARGIN - 55f, y, bodyPaint
+                    )
+                    y += 14f
+                }
+                y += 10f
+            }
+
+            newPageIfNeeded(32f)
             canvas.drawText("Terms & Conditions:", MARGIN, y, subtitlePaint)
             y += 16f
             terms.chunked(82).forEach { line ->
+                newPageIfNeeded(16f)
                 canvas.drawText(line, MARGIN, y, bodyPaint)
                 y += 14f
             }
@@ -164,16 +213,6 @@ object PdfQuotationGenerator {
             y += 10f
             canvas.drawLine(MARGIN, y, PAGE_W - MARGIN, y, linePaint)
             y += 14f
-
-            fun newPageIfNeeded(needed: Float) {
-                if (y + needed > PAGE_H - MARGIN) {
-                    doc.finishPage(page)
-                    val nextInfo = PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, doc.pages.size + 1).create()
-                    page = doc.startPage(nextInfo)
-                    canvas = page.canvas
-                    y = MARGIN
-                }
-            }
 
             design.parts.forEach { part ->
                 newPageIfNeeded(16f)
@@ -199,10 +238,89 @@ object PdfQuotationGenerator {
                 )
                 y += 14f
             }
+            breakdown.trimLines.forEach { tr ->
+                newPageIfNeeded(16f)
+                canvas.drawText(
+                    "${tr.materialName}: Net ${String.format("%.1f", tr.netRft)} RFT + ${tr.wastagePercent.roundToInt()}% = ${String.format("%.1f", tr.billableRft)} RFT",
+                    MARGIN, y, bodyPaint
+                )
+                y += 14f
+            }
+            breakdown.edgeBandingLines.forEach { eb ->
+                newPageIfNeeded(16f)
+                canvas.drawText(
+                    "${eb.materialName}: ${String.format(Locale.ENGLISH, "%.2f", eb.linearMeters)} m (${String.format(Locale.ENGLISH, "%.1f", eb.runningFeet)} RFT) @ $cur ${eb.ratePerMeter.roundToInt()}/m = $cur ${eb.cost.roundToInt()}",
+                    MARGIN, y, bodyPaint
+                )
+                y += 14f
+            }
+            if (breakdown.edgeBandingLines.isNotEmpty()) {
+                newPageIfNeeded(16f)
+                canvas.drawText(
+                    "Total Edge Banding: ${String.format(Locale.ENGLISH, "%.2f", breakdown.edgeBandingMeters)} m ($cur ${breakdown.edgeBandingCost.roundToInt()})",
+                    MARGIN, y, subtitlePaint
+                )
+                y += 16f
+            }
             breakdown.hardwareLines.forEach { hw ->
                 newPageIfNeeded(16f)
-                canvas.drawText("${hw.item.name}: ${hw.item.quantity} pcs", MARGIN, y, bodyPaint)
+                canvas.drawText(
+                    "${hw.item.name}: ${hw.item.quantity} pcs @ $cur ${hw.unitRate.roundToInt()} = $cur ${hw.cost.roundToInt()}",
+                    MARGIN, y, bodyPaint
+                )
                 y += 14f
+            }
+            if (breakdown.hardwareLines.isNotEmpty()) {
+                newPageIfNeeded(16f)
+                canvas.drawText(
+                    "Hardware Total: $cur ${breakdown.hardwareTotalCost.roundToInt()}",
+                    MARGIN, y, subtitlePaint
+                )
+                y += 16f
+            }
+
+            if (design.hardwareAttachments.isNotEmpty()) {
+                val partNames = design.parts.associate { it.id to it.name }
+                newPageIfNeeded(38f)
+                y += 4f
+                canvas.drawText(
+                    "Panel Hardware & Joinery Schedule (${design.hardwareAttachments.size})",
+                    MARGIN, y, subtitlePaint
+                )
+                y += 16f
+                design.hardwareAttachments.forEach { att ->
+                    newPageIfNeeded(16f)
+                    val partLabel = (partNames[att.partId] ?: att.partId).take(24)
+                    val edgeLabel = com.bilal.woodworks.domain.model.HardwareJoineryCatalog.edgeDisplayLabel(att.edge)
+                    canvas.drawText(
+                        "• $partLabel → ${att.name.take(28)} ($edgeLabel) × ${att.quantity}",
+                        MARGIN, y, bodyPaint
+                    )
+                    y += 14f
+                }
+            }
+
+            val bandedParts = design.parts.filter { it.edgeBanding.hasAnyEdge() }
+            if (bandedParts.isNotEmpty()) {
+                newPageIfNeeded(38f)
+                y += 4f
+                canvas.drawText(
+                    "Panel Edge Banding Schedule (${bandedParts.size})",
+                    MARGIN, y, subtitlePaint
+                )
+                y += 16f
+                bandedParts.forEach { part ->
+                    newPageIfNeeded(16f)
+                    val stripShort = EdgeBandingCatalog.findById(part.edgeBanding.bandMaterialId)?.shortName
+                        ?: part.edgeBanding.bandMaterialId
+                    val partMeters = part.edgeBanding.bandedLengthMeters(part.lengthMm, part.widthMm) * part.quantity
+                    val qtyTag = if (part.quantity > 1) " x${part.quantity}" else ""
+                    canvas.drawText(
+                        "• ${part.name.take(24)}$qtyTag → ${part.edgeBanding.shortEdgesCode()} ($stripShort) — ${String.format(Locale.ENGLISH, "%.2f", partMeters)} m",
+                        MARGIN, y, bodyPaint
+                    )
+                    y += 14f
+                }
             }
 
             // Visual Sheet Cutting Diagrams
@@ -217,6 +335,22 @@ object PdfQuotationGenerator {
                     y += 10f
                     drawSheetDiagram(canvas, sheet, MARGIN, y, PAGE_W - 2 * MARGIN, 165f)
                     y += 180f
+                }
+            }
+
+            // Visual Solid Wood Length Cutting Diagrams
+            cuttingResult.lengthGroups.forEach { group ->
+                val stockFt = (group.stockLengthMm / 304.8).roundToInt()
+                group.stocks.forEach { stock ->
+                    newPageIfNeeded(82f)
+                    y += 8f
+                    canvas.drawText(
+                        "${group.materialName} (${group.sectionWidthMm.roundToInt()}×${group.sectionThicknessMm.roundToInt()}mm, ${stockFt}ft stock) — Length ${stock.stockNumber} (${stock.efficiencyPercent}% used)",
+                        MARGIN, y, subtitlePaint
+                    )
+                    y += 10f
+                    drawLengthDiagram(canvas, stock, unitSystem, MARGIN, y, PAGE_W - 2 * MARGIN, 36f)
+                    y += 50f
                 }
             }
         }
@@ -279,5 +413,52 @@ object PdfQuotationGenerator {
                 canvas.drawText(p.partName.take(16), px + 3f, py + 10f, textPaint)
             }
         }
+    }
+
+    private fun drawLengthDiagram(
+        canvas: Canvas,
+        stock: PackedLengthStock,
+        unitSystem: UnitSystem,
+        left: Float,
+        top: Float,
+        width: Float,
+        height: Float
+    ) {
+        val scale = width / stock.stockLengthMm.toFloat().coerceAtLeast(1f)
+        val bgPaint = Paint().apply {
+            color = Color.parseColor("#F5DFC8")
+            style = Paint.Style.FILL
+        }
+        val borderPaint = Paint().apply {
+            color = Color.parseColor("#7A4A25")
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+        }
+        val pieceFill = Paint().apply {
+            color = Color.parseColor("#D9822B")
+            alpha = 115
+            style = Paint.Style.FILL
+        }
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#2E1F14")
+            textSize = 7.5f
+        }
+
+        canvas.drawRect(left, top, left + width, top + height, bgPaint)
+        stock.placements.forEachIndexed { idx, p ->
+            val px = left + (p.startMm * scale).toFloat()
+            val pw = (p.cutLengthMm * scale).toFloat().coerceAtLeast(2f)
+            canvas.drawRect(px, top, px + pw, top + height, pieceFill)
+            canvas.drawRect(px, top, px + pw, top + height, borderPaint)
+            if (pw > 30f) {
+                val lenText = UnitConverter.format(p.cutLengthMm, unitSystem)
+                val label = if (pw > 75f) "#${idx + 1} $lenText" else "#${idx + 1}"
+                canvas.drawText(label, px + 3f, top + 14f, textPaint)
+                if (pw > 75f) {
+                    canvas.drawText(p.partName.take(14), px + 3f, top + 26f, textPaint)
+                }
+            }
+        }
+        canvas.drawRect(left, top, left + width, top + height, borderPaint)
     }
 }

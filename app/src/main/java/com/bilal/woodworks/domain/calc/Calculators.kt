@@ -44,9 +44,35 @@ data class HardwareLineItem(
     val cost: Double
 )
 
+data class TrimLineItem(
+    val materialId: String,
+    val materialName: String,
+    val netRft: Double,
+    val wastagePercent: Double,
+    val billableRft: Double,
+    val ratePerRft: Double,
+    val cost: Double
+)
+
+data class EdgeBandingLineItem(
+    val bandMaterialId: String,
+    val materialName: String,
+    val stripType: EdgeStripType,
+    val thicknessMm: Double,
+    val totalMm: Double,
+    val linearMeters: Double,
+    val runningFeet: Double,
+    val ratePerMeter: Double,
+    val ratePerRft: Double,
+    val cost: Double
+)
+
 data class CostBreakdown(
     val solidWoodLines: List<SolidWoodLineItem>,
     val sheetLines: List<SheetLineItem>,
+    val trimLines: List<TrimLineItem> = emptyList(),
+    val edgeBandingLines: List<EdgeBandingLineItem> = emptyList(),
+    val edgeBandingMeters: Double = 0.0,
     val edgeBandingRft: Double,
     val edgeBandingRate: Double,
     val edgeBandingCost: Double,
@@ -113,13 +139,55 @@ object SolidWoodCalculator {
 }
 
 object EdgeBandingCalculator {
-    fun calculateTotalRft(parts: List<WoodPart>): Double {
-        val totalMm = parts
-            .filter { it.materialCategory == MaterialCategory.SHEET }
-            .sumOf { part ->
-                part.edgeBanding.bandedLengthMm(part.lengthMm, part.widthMm) * part.quantity
+    private fun bandedParts(parts: List<WoodPart>): List<WoodPart> = parts.filter {
+        it.materialCategory != MaterialCategory.EDGE_BANDING &&
+            (it.materialCategory == MaterialCategory.SHEET || it.edgeBanding.hasAnyEdge())
+    }
+
+    fun calculateTotalMm(parts: List<WoodPart>): Double = bandedParts(parts).sumOf { part ->
+        part.edgeBanding.bandedLengthMm(part.lengthMm, part.widthMm) * part.quantity
+    }
+
+    fun calculateTotalMeters(parts: List<WoodPart>): Double =
+        UnitConverter.mmToMeters(calculateTotalMm(parts))
+
+    fun calculateTotalRft(parts: List<WoodPart>): Double =
+        UnitConverter.mmToRunningFeet(calculateTotalMm(parts))
+
+    fun summarizeEdgeBanding(
+        parts: List<WoodPart>,
+        rates: Map<String, MaterialRateInfo>
+    ): List<EdgeBandingLineItem> {
+        return bandedParts(parts)
+            .mapNotNull { part ->
+                val mm = part.edgeBanding.bandedLengthMm(part.lengthMm, part.widthMm) * part.quantity
+                if (mm <= 0.0) null else (part.edgeBanding.bandMaterialId.ifBlank { "edge_pvc_2mm" }) to mm
             }
-        return UnitConverter.mmToRunningFeet(totalMm)
+            .groupBy(keySelector = { it.first }, valueTransform = { it.second })
+            .map { (bandMatId, lengthsMm) ->
+                val totalMm = lengthsMm.sum()
+                val meters = UnitConverter.mmToMeters(totalMm)
+                val rft = UnitConverter.mmToRunningFeet(totalMm)
+                val ratePerMeter = EdgeBandingCatalog.effectiveRatePerMeter(bandMatId, rates)
+                val ratePerRft = ratePerMeter * (UnitConverter.MM_PER_FOOT / 1000.0)
+                val catalogSpec = EdgeBandingCatalog.findById(bandMatId)
+                val materialName = EdgeBandingCatalog.materialDisplayName(bandMatId, rates)
+                val stripType = EdgeBandingCatalog.inferStripType(bandMatId, materialName)
+                val thicknessMm = catalogSpec?.thicknessMm ?: rates[bandMatId]?.defaultThicknessMm ?: 2.0
+                EdgeBandingLineItem(
+                    bandMaterialId = bandMatId,
+                    materialName = materialName,
+                    stripType = stripType,
+                    thicknessMm = thicknessMm,
+                    totalMm = totalMm,
+                    linearMeters = meters,
+                    runningFeet = rft,
+                    ratePerMeter = ratePerMeter,
+                    ratePerRft = ratePerRft,
+                    cost = meters * ratePerMeter
+                )
+            }
+            .sortedByDescending { it.linearMeters }
     }
 }
 
@@ -147,10 +215,32 @@ object HardwareCalculator {
     fun calculateHardware(
         spec: ProductSpec,
         parts: List<WoodPart>,
-        existingOverrides: List<HardwareItem> = emptyList()
+        existingOverrides: List<HardwareItem> = emptyList(),
+        hardwareAttachments: List<PartHardwareAttachment> = emptyList()
     ): List<HardwareItem> {
         val overrideMap = existingOverrides.filter { it.isOverridden }.associateBy { it.id }
         val autoItems = mutableListOf<HardwareItem>()
+
+        val partIds = parts.mapTo(HashSet()) { it.id }
+        val validAttachments = hardwareAttachments.filter { it.partId in partIds && it.quantity > 0 }
+        val hingeAttachedPartIds = validAttachments
+            .filter { it.category == AttachedHardwareCategory.HINGE }
+            .mapTo(HashSet()) { it.partId }
+        val slideAttachedPartIds = validAttachments
+            .filter { it.category == AttachedHardwareCategory.DRAWER_SLIDE }
+            .mapTo(HashSet()) { it.partId }
+        val explicitHingeCount = validAttachments
+            .filter { it.category == AttachedHardwareCategory.HINGE }
+            .sumOf { it.quantity }
+        val explicitSlideCount = validAttachments
+            .filter { it.category == AttachedHardwareCategory.DRAWER_SLIDE }
+            .sumOf { it.quantity }
+        val nonFrontSlideCount = validAttachments
+            .filter {
+                it.category == AttachedHardwareCategory.DRAWER_SLIDE &&
+                    parts.firstOrNull { p -> p.id == it.partId }?.role != PartRole.DRAWER_FRONT
+            }
+            .sumOf { it.quantity }
 
         when (spec) {
             is ProductSpec.AlmariSpec -> {
@@ -161,12 +251,14 @@ object HardwareCalculator {
                 var totalRods = 0
 
                 parts.filter { it.role == PartRole.DOOR && !it.isSlidingDoor }.forEach { door ->
-                    val hingesPerDoor = when {
-                        door.lengthMm >= 1800.0 -> 4
-                        door.lengthMm >= 1200.0 -> 3
-                        else -> 2
+                    if (door.id !in hingeAttachedPartIds) {
+                        val hingesPerDoor = when {
+                            door.lengthMm >= 1800.0 -> 4
+                            door.lengthMm >= 1200.0 -> 3
+                            else -> 2
+                        }
+                        totalHinges += hingesPerDoor * door.quantity
                     }
-                    totalHinges += hingesPerDoor * door.quantity
                     totalHandles += door.quantity
                     totalLocks += door.quantity
                 }
@@ -174,9 +266,12 @@ object HardwareCalculator {
                     totalHandles += door.quantity
                     totalLocks += door.quantity
                 }
-                val drawerFronts = parts.filter { it.role == PartRole.DRAWER_FRONT }.sumOf { it.quantity }
-                totalChannels += drawerFronts
-                totalHandles += drawerFronts
+                val allDrawerFronts = parts.filter { it.role == PartRole.DRAWER_FRONT }
+                val uncoveredDrawerFronts = allDrawerFronts
+                    .filter { it.id !in slideAttachedPartIds }
+                    .sumOf { it.quantity }
+                totalChannels += (uncoveredDrawerFronts - nonFrontSlideCount).coerceAtLeast(0)
+                totalHandles += allDrawerFronts.sumOf { it.quantity }
                 totalRods += parts.count { it.role == PartRole.ROD }
 
                 if (totalHinges > 0) autoItems += HardwareItem("hw_hinges", "hw_hinge", "Cabinet Hinges", HardwareType.HINGE, totalHinges)
@@ -190,7 +285,10 @@ object HardwareCalculator {
 
             is ProductSpec.TableSpec -> {
                 if (spec.drawersCount > 0) {
-                    autoItems += HardwareItem("hw_channels", "hw_channel", "Drawer Channels (Pair)", HardwareType.DRAWER_CHANNEL, spec.drawersCount)
+                    val remainingChannels = (spec.drawersCount - explicitSlideCount).coerceAtLeast(0)
+                    if (remainingChannels > 0) {
+                        autoItems += HardwareItem("hw_channels", "hw_channel", "Drawer Channels (Pair)", HardwareType.DRAWER_CHANNEL, remainingChannels)
+                    }
                     autoItems += HardwareItem("hw_handles", "hw_handle", "Drawer Handles", HardwareType.HANDLE, spec.drawersCount)
                 }
                 autoItems += HardwareItem("hw_screws", "hw_screws", "Screws & Corner Brackets", HardwareType.SCREW_PACK, 1)
@@ -200,7 +298,10 @@ object HardwareCalculator {
             is ProductSpec.DoorChowkhatSpec -> {
                 val leafCount = if (spec.leafType == DoorLeafType.DOUBLE) 2 else 1
                 val hingesPerLeaf = if (spec.overallHeightMm >= 2000.0) 4 else 3
-                autoItems += HardwareItem("hw_hinges", "hw_door_hinge", "Heavy Door Hinges", HardwareType.HINGE, hingesPerLeaf * leafCount)
+                val remainingHinges = ((hingesPerLeaf * leafCount) - explicitHingeCount).coerceAtLeast(0)
+                if (remainingHinges > 0) {
+                    autoItems += HardwareItem("hw_hinges", "hw_door_hinge", "Heavy Door Hinges", HardwareType.HINGE, remainingHinges)
+                }
                 autoItems += HardwareItem("hw_locks", "hw_mortise_lock", "Mortise Door Lock & Handle", HardwareType.LOCK, 1)
                 autoItems += HardwareItem("hw_holdfast", "hw_holdfast", "Chowkhat Holdfasts", HardwareType.HOLDFAST, 6)
                 autoItems += HardwareItem("hw_screws", "hw_screws", "Wood Screws & Nails", HardwareType.SCREW_PACK, 1)
@@ -213,7 +314,10 @@ object HardwareCalculator {
 
             is ProductSpec.BedSpec -> {
                 if (spec.storageDrawersCount > 0) {
-                    autoItems += HardwareItem("hw_channels", "hw_channel", "Heavy Drawer Channels (Pair)", HardwareType.DRAWER_CHANNEL, spec.storageDrawersCount)
+                    val remainingChannels = (spec.storageDrawersCount - explicitSlideCount).coerceAtLeast(0)
+                    if (remainingChannels > 0) {
+                        autoItems += HardwareItem("hw_channels", "hw_channel", "Heavy Drawer Channels (Pair)", HardwareType.DRAWER_CHANNEL, remainingChannels)
+                    }
                     autoItems += HardwareItem("hw_handles", "hw_handle", "Drawer Handles", HardwareType.HANDLE, spec.storageDrawersCount)
                 }
                 autoItems += HardwareItem("hw_screws", "hw_screws", "Bed Bolts & Brackets", HardwareType.SCREW_PACK, 2)
@@ -223,7 +327,8 @@ object HardwareCalculator {
             is ProductSpec.WindowFrameSpec -> {
                 val panes = spec.paneWidthsMm.size.coerceAtLeast(1)
                 val hingesCount = panes * ((if (spec.hasGlass) 2 else 0) + (if (spec.hasJali) 2 else 0))
-                if (hingesCount > 0) autoItems += HardwareItem("hw_hinges", "hw_door_hinge", "Window Hinges", HardwareType.HINGE, hingesCount)
+                val remainingHinges = (hingesCount - explicitHingeCount).coerceAtLeast(0)
+                if (remainingHinges > 0) autoItems += HardwareItem("hw_hinges", "hw_door_hinge", "Window Hinges", HardwareType.HINGE, remainingHinges)
                 autoItems += HardwareItem("hw_handles", "hw_handle", "Window Handles & Latches", HardwareType.HANDLE, panes * 2)
                 autoItems += HardwareItem("hw_holdfast", "hw_holdfast", "Window Holdfasts", HardwareType.HOLDFAST, 6)
                 autoItems += HardwareItem("hw_screws", "hw_screws", "Screws & Nails Pack", HardwareType.SCREW_PACK, 1)
@@ -232,8 +337,10 @@ object HardwareCalculator {
             is ProductSpec.KitchenCabinetSpec -> {
                 val totalDoors = spec.units.sumOf { if (it.hasDoors) it.doorCount else 0 }
                 val totalDrawers = spec.units.sumOf { it.drawersCount }
-                if (totalDoors > 0) autoItems += HardwareItem("hw_hinges", "hw_hinge", "Hydraulic Hinges", HardwareType.HINGE, totalDoors * 2)
-                if (totalDrawers > 0) autoItems += HardwareItem("hw_channels", "hw_channel", "Drawer Channels (Pair)", HardwareType.DRAWER_CHANNEL, totalDrawers)
+                val remainingHinges = ((totalDoors * 2) - explicitHingeCount).coerceAtLeast(0)
+                val remainingChannels = (totalDrawers - explicitSlideCount).coerceAtLeast(0)
+                if (remainingHinges > 0) autoItems += HardwareItem("hw_hinges", "hw_hinge", "Hydraulic Hinges", HardwareType.HINGE, remainingHinges)
+                if (remainingChannels > 0) autoItems += HardwareItem("hw_channels", "hw_channel", "Drawer Channels (Pair)", HardwareType.DRAWER_CHANNEL, remainingChannels)
                 val handles = totalDoors + totalDrawers
                 if (handles > 0) autoItems += HardwareItem("hw_handles", "hw_handle", "Kitchen Handles", HardwareType.HANDLE, handles)
                 autoItems += HardwareItem("hw_screws", "hw_screws", "Cabinet Screws & Legs", HardwareType.SCREW_PACK, 2)
@@ -250,12 +357,14 @@ object HardwareCalculator {
                 var totalHandles = 0
                 var totalLocks = 0
                 parts.filter { it.role == PartRole.DOOR && !it.isSlidingDoor }.forEach { door ->
-                    val hingesPerDoor = when {
-                        door.lengthMm >= 1800.0 -> 4
-                        door.lengthMm >= 1200.0 -> 3
-                        else -> 2
+                    if (door.id !in hingeAttachedPartIds) {
+                        val hingesPerDoor = when {
+                            door.lengthMm >= 1800.0 -> 4
+                            door.lengthMm >= 1200.0 -> 3
+                            else -> 2
+                        }
+                        totalHinges += hingesPerDoor * door.quantity
                     }
-                    totalHinges += hingesPerDoor * door.quantity
                     totalHandles += door.quantity
                     totalLocks += door.quantity
                 }
@@ -263,9 +372,12 @@ object HardwareCalculator {
                     totalHandles += door.quantity
                     totalLocks += door.quantity
                 }
-                val drawerFronts = parts.filter { it.role == PartRole.DRAWER_FRONT }.sumOf { it.quantity }
-                val totalChannels = drawerFronts
-                totalHandles += drawerFronts
+                val allDrawerFronts = parts.filter { it.role == PartRole.DRAWER_FRONT }
+                val uncoveredDrawerFronts = allDrawerFronts
+                    .filter { it.id !in slideAttachedPartIds }
+                    .sumOf { it.quantity }
+                val totalChannels = (uncoveredDrawerFronts - nonFrontSlideCount).coerceAtLeast(0)
+                totalHandles += allDrawerFronts.sumOf { it.quantity }
                 val totalRods = parts.count { it.role == PartRole.ROD }
                 val mirrorOrGlass = parts.count {
                     it.materialCategory == MaterialCategory.MIRROR || it.materialCategory == MaterialCategory.GLASS
@@ -281,6 +393,25 @@ object HardwareCalculator {
                     autoItems += HardwareItem("hw_screws", "hw_screws", "Screws & Fittings Pack", HardwareType.SCREW_PACK, (parts.size / 6).coerceAtLeast(1))
                     autoItems += HardwareItem("hw_glue", "hw_glue", "Wood Glue & Nails", HardwareType.NAILS_GLUE, 1)
                 }
+            }
+        }
+
+        if (validAttachments.isNotEmpty()) {
+            validAttachments.groupBy { it.catalogItemId }.forEach { (catalogId, group) ->
+                val first = group.first()
+                val totalQty = group.sumOf { it.quantity }
+                val hwType = when (first.category) {
+                    AttachedHardwareCategory.HINGE -> HardwareType.HINGE
+                    AttachedHardwareCategory.DRAWER_SLIDE -> HardwareType.DRAWER_CHANNEL
+                    AttachedHardwareCategory.CAM_LOCK -> HardwareType.CAM_LOCK
+                }
+                autoItems += HardwareItem(
+                    id = "hw_attached_$catalogId",
+                    rateId = first.linkedRateId,
+                    name = "${first.name} (Catalog)",
+                    type = hwType,
+                    quantity = totalQty
+                )
             }
         }
 
@@ -318,12 +449,40 @@ object CostCalculator {
             )
         }
 
-        val edgeRft = EdgeBandingCalculator.calculateTotalRft(design.parts)
-        val edgeRate = rates["edge_pvc_2mm"]?.rate ?: 0.0
-        val edgeCost = edgeRft * edgeRate
+        val trimLines = design.parts
+            .filter { it.materialCategory == MaterialCategory.EDGE_BANDING }
+            .groupBy { it.materialId }
+            .map { (matId, matParts) ->
+                val rateInfo = rates[matId]
+                val totalMm = matParts.sumOf { it.lengthMm * it.quantity }
+                val netRft = UnitConverter.mmToRunningFeet(totalMm)
+                val wastage = design.costSettings.solidWoodWastageOverrides[matId] ?: rateInfo?.wastagePercent ?: 5.0
+                val billable = netRft * (1.0 + wastage / 100.0)
+                val unitRate = rateInfo?.rate ?: 0.0
+                TrimLineItem(
+                    materialId = matId,
+                    materialName = rateInfo?.name ?: matId,
+                    netRft = netRft,
+                    wastagePercent = wastage,
+                    billableRft = billable,
+                    ratePerRft = unitRate,
+                    cost = billable * unitRate
+                )
+            }
+
+        val edgeBandingLines = EdgeBandingCalculator.summarizeEdgeBanding(design.parts, rates)
+        val edgeMeters = edgeBandingLines.sumOf { it.linearMeters }
+        val edgeRft = edgeBandingLines.sumOf { it.runningFeet }
+        val edgeCost = edgeBandingLines.sumOf { it.cost }
+        val edgeRate = if (edgeRft > 0.0) edgeCost / edgeRft else (rates["edge_pvc_2mm"]?.rate ?: 0.0)
 
         val hardwareLines = design.hardwareItems.map { item ->
-            val rate = rates[item.rateId]?.rate ?: 0.0
+            val dbRate = rates[item.rateId]?.rate
+            val rate = if (dbRate != null && dbRate > 0.0) {
+                dbRate
+            } else {
+                HardwareJoineryCatalog.defaultRateForHardwareItemId(item.id) ?: dbRate ?: 0.0
+            }
             HardwareLineItem(item = item, unitRate = rate, cost = item.quantity * rate)
         }
         val hardwareCost = hardwareLines.sumOf { it.cost }
@@ -356,6 +515,7 @@ object CostCalculator {
 
         val materialTotal = solidWoodLines.sumOf { it.cost } +
             sheetLines.sumOf { it.cost } +
+            trimLines.sumOf { it.cost } +
             edgeCost +
             specialPanelsCost
 
@@ -373,6 +533,9 @@ object CostCalculator {
         return CostBreakdown(
             solidWoodLines = solidWoodLines,
             sheetLines = sheetLines,
+            trimLines = trimLines,
+            edgeBandingLines = edgeBandingLines,
+            edgeBandingMeters = edgeMeters,
             edgeBandingRft = edgeRft,
             edgeBandingRate = edgeRate,
             edgeBandingCost = edgeCost,

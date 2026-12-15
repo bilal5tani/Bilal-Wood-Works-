@@ -20,6 +20,7 @@ import com.bilal.woodworks.domain.templates.DesignTemplateGenerator
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.domain.templates.Phase2TemplateGenerators
 import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -161,7 +162,8 @@ class MainViewModel(
         category: MaterialCategory,
         unit: String,
         rate: Double,
-        thicknessMm: Double
+        thicknessMm: Double,
+        colorHex: Long? = null
     ) {
         if (name.isBlank()) return
         viewModelScope.launch {
@@ -173,6 +175,7 @@ class MainViewModel(
                 else -> "mat_"
             }
             val id = prefix + UUID.randomUUID().toString().take(8)
+            val resolvedColor = colorHex ?: MaterialColorCatalog.factoryDefaultHex(id, category)
             repository.upsertRate(
                 MaterialRateEntity(
                     id = id,
@@ -182,6 +185,7 @@ class MainViewModel(
                     unit = unit,
                     rate = rate,
                     defaultThicknessMm = thicknessMm,
+                    colorHex = resolvedColor,
                     isSampleRate = false
                 )
             )
@@ -229,6 +233,27 @@ class MainViewModel(
         return entity.id
     }
 
+    suspend fun createScratchStudioDesign(
+        title: String = "Scratch Project",
+        widthMm: Double = 1828.8,
+        heightMm: Double = 2133.6,
+        depthMm: Double = 609.6,
+        thicknessMm: Double = 19.0,
+        orderId: String? = null
+    ): String {
+        val model = FreeDesignEngine.createDefaultCustomDesign(
+            title = title.ifBlank { "Scratch Project" },
+            widthMm = widthMm,
+            heightMm = heightMm,
+            depthMm = depthMm,
+            thicknessMm = thicknessMm,
+            starterMode = CustomStarterMode.BLANK,
+            isScratchStudio = true
+        )
+        val entity = repository.saveNewDesign(model, orderId)
+        return entity.id
+    }
+
     suspend fun exportBackup(): String = repository.exportBackupJson()
 
     suspend fun importBackup(json: String): Result<Unit> = repository.importBackupJson(json)
@@ -246,9 +271,12 @@ class MainViewModel(
 
 enum class CameraPreset {
     ISOMETRIC,
-    FRONT,
-    SIDE,
-    TOP
+    PERSPECTIVE,
+    TOP,
+    LEFT,
+    RIGHT,
+    BOTTOM,
+    FRONT
 }
 
 data class EditorUiState(
@@ -261,10 +289,12 @@ data class EditorUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val selectedPartId: String? = null,
+    val selectedPartIds: Set<String> = emptySet(),
     val selectedCompartmentId: String? = null,
     val doorsOpen: Boolean = false,
     val explodedFactor: Float = 0f,
     val showDimensions: Boolean = true,
+    val showAllPartsDimensions: Boolean = true,
     val cameraPreset: CameraPreset = CameraPreset.ISOMETRIC,
     val suggestions: List<ShopRuleSuggestion> = emptyList(),
     val blockedReason: ResizeBlockedReason? = null,
@@ -274,8 +304,12 @@ data class EditorUiState(
     val revisionNoticeNumber: Int? = null,
     val activeUnit: UnitSystem = UnitSystem.FEET_INCHES_SUTAR,
     val isWireframeMode: Boolean = false,
+    val isTransformGizmoMode: Boolean = true,
     val isEdgeEditMode: Boolean = false,
     val isMovePartMode: Boolean = false,
+    val isRotatePartMode: Boolean = false,
+    val isPanMode: Boolean = false,
+    val isMultiSelectMode: Boolean = false,
     val focusPartTrigger: Int = 0,
     val resetCameraTrigger: Int = 0,
     val viewerShowGrid: Boolean = true,
@@ -283,7 +317,10 @@ data class EditorUiState(
     val viewerShowAxes: Boolean = true,
     val viewerTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
     val viewerLightingBrightness: Float = 1.0f,
-    val viewerCameraSensitivity: Float = 1.0f
+    val viewerCameraSensitivity: Float = 1.0f,
+    val solidWoodStockLengthFt: Int = 0,
+    val isSimpleCarpenterMode: Boolean = true,
+    val tapeStepMm: Double = 25.4
 )
 
 class EditorViewModel(
@@ -313,6 +350,7 @@ class EditorViewModel(
                     it.copy(
                         activeUnit = s.defaultUnit,
                         showDimensions = s.viewerShowDimensions,
+                        showAllPartsDimensions = s.viewerShowAllDimensions,
                         viewerShowGrid = s.viewerShowGrid,
                         viewerGridSpacingMm = s.viewerGridSpacingMm,
                         viewerShowAxes = s.viewerShowAxes,
@@ -677,19 +715,267 @@ class EditorViewModel(
         materialId: String? = null,
         thicknessMm: Double? = null,
         edgeBanding: EdgeBandingSpec? = null,
-        grainDirection: GrainDirection? = null
+        grainDirection: GrainDirection? = null,
+        customColorHex: Long? = null,
+        clearCustomColor: Boolean = false,
+        surfaceFinishId: String? = null,
+        clearSurfaceFinish: Boolean = false
     ) {
         val current = _state.value.design ?: return
         val afterOverride = SmartResizeEngine.updatePartOverride(
-            current, partId, materialId, thicknessMm, edgeBanding, grainDirection, shopRules.value
+            design = current,
+            partId = partId,
+            materialId = materialId,
+            thicknessMm = thicknessMm,
+            edgeBanding = edgeBanding,
+            grainDirection = grainDirection,
+            customColorHex = customColorHex,
+            clearCustomColor = clearCustomColor,
+            surfaceFinishId = surfaceFinishId,
+            clearSurfaceFinish = clearSurfaceFinish,
+            rules = shopRules.value
         )
-        // For CustomSpec, keep customParts synchronized with material/thickness/edge/grain edits
+        // For CustomSpec, keep customParts synchronized with material/thickness/edge/grain/color/finish edits
         val synced = if (afterOverride.spec is ProductSpec.CustomSpec) {
             afterOverride.copy(spec = afterOverride.spec.copy(customParts = afterOverride.parts))
         } else {
             afterOverride
         }
         applyMutation(synced)
+    }
+
+    fun applyMaterialFinishToSelection(
+        finishSpec: MaterialFinishSpec?,
+        applyLinkedCostMaterial: Boolean = false
+    ) {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+        val updated = SmartResizeEngine.applyFinishOverridesBatch(
+            design = current,
+            partIds = activeIds,
+            finishSpec = finishSpec,
+            applyLinkedCostMaterial = applyLinkedCostMaterial
+        )
+        val synced = if (updated.spec is ProductSpec.CustomSpec) {
+            updated.copy(spec = updated.spec.copy(customParts = updated.parts))
+        } else {
+            updated
+        }
+        applyMutation(synced)
+    }
+
+    fun setSelectionGrainDirection(grainDirection: GrainDirection) {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+        var working = current
+        activeIds.forEach { pid ->
+            working = SmartResizeEngine.updatePartOverride(
+                design = working,
+                partId = pid,
+                grainDirection = grainDirection,
+                rules = shopRules.value
+            )
+        }
+        val synced = if (working.spec is ProductSpec.CustomSpec) {
+            working.copy(spec = working.spec.copy(customParts = working.parts))
+        } else {
+            working
+        }
+        applyMutation(synced)
+    }
+
+    fun applyEdgeBandingToSelection(edgeBanding: EdgeBandingSpec, targetPartIds: Set<String>? = null) {
+        val current = _state.value.design ?: return
+        val activeIds = targetPartIds ?: effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+        var working = current
+        activeIds.forEach { pid ->
+            working = SmartResizeEngine.updatePartOverride(
+                design = working,
+                partId = pid,
+                edgeBanding = edgeBanding,
+                rules = shopRules.value
+            )
+        }
+        val synced = if (working.spec is ProductSpec.CustomSpec) {
+            working.copy(spec = working.spec.copy(customParts = working.parts))
+        } else {
+            working
+        }
+        applyMutation(synced)
+    }
+
+    fun attachHardwareToSelection(
+        spec: HardwareCatalogSpec,
+        requestedEdge: HardwareAttachmentEdge = HardwareAttachmentEdge.AUTO_SMART,
+        customQuantity: Int? = null
+    ) {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+
+        val selectedParts = current.parts.filter { it.id in activeIds }
+        if (selectedParts.isEmpty()) return
+
+        val updatedList = current.hardwareAttachments.toMutableList()
+        selectedParts.forEach { part ->
+            val resolvedEdge = HardwareJoineryCatalog.resolveEffectiveEdge(
+                part = part,
+                requestedEdge = requestedEdge,
+                category = spec.category
+            )
+            val qty = (customQuantity ?: HardwareJoineryCatalog.recommendedQuantity(spec, part)).coerceIn(1, 20)
+            val existingIdx = updatedList.indexOfFirst {
+                it.partId == part.id && it.catalogItemId == spec.id && it.edge == resolvedEdge
+            }
+            if (existingIdx >= 0) {
+                val existing = updatedList[existingIdx]
+                updatedList[existingIdx] = existing.copy(
+                    quantity = qty,
+                    name = spec.name,
+                    linkedRateId = spec.linkedRateId,
+                    offsetInsetMm = spec.insetMm
+                )
+            } else {
+                updatedList += PartHardwareAttachment(
+                    id = "hwatt_${UUID.randomUUID().toString().take(8)}",
+                    partId = part.id,
+                    catalogItemId = spec.id,
+                    category = spec.category,
+                    name = spec.name,
+                    edge = resolvedEdge,
+                    quantity = qty,
+                    linkedRateId = spec.linkedRateId,
+                    offsetInsetMm = spec.insetMm
+                )
+            }
+        }
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            current.copy(hardwareAttachments = updatedList)
+        )
+        applyMutation(rebuilt)
+    }
+
+    fun updateHardwareAttachmentQty(attachmentId: String, newQty: Int) {
+        val current = _state.value.design ?: return
+        val updatedList = if (newQty <= 0) {
+            current.hardwareAttachments.filterNot { it.id == attachmentId }
+        } else {
+            current.hardwareAttachments.map { att ->
+                if (att.id == attachmentId) att.copy(quantity = newQty.coerceIn(1, 20)) else att
+            }
+        }
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            current.copy(hardwareAttachments = updatedList)
+        )
+        applyMutation(rebuilt)
+    }
+
+    fun removeHardwareAttachment(attachmentId: String) {
+        val current = _state.value.design ?: return
+        val updatedList = current.hardwareAttachments.filterNot { it.id == attachmentId }
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            current.copy(hardwareAttachments = updatedList)
+        )
+        applyMutation(rebuilt)
+    }
+
+    fun clearHardwareAttachmentsOnSelection() {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+        val updatedList = current.hardwareAttachments.filterNot { it.partId in activeIds }
+        if (updatedList.size == current.hardwareAttachments.size) return
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            current.copy(hardwareAttachments = updatedList)
+        )
+        applyMutation(rebuilt)
+    }
+
+    fun updateMaterialDefaultColor(materialId: String, colorHex: Long) {
+        val rate = ratesList.value.firstOrNull { it.id == materialId } ?: return
+        viewModelScope.launch {
+            repository.upsertRate(rate.copy(colorHex = colorHex, isSampleRate = false))
+        }
+    }
+
+    fun resetMaterialDefaultColor(materialId: String) {
+        val rate = ratesList.value.firstOrNull { it.id == materialId } ?: return
+        val factoryHex = MaterialColorCatalog.factoryDefaultHex(rate.id, rate.category)
+        viewModelScope.launch {
+            repository.upsertRate(rate.copy(colorHex = factoryHex))
+        }
+    }
+
+    fun updateSelectedPartDimensions(
+        partId: String,
+        lengthMm: Double,
+        widthMm: Double,
+        thicknessMm: Double,
+        quantity: Int? = null
+    ) {
+        val current = _state.value.design ?: return
+        val part = current.parts.firstOrNull { it.id == partId } ?: return
+        if (current.spec is ProductSpec.CustomSpec) {
+            updateFreePartGeometry(
+                partId = partId,
+                lengthMm = lengthMm,
+                widthMm = widthMm,
+                thicknessMm = thicknessMm,
+                quantity = quantity
+            )
+            return
+        }
+        val sameLWQ = kotlin.math.abs(lengthMm - part.lengthMm) < 0.5 &&
+            kotlin.math.abs(widthMm - part.widthMm) < 0.5 &&
+            (quantity == null || quantity == part.quantity)
+        if (sameLWQ) {
+            updatePartOverride(partId = partId, thicknessMm = thicknessMm)
+        } else {
+            val converted = FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+            handleOutcome(
+                FreeDesignEngine.updatePartGeometry(
+                    design = converted,
+                    partId = partId,
+                    lengthMm = lengthMm,
+                    widthMm = widthMm,
+                    thicknessMm = thicknessMm,
+                    quantity = quantity,
+                    rules = shopRules.value
+                )
+            )
+        }
+    }
+
+    fun deleteSelectedPart() {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) {
+            current
+        } else {
+            FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        }
+        val outcome = if (activeIds.size > 1) {
+            FreeDesignEngine.removePartsGroup(targetDesign, activeIds, shopRules.value)
+        } else {
+            FreeDesignEngine.removePart(targetDesign, activeIds.first(), shopRules.value)
+        }
+        handleOutcome(outcome)
+        if (outcome is ResizeOutcome.Success) {
+            val remainingIds = outcome.updatedDesign.parts.map { it.id }.toSet()
+            val nextId = if (activeIds.size > 1) null else outcome.updatedDesign.parts.firstOrNull()?.id?.takeIf { it in remainingIds }
+            _state.update { st ->
+                st.copy(
+                    selectedPartId = nextId,
+                    selectedPartIds = setOfNotNull(nextId),
+                    isMovePartMode = if (nextId == null) false else st.isMovePartMode,
+                    isRotatePartMode = if (nextId == null) false else st.isRotatePartMode
+                )
+            }
+        }
     }
 
     // --- Phase 3 Free Design Tools ---
@@ -727,14 +1013,16 @@ class EditorViewModel(
             design = current,
             primitive = primitive,
             rules = shopRules.value,
-            autoAdjustToProduct = autoAdjust
+            autoAdjustToProduct = autoAdjust,
+            anchorPartId = _state.value.selectedPartId
         )
         handleOutcome(outcome)
         if (outcome is ResizeOutcome.Success && addedId != null) {
             _state.update {
                 it.copy(
                     selectedPartId = addedId,
-                    isMovePartMode = if (!autoAdjust) true else it.isMovePartMode,
+                    selectedPartIds = setOf(addedId),
+                    isMovePartMode = if (!autoAdjust && !it.isRotatePartMode) true else it.isMovePartMode,
                     isEdgeEditMode = if (!autoAdjust) false else it.isEdgeEditMode
                 )
             }
@@ -748,7 +1036,9 @@ class EditorViewModel(
 
     fun moveFreePartTo(partId: String, xMm: Double, yMm: Double, zMm: Double) {
         val current = _state.value.design ?: return
-        handleOutcome(FreeDesignEngine.movePartTo(current, partId, xMm, yMm, zMm, shopRules.value))
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        handleOutcome(FreeDesignEngine.movePartTo(targetDesign, partId, xMm, yMm, zMm, shopRules.value))
     }
 
     fun updateFreePartGeometry(
@@ -801,8 +1091,66 @@ class EditorViewModel(
         val (outcome, newId) = FreeDesignEngine.duplicatePart(current, partId, shopRules.value)
         handleOutcome(outcome)
         if (outcome is ResizeOutcome.Success && newId != null) {
-            _state.update { it.copy(selectedPartId = newId) }
+            _state.update { it.copy(selectedPartId = newId, selectedPartIds = setOf(newId)) }
         }
+    }
+
+    fun duplicateSelectedPartsGroup() {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+        if (activeIds.size == 1) {
+            duplicateFreePart(activeIds.first())
+            return
+        }
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        val (outcome, newIds) = FreeDesignEngine.duplicatePartsGroup(targetDesign, activeIds, shopRules.value)
+        handleOutcome(outcome)
+        if (outcome is ResizeOutcome.Success && newIds.isNotEmpty()) {
+            _state.update {
+                it.copy(
+                    selectedPartIds = newIds,
+                    selectedPartId = newIds.firstOrNull()
+                )
+            }
+        }
+    }
+
+    fun moveSelectedPartsGroup(dxMm: Double, dyMm: Double, dzMm: Double) {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        handleOutcome(FreeDesignEngine.movePartsGroup(targetDesign, activeIds, dxMm, dyMm, dzMm, shopRules.value))
+    }
+
+    fun rotateSelectedPartsGroup(axis: StudioArrayAxis, deltaDeg: Double, pivotMm: Vector3Mm? = null) {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        handleOutcome(FreeDesignEngine.rotatePartsGroup(targetDesign, activeIds, axis, deltaDeg, pivotMm, shopRules.value))
+    }
+
+    fun scaleSelectedPartsGroup(
+        oldCenterMm: Vector3Mm,
+        oldDimsMm: FreeDesignEngine.BoundingBoxMm,
+        newCenterMm: Vector3Mm,
+        newDimsMm: FreeDesignEngine.BoundingBoxMm
+    ) {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        handleOutcome(
+            FreeDesignEngine.scalePartsGroup(
+                targetDesign, activeIds, oldCenterMm, oldDimsMm, newCenterMm, newDimsMm, shopRules.value
+            )
+        )
     }
 
     fun mirrorFreePartX(partId: String) {
@@ -835,6 +1183,119 @@ class EditorViewModel(
     fun updateFreeSnapConfig(snapEnabled: Boolean? = null, snapGridMm: Double? = null) {
         val current = _state.value.design ?: return
         applyMutation(FreeDesignEngine.updateSnapConfig(current, snapEnabled, snapGridMm))
+    }
+
+    fun rotateFreePartTilt(
+        partId: String,
+        rxDeg: Double? = null,
+        ryDeg: Double? = null,
+        rzDeg: Double? = null
+    ) {
+        val current = _state.value.design ?: return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        handleOutcome(FreeDesignEngine.rotatePartTilt(targetDesign, partId, rxDeg, ryDeg, rzDeg, shopRules.value))
+    }
+
+    fun stepRotateFreePart(partId: String, axis: StudioArrayAxis, deltaDeg: Double) {
+        val current = _state.value.design ?: return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        handleOutcome(FreeDesignEngine.stepRotatePart(targetDesign, partId, axis, deltaDeg, shopRules.value))
+    }
+
+    fun resetFreePartTilt(partId: String) {
+        rotateFreePartTilt(partId, 0.0, 0.0, 0.0)
+    }
+
+    fun arrayFreePart(partId: String, count: Int, axis: StudioArrayAxis, gapMm: Double) {
+        val current = _state.value.design ?: return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        val (outcome, lastId) = FreeDesignEngine.arrayPart(targetDesign, partId, count, axis, gapMm, shopRules.value)
+        handleOutcome(outcome)
+        if (outcome is ResizeOutcome.Success && lastId != null) {
+            _state.update { it.copy(selectedPartId = lastId) }
+        }
+    }
+
+    fun toggleSimpleCarpenterMode() {
+        _state.update { it.copy(isSimpleCarpenterMode = !it.isSimpleCarpenterMode) }
+    }
+
+    fun setSimpleCarpenterMode(enabled: Boolean) {
+        _state.update { it.copy(isSimpleCarpenterMode = enabled) }
+    }
+
+    fun setTapeStepMm(stepMm: Double) {
+        _state.update { it.copy(tapeStepMm = stepMm.coerceIn(1.0, 304.8)) }
+    }
+
+    fun cutAndPlacePrimitive(
+        primitive: FreePrimitiveType,
+        lengthMm: Double,
+        widthMm: Double,
+        thicknessMm: Double,
+        orientation: BoardOrientation,
+        joinSide: CarpenterJoinSide,
+        anchorPartId: String? = null,
+        materialIdOverride: String? = null,
+        nameOverride: String? = null
+    ) {
+        val current = _state.value.design ?: return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        val (outcome, addedId) = FreeDesignEngine.addPrimitiveCutAndJoin(
+            design = targetDesign,
+            primitive = primitive,
+            lengthMm = lengthMm,
+            widthMm = widthMm,
+            thicknessMm = thicknessMm,
+            orientation = orientation,
+            joinSide = joinSide,
+            anchorPartId = anchorPartId ?: _state.value.selectedPartId,
+            materialIdOverride = materialIdOverride,
+            nameOverride = nameOverride,
+            rules = shopRules.value
+        )
+        handleOutcome(outcome)
+        if (outcome is ResizeOutcome.Success && addedId != null) {
+            _state.update { it.copy(selectedPartId = addedId) }
+        }
+    }
+
+    fun joinFreePartToAnchor(
+        partId: String,
+        anchorPartId: String? = null,
+        joinSide: CarpenterJoinSide
+    ) {
+        val current = _state.value.design ?: return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        handleOutcome(
+            FreeDesignEngine.joinPartToAnchor(
+                design = targetDesign,
+                partId = partId,
+                anchorPartId = anchorPartId,
+                joinSide = joinSide,
+                rules = shopRules.value
+            )
+        )
+    }
+
+    fun addEvenShelvesInside(count: Int) {
+        val current = _state.value.design ?: return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        val (outcome, lastId) = FreeDesignEngine.addEvenShelvesInside(
+            design = targetDesign,
+            count = count,
+            rules = shopRules.value
+        )
+        handleOutcome(outcome)
+        if (outcome is ResizeOutcome.Success && lastId != null) {
+            _state.update { it.copy(selectedPartId = lastId) }
+        }
     }
 
     fun updateCostSettings(newSettings: CostSettings) {
@@ -899,14 +1360,116 @@ class EditorViewModel(
         }
     }
 
+    private fun effectiveSelectedIds(st: EditorUiState): Set<String> =
+        if (st.selectedPartIds.isNotEmpty()) st.selectedPartIds else setOfNotNull(st.selectedPartId)
+
     fun selectPart(partId: String?) {
-        val part = _state.value.design?.parts?.firstOrNull { it.id == partId }
+        val st = _state.value
+        if (st.isMultiSelectMode) {
+            if (partId != null) {
+                togglePartInSelection(partId)
+            }
+            return
+        }
+        val part = st.design?.parts?.firstOrNull { it.id == partId }
         val compId = if (part != null && (part.groupId.startsWith("comp_") || part.groupId.startsWith("ku_"))) {
             part.groupId
         } else {
-            _state.value.selectedCompartmentId
+            st.selectedCompartmentId
         }
-        _state.update { it.copy(selectedPartId = partId, selectedCompartmentId = compId) }
+        _state.update { cur ->
+            cur.copy(
+                selectedPartId = partId,
+                selectedPartIds = setOfNotNull(partId),
+                selectedCompartmentId = compId,
+                isMovePartMode = if (partId == null) false else cur.isMovePartMode,
+                isRotatePartMode = if (partId == null) false else cur.isRotatePartMode
+            )
+        }
+    }
+
+    fun togglePartInSelection(partId: String) {
+        _state.update { st ->
+            val currentIds = effectiveSelectedIds(st)
+            val nextIds = if (partId in currentIds) currentIds - partId else currentIds + partId
+            val nextPrimary = if (partId in nextIds) partId else nextIds.lastOrNull()
+            st.copy(
+                selectedPartIds = nextIds,
+                selectedPartId = nextPrimary,
+                isMovePartMode = if (nextIds.isEmpty()) false else st.isMovePartMode,
+                isRotatePartMode = if (nextIds.isEmpty()) false else st.isRotatePartMode
+            )
+        }
+    }
+
+    fun longPressSelectPart(partId: String) {
+        _state.update { st ->
+            val validIds = st.design?.parts?.mapTo(HashSet()) { it.id } ?: emptySet()
+            if (partId !in validIds) return@update st
+            val currentIds = effectiveSelectedIds(st).intersect(validIds)
+            val nextIds = when {
+                currentIds.isEmpty() -> setOf(partId)
+                partId !in currentIds -> currentIds + partId
+                currentIds.size > 1 -> currentIds - partId
+                else -> currentIds
+            }
+            val nextPrimary = if (partId in nextIds) partId else nextIds.lastOrNull()
+            st.copy(
+                selectedPartIds = nextIds,
+                selectedPartId = nextPrimary,
+                isMovePartMode = if (nextIds.isEmpty()) false else st.isMovePartMode,
+                isRotatePartMode = if (nextIds.isEmpty()) false else st.isRotatePartMode
+            )
+        }
+    }
+
+    fun selectPartsMarquee(partIds: Set<String>, additive: Boolean = false) {
+        _state.update { st ->
+            val validIds = st.design?.parts?.map { it.id }?.toSet() ?: emptySet()
+            val filtered = partIds.intersect(validIds)
+            val nextIds = if (additive) effectiveSelectedIds(st).intersect(validIds) + filtered else filtered
+            st.copy(
+                selectedPartIds = nextIds,
+                selectedPartId = nextIds.firstOrNull(),
+                isMovePartMode = if (nextIds.isEmpty()) false else st.isMovePartMode,
+                isRotatePartMode = if (nextIds.isEmpty()) false else st.isRotatePartMode
+            )
+        }
+    }
+
+    fun selectAllParts() {
+        val allIds = _state.value.design?.parts?.map { it.id }?.toSet() ?: emptySet()
+        _state.update { st ->
+            st.copy(
+                selectedPartIds = allIds,
+                selectedPartId = allIds.firstOrNull()
+            )
+        }
+    }
+
+    fun clearSelection() {
+        _state.update { st ->
+            st.copy(
+                selectedPartIds = emptySet(),
+                selectedPartId = null,
+                isMovePartMode = false,
+                isRotatePartMode = false
+            )
+        }
+    }
+
+    fun toggleMultiSelectMode() {
+        _state.update { st ->
+            val next = !st.isMultiSelectMode
+            st.copy(
+                isMultiSelectMode = next,
+                isTransformGizmoMode = if (next) false else st.isTransformGizmoMode,
+                isPanMode = if (next) false else st.isPanMode,
+                isEdgeEditMode = if (next) false else st.isEdgeEditMode,
+                isMovePartMode = if (next) false else st.isMovePartMode,
+                isRotatePartMode = if (next) false else st.isRotatePartMode
+            )
+        }
     }
 
     fun toggleDoorsOpen() {
@@ -921,6 +1484,11 @@ class EditorViewModel(
         val next = !_state.value.showDimensions
         _state.update { it.copy(showDimensions = next) }
         viewModelScope.launch { repository.updateViewerSettings(showDimensions = next) }
+    }
+
+    fun setShowAllPartsDimensions(showAll: Boolean) {
+        _state.update { it.copy(showAllPartsDimensions = showAll) }
+        viewModelScope.launch { repository.updateViewerSettings(showAllDimensions = showAll) }
     }
 
     fun setViewerShowGrid(show: Boolean) {
@@ -961,7 +1529,50 @@ class EditorViewModel(
     }
 
     fun selectOrbitTool() {
-        _state.update { it.copy(isEdgeEditMode = false, isMovePartMode = false) }
+        _state.update {
+            it.copy(
+                isTransformGizmoMode = false,
+                isEdgeEditMode = false,
+                isMovePartMode = false,
+                isRotatePartMode = false,
+                isPanMode = false,
+                isMultiSelectMode = false
+            )
+        }
+    }
+
+    fun toggleTransformGizmoMode() {
+        _state.update { st ->
+            val enabling = !st.isTransformGizmoMode
+            val currentIds = effectiveSelectedIds(st)
+            val fallbackId = st.design?.parts?.firstOrNull()?.id
+            val nextIds = if (enabling && currentIds.isEmpty()) setOfNotNull(fallbackId) else currentIds
+            val nextSelected = st.selectedPartId ?: nextIds.firstOrNull()
+            st.copy(
+                selectedPartId = nextSelected,
+                selectedPartIds = nextIds,
+                isTransformGizmoMode = enabling,
+                isEdgeEditMode = if (enabling) false else st.isEdgeEditMode,
+                isMovePartMode = if (enabling) false else st.isMovePartMode,
+                isRotatePartMode = if (enabling) false else st.isRotatePartMode,
+                isPanMode = if (enabling) false else st.isPanMode,
+                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode
+            )
+        }
+    }
+
+    fun togglePanMode() {
+        _state.update {
+            val next = !it.isPanMode
+            it.copy(
+                isPanMode = next,
+                isTransformGizmoMode = if (next) false else it.isTransformGizmoMode,
+                isEdgeEditMode = if (next) false else it.isEdgeEditMode,
+                isMovePartMode = if (next) false else it.isMovePartMode,
+                isRotatePartMode = if (next) false else it.isRotatePartMode,
+                isMultiSelectMode = if (next) false else it.isMultiSelectMode
+            )
+        }
     }
 
     fun toggleWireframeMode() {
@@ -969,21 +1580,71 @@ class EditorViewModel(
     }
 
     fun toggleEdgeEditMode() {
+        val enabling = !_state.value.isEdgeEditMode
+        val current = _state.value.design
+        val activeCount = effectiveSelectedIds(_state.value).size
+        if (enabling && current != null && current.spec !is ProductSpec.CustomSpec && activeCount > 0) {
+            val converted = FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+            applyMutation(converted)
+        }
         _state.update {
-            val next = !it.isEdgeEditMode
             it.copy(
-                isEdgeEditMode = next,
-                isMovePartMode = if (next) false else it.isMovePartMode
+                isEdgeEditMode = enabling,
+                isTransformGizmoMode = if (enabling) false else it.isTransformGizmoMode,
+                isMovePartMode = if (enabling) false else it.isMovePartMode,
+                isRotatePartMode = if (enabling) false else it.isRotatePartMode,
+                isPanMode = if (enabling) false else it.isPanMode,
+                isMultiSelectMode = if (enabling) false else it.isMultiSelectMode
             )
         }
     }
 
     fun toggleMovePartMode() {
-        _state.update {
-            val next = !it.isMovePartMode
-            it.copy(
-                isMovePartMode = next,
-                isEdgeEditMode = if (next) false else it.isEdgeEditMode
+        val enabling = !_state.value.isMovePartMode
+        val current = _state.value.design
+        if (enabling && current != null && current.spec !is ProductSpec.CustomSpec) {
+            val converted = FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+            applyMutation(converted)
+        }
+        _state.update { st ->
+            val currentIds = effectiveSelectedIds(st)
+            val fallbackId = st.design?.parts?.firstOrNull()?.id
+            val nextIds = if (enabling && currentIds.isEmpty()) setOfNotNull(fallbackId) else currentIds
+            val nextSelected = st.selectedPartId ?: nextIds.firstOrNull()
+            st.copy(
+                selectedPartId = nextSelected,
+                selectedPartIds = nextIds,
+                isMovePartMode = enabling,
+                isTransformGizmoMode = if (enabling) false else st.isTransformGizmoMode,
+                isEdgeEditMode = if (enabling) false else st.isEdgeEditMode,
+                isRotatePartMode = if (enabling) false else st.isRotatePartMode,
+                isPanMode = if (enabling) false else st.isPanMode,
+                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode
+            )
+        }
+    }
+
+    fun toggleRotatePartMode() {
+        val enabling = !_state.value.isRotatePartMode
+        val current = _state.value.design
+        if (enabling && current != null && current.spec !is ProductSpec.CustomSpec) {
+            val converted = FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+            applyMutation(converted)
+        }
+        _state.update { st ->
+            val currentIds = effectiveSelectedIds(st)
+            val fallbackId = st.design?.parts?.firstOrNull()?.id
+            val nextIds = if (enabling && currentIds.isEmpty()) setOfNotNull(fallbackId) else currentIds
+            val nextSelected = st.selectedPartId ?: nextIds.firstOrNull()
+            st.copy(
+                selectedPartId = nextSelected,
+                selectedPartIds = nextIds,
+                isRotatePartMode = enabling,
+                isTransformGizmoMode = if (enabling) false else st.isTransformGizmoMode,
+                isMovePartMode = if (enabling) false else st.isMovePartMode,
+                isEdgeEditMode = if (enabling) false else st.isEdgeEditMode,
+                isPanMode = if (enabling) false else st.isPanMode,
+                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode
             )
         }
     }
@@ -1002,6 +1663,13 @@ class EditorViewModel(
         val current = _state.value.design ?: return
         val updated = current.copy(autoRotateCutting = !current.autoRotateCutting)
         applyMutation(updated)
+    }
+
+    fun setSolidWoodStockLengthFt(feet: Int) {
+        val normalized = if (feet in listOf(6, 8, 10, 12)) feet else 0
+        _state.update { it.copy(solidWoodStockLengthFt = normalized) }
+        val current = _state.value.design ?: return
+        recalculate(current, ratesMap.value, shopRules.value, delta = 0.0)
     }
 
     fun toggleCutPlacementChecked(placementKey: String) {
@@ -1054,6 +1722,33 @@ class EditorViewModel(
                 thicknessMm = current.spec.primaryThicknessMm
             )
         }
+    }
+
+    fun scalePartUniversal(
+        partId: String,
+        newBoxWidthXMm: Double,
+        newBoxHeightYMm: Double,
+        newBoxDepthZMm: Double,
+        newCenterXMm: Double,
+        newCenterYMm: Double,
+        newCenterZMm: Double
+    ) {
+        val current = _state.value.design ?: return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        handleOutcome(
+            FreeDesignEngine.resizePartByBoundingBox(
+                design = targetDesign,
+                partId = partId,
+                newBoxWidthX = newBoxWidthXMm,
+                newBoxHeightY = newBoxHeightYMm,
+                newBoxDepthZ = newBoxDepthZMm,
+                newCenterX = newCenterXMm,
+                newCenterY = newCenterYMm,
+                newCenterZ = newCenterZMm,
+                rules = shopRules.value
+            )
+        )
     }
 
     suspend fun saveAsCopy(newTitle: String): String? {
@@ -1127,7 +1822,8 @@ class EditorViewModel(
             parts = design.parts,
             rates = rates,
             defaultRule = sheetRule,
-            allowAutoRotateAll = design.autoRotateCutting
+            allowAutoRotateAll = design.autoRotateCutting,
+            solidWoodStockLengthFt = _state.value.solidWoodStockLengthFt
         )
         val cost = CostCalculator.calculate(design, rates, cutting)
         return cutting to cost

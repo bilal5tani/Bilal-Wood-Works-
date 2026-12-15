@@ -40,6 +40,7 @@ data class AppSettings(
     val viewerGridSpacingMm: Int = 150,
     val viewerShowAxes: Boolean = true,
     val viewerShowDimensions: Boolean = true,
+    val viewerShowAllDimensions: Boolean = true,
     val viewerTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
     val viewerLightingBrightness: Float = 1.0f,
     val viewerCameraSensitivity: Float = 1.0f
@@ -61,6 +62,7 @@ class SettingsDataStore(private val context: Context) {
         val VIEWER_GRID_SPACING_MM = intPreferencesKey("viewer_grid_spacing_mm")
         val VIEWER_SHOW_AXES = booleanPreferencesKey("viewer_show_axes")
         val VIEWER_SHOW_DIMENSIONS = booleanPreferencesKey("viewer_show_dimensions")
+        val VIEWER_SHOW_ALL_DIMENSIONS = booleanPreferencesKey("viewer_show_all_dimensions")
         val VIEWER_THEME = stringPreferencesKey("viewer_theme")
         val VIEWER_LIGHTING_BRIGHTNESS = floatPreferencesKey("viewer_lighting_brightness")
         val VIEWER_CAMERA_SENSITIVITY = floatPreferencesKey("viewer_camera_sensitivity")
@@ -84,6 +86,7 @@ class SettingsDataStore(private val context: Context) {
             viewerGridSpacingMm = (prefs[Keys.VIEWER_GRID_SPACING_MM] ?: 150).coerceIn(25, 600),
             viewerShowAxes = prefs[Keys.VIEWER_SHOW_AXES] ?: true,
             viewerShowDimensions = prefs[Keys.VIEWER_SHOW_DIMENSIONS] ?: true,
+            viewerShowAllDimensions = prefs[Keys.VIEWER_SHOW_ALL_DIMENSIONS] ?: true,
             viewerTheme = prefs[Keys.VIEWER_THEME]?.let { runCatching { ViewportTheme.valueOf(it) }.getOrNull() }
                 ?: ViewportTheme.WARM_STUDIO,
             viewerLightingBrightness = (prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] ?: 1.0f).coerceIn(0.6f, 1.5f),
@@ -110,6 +113,7 @@ class SettingsDataStore(private val context: Context) {
         gridSpacingMm: Int? = null,
         showAxes: Boolean? = null,
         showDimensions: Boolean? = null,
+        showAllDimensions: Boolean? = null,
         viewportTheme: ViewportTheme? = null,
         lightingBrightness: Float? = null,
         cameraSensitivity: Float? = null
@@ -119,6 +123,7 @@ class SettingsDataStore(private val context: Context) {
             gridSpacingMm?.let { prefs[Keys.VIEWER_GRID_SPACING_MM] = it.coerceIn(25, 600) }
             showAxes?.let { prefs[Keys.VIEWER_SHOW_AXES] = it }
             showDimensions?.let { prefs[Keys.VIEWER_SHOW_DIMENSIONS] = it }
+            showAllDimensions?.let { prefs[Keys.VIEWER_SHOW_ALL_DIMENSIONS] = it }
             viewportTheme?.let { prefs[Keys.VIEWER_THEME] = it.name }
             lightingBrightness?.let { prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] = it.coerceIn(0.6f, 1.5f) }
             cameraSensitivity?.let { prefs[Keys.VIEWER_CAMERA_SENSITIVITY] = it.coerceIn(0.5f, 1.8f) }
@@ -158,6 +163,7 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.VIEWER_GRID_SPACING_MM] = settings.viewerGridSpacingMm
             prefs[Keys.VIEWER_SHOW_AXES] = settings.viewerShowAxes
             prefs[Keys.VIEWER_SHOW_DIMENSIONS] = settings.viewerShowDimensions
+            prefs[Keys.VIEWER_SHOW_ALL_DIMENSIONS] = settings.viewerShowAllDimensions
             prefs[Keys.VIEWER_THEME] = settings.viewerTheme.name
             prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] = settings.viewerLightingBrightness
             prefs[Keys.VIEWER_CAMERA_SENSITIVITY] = settings.viewerCameraSensitivity
