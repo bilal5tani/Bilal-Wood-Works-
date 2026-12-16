@@ -124,6 +124,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
 
 private enum class ResizeEdgeFace(val label: String, val axis: Float3, val color: Color) {
     LEFT("Left -X", Float3(-1f, 0f, 0f), Color(0xFFEF4444)),
@@ -202,9 +203,9 @@ private data class BoxMeters(
     val minZ: Float,
     val maxZ: Float
 ) {
-    val widthX: Float get() = (maxX - minX).coerceAtLeast(0.01f)
-    val heightY: Float get() = (maxY - minY).coerceAtLeast(0.01f)
-    val depthZ: Float get() = (maxZ - minZ).coerceAtLeast(0.01f)
+    val widthX: Float get() = (maxX - minX).coerceAtLeast(0.001f)
+    val heightY: Float get() = (maxY - minY).coerceAtLeast(0.001f)
+    val depthZ: Float get() = (maxZ - minZ).coerceAtLeast(0.001f)
     val centerX: Float get() = (minX + maxX) * 0.5f
     val centerY: Float get() = (minY + maxY) * 0.5f
     val centerZ: Float get() = (minZ + maxZ) * 0.5f
@@ -322,10 +323,62 @@ private class WoodCraftCameraManipulator(
         )
     }
 
+    private fun rotateAroundAxis(v: Float3, axisUnit: Float3, angleRad: Float): Float3 {
+        val c = cos(angleRad)
+        val s = sin(angleRad)
+        val d = axisUnit.x * v.x + axisUnit.y * v.y + axisUnit.z * v.z
+        val cx = axisUnit.y * v.z - axisUnit.z * v.y
+        val cy = axisUnit.z * v.x - axisUnit.x * v.z
+        val cz = axisUnit.x * v.y - axisUnit.y * v.x
+        return Float3(
+            v.x * c + cx * s + axisUnit.x * d * (1f - c),
+            v.y * c + cy * s + axisUnit.y * d * (1f - c),
+            v.z * c + cz * s + axisUnit.z * d * (1f - c)
+        )
+    }
+
     fun orbitByScreenDelta(dxPx: Float, dyPx: Float) {
         val step = 0.0065f * sensitivity
         yawRad -= dxPx * step
         pitchRad = (pitchRad + dyPx * step).coerceIn(-1.38f, 1.44f)
+    }
+
+    fun orbitAroundPivot(dxPx: Float, dyPx: Float, pivot: Float3) {
+        val step = 0.0065f * sensitivity
+        val dYaw = -dxPx * step
+        val nextPitch = (pitchRad + dyPx * step).coerceIn(-1.38f, 1.44f)
+        val dPitch = nextPitch - pitchRad
+
+        val eye = currentEye()
+        val pe = eye - pivot
+        val pt = target - pivot
+
+        val cosY = cos(dYaw)
+        val sinY = sin(dYaw)
+        val peYaw = Float3(
+            pe.x * cosY + pe.z * sinY,
+            pe.y,
+            -pe.x * sinY + pe.z * cosY
+        )
+        val ptYaw = Float3(
+            pt.x * cosY + pt.z * sinY,
+            pt.y,
+            -pt.x * sinY + pt.z * cosY
+        )
+
+        val newYaw = yawRad + dYaw
+        val rightAxis = Float3(cos(newYaw), 0f, -sin(newYaw))
+        val peFinal = rotateAroundAxis(peYaw, rightAxis, -dPitch)
+        val ptFinal = rotateAroundAxis(ptYaw, rightAxis, -dPitch)
+
+        val newEye = pivot + peFinal
+        val newTarget = pivot + ptFinal
+        val offset = newEye - newTarget
+        target = newTarget
+        distance = sqrt(offset.x * offset.x + offset.y * offset.y + offset.z * offset.z)
+            .coerceIn(minDist, maxDist)
+        yawRad = newYaw
+        pitchRad = nextPitch
     }
 
     fun zoomByScaleFactor(factor: Float) {
@@ -1433,9 +1486,9 @@ fun SceneView3DViewport(
     ) {
         val byId = bindings.associateBy { it.part.id }
         val isGroup = selPartsCount > 1
-        val sx = if (isScalingLive) (livePreviewBox.widthX / baseBox.widthX.coerceAtLeast(0.01f)).coerceIn(0.1f, 10f) else 1f
-        val sy = if (isScalingLive) (livePreviewBox.heightY / baseBox.heightY.coerceAtLeast(0.01f)).coerceIn(0.1f, 10f) else 1f
-        val sz = if (isScalingLive) (livePreviewBox.depthZ / baseBox.depthZ.coerceAtLeast(0.01f)).coerceIn(0.1f, 10f) else 1f
+        val sx = if (isScalingLive) (livePreviewBox.widthX / baseBox.widthX.coerceAtLeast(0.001f)).coerceIn(0.1f, 10f) else 1f
+        val sy = if (isScalingLive) (livePreviewBox.heightY / baseBox.heightY.coerceAtLeast(0.001f)).coerceIn(0.1f, 10f) else 1f
+        val sz = if (isScalingLive) (livePreviewBox.depthZ / baseBox.depthZ.coerceAtLeast(0.001f)).coerceIn(0.1f, 10f) else 1f
         val targetIds = if (isScalingLive && selIds.isEmpty()) bindings.mapTo(HashSet()) { it.part.id } else selIds
         val liveScaleByPartId = HashMap<String, Float3>(targetIds.size.coerceAtLeast(1))
 
@@ -1562,7 +1615,7 @@ fun SceneView3DViewport(
             wireframe = isWireframeMode,
             hBindings = hardwareBindings
         )
-        if (isWireframeMode) {
+        if (isWireframeMode || showDimensions) {
             projectedTick++
         }
     }
@@ -1731,7 +1784,7 @@ fun SceneView3DViewport(
                         val curBox = currentBaseEditBox
 
                         // 1. Check active Gizmo Handles first (3ds Max: grab handle = manipulate; grab elsewhere = orbit/pan/marquee/tap)
-                        if (currentIsEdgeEditMode && vpW > 10 && vpH > 10) {
+                        if (currentIsEdgeEditMode && selParts.isNotEmpty() && vpW > 10 && vpH > 10) {
                             val box = currentPreviewBox
                             val nearest = ResizeEdgeFace.entries
                                 .mapNotNull { face ->
@@ -2088,16 +2141,9 @@ fun SceneView3DViewport(
                                     groupRotatePreview = nextGrpRot
                                 } else {
                                     val st = touchState.startTilt
-                                    fun wrapAngle(a: Double): Double {
-                                        var v = ((a + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
-                                        if (v == -180.0) v = 180.0
-                                        return v
-                                    }
-                                    nextTilt = when (axis) {
-                                        StudioArrayAxis.X -> st.copy(rx = wrapAngle(st.rx + deltaDeg))
-                                        StudioArrayAxis.Y -> st.copy(ry = wrapAngle(st.ry + deltaDeg))
-                                        StudioArrayAxis.Z -> st.copy(rz = wrapAngle(st.rz + deltaDeg))
-                                    }
+                                    val qStart = FreeDesignEngine.eulerDegToQuat(st.rx, st.ry, st.rz)
+                                    val qDelta = FreeDesignEngine.axisAngleQuat(axis, deltaDeg)
+                                    nextTilt = FreeDesignEngine.quatToEulerDeg(FreeDesignEngine.mulQuat(qDelta, qStart))
                                     rotatePreviewTilt = nextTilt
                                 }
                                 applyLiveTransformsSnapshot(
@@ -2289,7 +2335,7 @@ fun SceneView3DViewport(
                                         cameraManipulator.zoomByScaleFactor(scale)
                                     }
                                     cameraNode.transform = cameraManipulator.getTransform()
-                                    if (currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
+                                    if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
                                         projectedTick++
                                     }
                                     touchState.prevMidX = midX
@@ -2321,7 +2367,20 @@ fun SceneView3DViewport(
                                             if (currentIsPanMode) {
                                                 cameraManipulator.panByScreenDelta(dx, dy)
                                             } else {
-                                                cameraManipulator.orbitByScreenDelta(dx, dy)
+                                                val gizmoPivot = if ((currentIsTransformGizmoMode || currentIsMovePartMode || currentIsEdgeEditMode || currentIsRotatePartMode) &&
+                                                    currentSelectedPartsList.isNotEmpty()
+                                                ) {
+                                                    Float3(
+                                                        currentBaseEditBox.centerX + currentMoveOffset.x,
+                                                        currentBaseEditBox.centerY + currentMoveOffset.y,
+                                                        currentBaseEditBox.centerZ + currentMoveOffset.z
+                                                    )
+                                                } else null
+                                                if (gizmoPivot != null) {
+                                                    cameraManipulator.orbitAroundPivot(dx, dy, gizmoPivot)
+                                                } else {
+                                                    cameraManipulator.orbitByScreenDelta(dx, dy)
+                                                }
                                             }
                                             cameraNode.transform = cameraManipulator.getTransform()
                                             if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
@@ -2340,7 +2399,20 @@ fun SceneView3DViewport(
                                     if (currentIsPanMode) {
                                         cameraManipulator.panByScreenDelta(dx, dy)
                                     } else {
-                                        cameraManipulator.orbitByScreenDelta(dx, dy)
+                                        val gizmoPivot = if ((currentIsTransformGizmoMode || currentIsMovePartMode || currentIsEdgeEditMode || currentIsRotatePartMode) &&
+                                            currentSelectedPartsList.isNotEmpty()
+                                        ) {
+                                            Float3(
+                                                currentBaseEditBox.centerX + currentMoveOffset.x,
+                                                currentBaseEditBox.centerY + currentMoveOffset.y,
+                                                currentBaseEditBox.centerZ + currentMoveOffset.z
+                                            )
+                                        } else null
+                                        if (gizmoPivot != null) {
+                                            cameraManipulator.orbitAroundPivot(dx, dy, gizmoPivot)
+                                        } else {
+                                            cameraManipulator.orbitByScreenDelta(dx, dy)
+                                        }
                                     }
                                     cameraNode.transform = cameraManipulator.getTransform()
                                     if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
@@ -2561,11 +2633,18 @@ fun SceneView3DViewport(
                 }
             },
             onGestureListener = rememberOnGestureListener(
-                onLongPress = { motionEvent, node ->
+                onLongPress = { motionEvent, _ ->
                     if (touchState.mode == ActiveViewportTouchMode.NONE && !touchState.twoFingerUsed) {
-                        val hitByNode = node?.let { partNodesMap[it] }
-                        val hitByRay = pickPartByRay(cameraNode, motionEvent.x, motionEvent.y, currentPartBindings, currentPartBvh)
-                        val targetId = hitByNode ?: hitByRay
+                        val targetId = pickPartByRay(
+                            cameraManipulator = cameraManipulator,
+                            cameraPreset = currentCameraPreset,
+                            vpW = currentViewportSize.width.toFloat(),
+                            vpH = currentViewportSize.height.toFloat(),
+                            screenX = motionEvent.x,
+                            screenY = motionEvent.y,
+                            bindings = currentPartBindings,
+                            bvh = currentPartBvh
+                        )
                         if (targetId != null) {
                             touchState.longPressTriggered = true
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -2573,11 +2652,18 @@ fun SceneView3DViewport(
                         }
                     }
                 },
-                onSingleTapConfirmed = { motionEvent, node ->
+                onSingleTapConfirmed = { motionEvent, _ ->
                     if (!touchState.longPressTriggered) {
-                        val hitByNode = node?.let { partNodesMap[it] }
-                        val hitByRay = pickPartByRay(cameraNode, motionEvent.x, motionEvent.y, currentPartBindings, currentPartBvh)
-                        val tappedId = hitByNode ?: hitByRay
+                        val tappedId = pickPartByRay(
+                            cameraManipulator = cameraManipulator,
+                            cameraPreset = currentCameraPreset,
+                            vpW = currentViewportSize.width.toFloat(),
+                            vpH = currentViewportSize.height.toFloat(),
+                            screenX = motionEvent.x,
+                            screenY = motionEvent.y,
+                            bindings = currentPartBindings,
+                            bvh = currentPartBvh
+                        )
                         if (tappedId == null) {
                             currentOnEmptySpaceTapped()
                         } else {
@@ -2585,10 +2671,17 @@ fun SceneView3DViewport(
                         }
                     }
                 },
-                onDoubleTap = { motionEvent, node ->
-                    val hitByNode = node?.let { partNodesMap[it] }
-                    val hitByRay = pickPartByRay(cameraNode, motionEvent.x, motionEvent.y, currentPartBindings, currentPartBvh)
-                    val targetId = hitByNode ?: hitByRay
+                onDoubleTap = { motionEvent, _ ->
+                    val targetId = pickPartByRay(
+                        cameraManipulator = cameraManipulator,
+                        cameraPreset = currentCameraPreset,
+                        vpW = currentViewportSize.width.toFloat(),
+                        vpH = currentViewportSize.height.toFloat(),
+                        screenX = motionEvent.x,
+                        screenY = motionEvent.y,
+                        bindings = currentPartBindings,
+                        bvh = currentPartBvh
+                    )
                     if (targetId != null) {
                         currentOnPartTapped(targetId)
                         val binding = currentPartBindings.firstOrNull { it.part.id == targetId }
@@ -2597,10 +2690,12 @@ fun SceneView3DViewport(
                             val partMax = maxOf(binding.boxW, binding.boxH, binding.boxD).coerceAtLeast(0.18f)
                             cameraManipulator.focusOnBox(center, partMax)
                             cameraNode.transform = cameraManipulator.getTransform()
+                            projectedTick++
                         }
                     } else {
                         cameraManipulator.resetToPreset(currentCameraPreset, currentMaxDimM, currentCenterY)
                         cameraNode.transform = cameraManipulator.getTransform()
+                        projectedTick++
                     }
                 }
             )
@@ -2703,7 +2798,7 @@ fun SceneView3DViewport(
         }
 
         // Desktop-style Window-Edge Resize Visual Overlay (pure visual; touches fall through cleanly to Scene)
-        if (isEdgeEditMode && viewportSize.width > 10 && viewportSize.height > 10) {
+        if (isEdgeEditMode && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
             val activeBox = if (activeDragFace != null) previewBox else baseEditBox
             val vpW = viewportSize.width.toFloat()
             val vpH = viewportSize.height.toFloat()
@@ -3004,10 +3099,9 @@ fun SceneView3DViewport(
             }
             val rotQuat = FreeDesignEngine.eulerDegToQuat(shownTilt.rx, shownTilt.ry, shownTilt.rz)
 
-            @Suppress("UNUSED_EXPRESSION")
-            frameTick
-
             Canvas(modifier = Modifier.fillMaxSize()) {
+                @Suppress("UNUSED_VARIABLE")
+                val tickGuard = frameTick
                 val steps = 28
                 fun drawAxisRing(axis: StudioArrayAxis, color: Color, localPt: (Double) -> Triple<Double, Double, Double>) {
                     val isActive = activeRotAxis == axis
@@ -3079,11 +3173,10 @@ fun SceneView3DViewport(
             val frameTick = projectedTick
             val gizmoTextMeasurer = rememberTextMeasurer()
 
-            @Suppress("UNUSED_EXPRESSION")
-            frameTick
-
             Box(modifier = Modifier.fillMaxSize()) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    @Suppress("UNUSED_VARIABLE")
+                    val tickGuard = frameTick
                     drawUniversalTransformGizmo(
                         origin = gizmoOrigin,
                         armM = armM,
@@ -3175,10 +3268,9 @@ fun SceneView3DViewport(
                 }
             }
 
-            @Suppress("UNUSED_EXPRESSION")
-            choolFrameTick
-
             Canvas(modifier = Modifier.fillMaxSize()) {
+                @Suppress("UNUSED_VARIABLE")
+                val tickGuard = choolFrameTick
                 val shoulderDash = PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f)
                 val placedBadgeCenters = mutableListOf<Offset>()
                 val candidateBindings = choolBindings.sortedByDescending { cb ->
@@ -3808,24 +3900,43 @@ private fun obbOverlapsScreenRectFallback(
 }
 
 private fun pickPartByRay(
-    cameraNode: CameraNode,
+    cameraManipulator: WoodCraftCameraManipulator,
+    cameraPreset: CameraPreset,
+    vpW: Float,
+    vpH: Float,
     screenX: Float,
     screenY: Float,
     bindings: List<PartNodeBinding>,
     bvh: SpatialBvh? = null
 ): String? {
-    if (bindings.isEmpty()) return null
-    val ray = try {
-        cameraNode.screenPointToRay(screenX, screenY)
-    } catch (_: Throwable) {
-        return null
+    if (bindings.isEmpty() || vpW <= 10f || vpH <= 10f) return null
+    val eye = cameraManipulator.eyeWorldPos()
+    val toTarget = cameraManipulator.target - eye
+    val toTargetLen = sqrt(toTarget.x * toTarget.x + toTarget.y * toTarget.y + toTarget.z * toTarget.z)
+    if (toTargetLen < 1e-5f) return null
+    val forward = Float3(toTarget.x / toTargetLen, toTarget.y / toTargetLen, toTarget.z / toTargetLen)
+    val rawRight = cross(forward, Float3(0f, 1f, 0f))
+    val rightLen = sqrt(rawRight.x * rawRight.x + rawRight.y * rawRight.y + rawRight.z * rawRight.z)
+    val right = if (rightLen < 1e-4f) {
+        Float3(1f, 0f, 0f)
+    } else {
+        Float3(rawRight.x / rightLen, rawRight.y / rightLen, rawRight.z / rightLen)
     }
-    val ox = ray.origin.x
-    val oy = ray.origin.y
-    val oz = ray.origin.z
-    val dx = ray.direction.x
-    val dy = ray.direction.y
-    val dz = ray.direction.z
+    val camUp = normalize(cross(right, forward))
+
+    val fovDeg = if (cameraPreset == CameraPreset.PERSPECTIVE) 52.0 else 28.0
+    val halfH = tan(Math.toRadians(fovDeg * 0.5)).toFloat()
+    val halfW = halfH * (vpW / vpH)
+    val ndcX = (screenX / vpW) * 2f - 1f
+    val ndcY = 1f - (screenY / vpH) * 2f
+    val dir = normalize(forward + right * (ndcX * halfW) + camUp * (ndcY * halfH))
+
+    val ox = eye.x
+    val oy = eye.y
+    val oz = eye.z
+    val dx = dir.x
+    val dy = dir.y
+    val dz = dir.z
 
     fun testPartObb(b: PartNodeBinding): Float? {
         val rx0 = (ox - b.worldX).toDouble()

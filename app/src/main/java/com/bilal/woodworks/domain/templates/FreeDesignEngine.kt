@@ -1654,6 +1654,69 @@ object FreeDesignEngine {
         )
     }
 
+    private fun mapBaseBoxToPartDims(
+        rotationDeg: RotationDeg,
+        boxWidthX: Double,
+        boxHeightY: Double,
+        boxDepthZ: Double
+    ): Triple<Double, Double, Double> {
+        val rx90 = abs(rotationDeg.rx - 90.0) < 1.0
+        val ry90 = abs(rotationDeg.ry - 90.0) < 1.0
+        val rz90 = abs(rotationDeg.rz - 90.0) < 1.0
+        return when {
+            rx90 && ry90 -> Triple(boxDepthZ, boxWidthX, boxHeightY)
+            ry90 && rz90 -> Triple(boxDepthZ, boxHeightY, boxWidthX)
+            ry90 -> Triple(boxHeightY, boxDepthZ, boxWidthX)
+            rx90 -> Triple(boxWidthX, boxDepthZ, boxHeightY)
+            rz90 -> Triple(boxHeightY, boxWidthX, boxDepthZ)
+            else -> Triple(boxWidthX, boxHeightY, boxDepthZ)
+        }
+    }
+
+    private fun scalePartDimsByWorldFactors(
+        part: WoodPart,
+        sx: Double,
+        sy: Double,
+        sz: Double
+    ): Triple<Double, Double, Double> {
+        val baseBox = resolveBaseBoxDimsMm(part)
+        val t = part.tiltRotationDeg
+        val hasTilt = abs(t.rx) >= 0.05 || abs(t.ry) >= 0.05 || abs(t.rz) >= 0.05
+        val (scaledX, scaledY, scaledZ) = if (!hasTilt) {
+            Triple(
+                baseBox.widthX * sx,
+                baseBox.heightY * sy,
+                baseBox.depthZ * sz
+            )
+        } else {
+            val q = eulerDegToQuat(t.rx, t.ry, t.rz)
+            val ux = rotateVecByQuat(q, 1.0, 0.0, 0.0)
+            val uy = rotateVecByQuat(q, 0.0, 1.0, 0.0)
+            val uz = rotateVecByQuat(q, 0.0, 0.0, 1.0)
+            fun axisScale(v: Vector3Mm): Double = sqrt(
+                (sx * v.x) * (sx * v.x) +
+                    (sy * v.y) * (sy * v.y) +
+                    (sz * v.z) * (sz * v.z)
+            ).coerceIn(0.05, 25.0)
+            Triple(
+                baseBox.widthX * axisScale(ux),
+                baseBox.heightY * axisScale(uy),
+                baseBox.depthZ * axisScale(uz)
+            )
+        }
+        val (rawLen, rawWid, rawThk) = mapBaseBoxToPartDims(
+            rotationDeg = part.rotationDeg,
+            boxWidthX = scaledX,
+            boxHeightY = scaledY,
+            boxDepthZ = scaledZ
+        )
+        return Triple(
+            rawLen.coerceAtLeast(10.0),
+            rawWid.coerceAtLeast(10.0),
+            rawThk.coerceAtLeast(2.0)
+        )
+    }
+
     fun resizePartByBoundingBox(
         design: DesignModel,
         partId: String,
@@ -1673,22 +1736,18 @@ object FreeDesignEngine {
             return ResizeOutcome.Blocked(ResizeBlockedReason.PartIsLocked(target.name))
         }
 
-        val safeX = newBoxWidthX.coerceAtLeast(6.0)
-        val safeY = newBoxHeightY.coerceAtLeast(6.0)
-        val safeZ = newBoxDepthZ.coerceAtLeast(6.0)
+        val oldWorldBox = resolveBoundingDimsMm(target)
+        val safeWorldX = newBoxWidthX.coerceAtLeast(2.0)
+        val safeWorldY = newBoxHeightY.coerceAtLeast(2.0)
+        val safeWorldZ = newBoxDepthZ.coerceAtLeast(2.0)
+        val sx = (safeWorldX / oldWorldBox.widthX.coerceAtLeast(2.0)).coerceIn(0.05, 25.0)
+        val sy = (safeWorldY / oldWorldBox.heightY.coerceAtLeast(2.0)).coerceIn(0.05, 25.0)
+        val sz = (safeWorldZ / oldWorldBox.depthZ.coerceAtLeast(2.0)).coerceIn(0.05, 25.0)
 
-        val rx90 = abs(target.rotationDeg.rx - 90.0) < 1.0
-        val ry90 = abs(target.rotationDeg.ry - 90.0) < 1.0
-        val rz90 = abs(target.rotationDeg.rz - 90.0) < 1.0
-
-        val (newLen, newWid, newThk) = when {
-            rx90 && ry90 -> Triple(safeZ, safeX, safeY)
-            ry90 && rz90 -> Triple(safeZ, safeY, safeX)
-            ry90 -> Triple(safeY, safeZ, safeX)
-            rx90 -> Triple(safeX, safeZ, safeY)
-            rz90 -> Triple(safeY, safeX, safeZ)
-            else -> Triple(safeX, safeY, safeZ)
-        }
+        val (newLen, newWid, newThk) = scalePartDimsByWorldFactors(target, sx, sy, sz)
+        val scaledWorldBox = resolveBoundingDimsMm(
+            target.copy(lengthMm = newLen, widthMm = newWid, thicknessMm = newThk)
+        )
 
         return updatePartGeometry(
             design = design,
@@ -1697,7 +1756,7 @@ object FreeDesignEngine {
             widthMm = newWid,
             thicknessMm = newThk,
             xMm = newCenterX,
-            yMm = newCenterY.coerceAtLeast(safeY / 2.0),
+            yMm = newCenterY.coerceAtLeast(scaledWorldBox.heightY / 2.0),
             zMm = newCenterZ,
             applyGridSnap = false,
             rules = rules
@@ -2552,29 +2611,14 @@ object FreeDesignEngine {
         val sz = (newBoxDims.depthZ / oldBoxDims.depthZ.coerceAtLeast(10.0)).coerceIn(0.1, 10.0)
 
         val scaledById = selected.associate { target ->
-            val baseBox = resolveBaseBoxDimsMm(target)
-            val safeX = (baseBox.widthX * sx).coerceAtLeast(6.0)
-            val safeY = (baseBox.heightY * sy).coerceAtLeast(6.0)
-            val safeZ = (baseBox.depthZ * sz).coerceAtLeast(6.0)
-
-            val rx90 = abs(target.rotationDeg.rx - 90.0) < 1.0
-            val ry90 = abs(target.rotationDeg.ry - 90.0) < 1.0
-            val rz90 = abs(target.rotationDeg.rz - 90.0) < 1.0
-            val (newLen, newWid, newThk) = when {
-                rx90 && ry90 -> Triple(safeZ, safeX, safeY)
-                ry90 && rz90 -> Triple(safeZ, safeY, safeX)
-                ry90 -> Triple(safeY, safeZ, safeX)
-                rx90 -> Triple(safeX, safeZ, safeY)
-                rz90 -> Triple(safeY, safeX, safeZ)
-                else -> Triple(safeX, safeY, safeZ)
-            }
+            val (newLen, newWid, newThk) = scalePartDimsByWorldFactors(target, sx, sy, sz)
             val nx = newBoxCenter.x + (target.positionMm.x - oldBoxCenter.x) * sx
             val ny = newBoxCenter.y + (target.positionMm.y - oldBoxCenter.y) * sy
             val nz = newBoxCenter.z + (target.positionMm.z - oldBoxCenter.z) * sz
             target.id to target.copy(
-                lengthMm = newLen.coerceAtLeast(10.0),
-                widthMm = newWid.coerceAtLeast(10.0),
-                thicknessMm = newThk.coerceAtLeast(2.0),
+                lengthMm = newLen,
+                widthMm = newWid,
+                thicknessMm = newThk,
                 positionMm = Vector3Mm(nx, ny, nz)
             )
         }

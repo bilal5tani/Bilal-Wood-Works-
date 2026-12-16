@@ -9,6 +9,7 @@ import com.bilal.woodworks.domain.calc.CostBreakdown
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.ShopRule
+import com.bilal.woodworks.domain.units.UnitSystem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -65,6 +66,10 @@ class WoodCraftRepository(
     val ratesFlow: Flow<List<MaterialRateEntity>> = db.materialRateDao().observeAll()
     val shopRulesFlow: Flow<List<ShopRuleEntity>> = db.shopRuleDao().observeAll()
     val settingsFlow: Flow<AppSettings> = settingsStore.settingsFlow
+
+    suspend fun setDefaultUnit(unit: UnitSystem) {
+        settingsStore.setDefaultUnit(unit)
+    }
 
     suspend fun updateViewerSettings(
         showGrid: Boolean? = null,

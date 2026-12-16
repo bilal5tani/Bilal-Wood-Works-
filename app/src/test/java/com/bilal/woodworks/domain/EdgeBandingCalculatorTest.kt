@@ -201,4 +201,80 @@ class EdgeBandingCalculatorTest {
         assertFalse(EdgeBandingCatalog.supportsEdgeBanding(customPart.copy(materialCategory = MaterialCategory.EDGE_BANDING)))
         assertTrue(EdgeBandingCatalog.supportsEdgeBanding(customPart))
     }
+
+    @Test
+    fun `Cut list PVC thickness selector separates 0_5mm 1mm and 2mm linear meters for quotation`() {
+        val partThin = WoodPart(
+            id = "cut_05",
+            name = "Drawer Front",
+            role = PartRole.DRAWER_FRONT,
+            lengthMm = 600.0,
+            widthMm = 200.0,
+            thicknessMm = 18.0,
+            positionMm = Vector3Mm(0.0, 0.0, 0.0),
+            materialId = "sheet_plywood_19",
+            materialCategory = MaterialCategory.SHEET,
+            edgeBanding = EdgeBandingCatalog.applyPvcThickness(
+                current = EdgeBandingSpec(),
+                thicknessMm = 0.5,
+                enableDefaultSidesIfNone = true
+            ),
+            quantity = 2
+        )
+        // Top & bottom auto-enabled when none were set: (600*2) * 2 = 2400mm = 2.40m
+        val partMed = WoodPart(
+            id = "cut_10",
+            name = "Adjustable Shelf",
+            role = PartRole.SHELF,
+            lengthMm = 1000.0,
+            widthMm = 500.0,
+            thicknessMm = 18.0,
+            positionMm = Vector3Mm(0.0, 0.0, 0.0),
+            materialId = "sheet_plywood_19",
+            materialCategory = MaterialCategory.SHEET,
+            edgeBanding = EdgeBandingCatalog.applyPvcThickness(EdgeBandingSpec(top = true), 1.0),
+            quantity = 1
+        )
+        // Top only = 1000mm = 1.00m
+        val partHeavy = WoodPart(
+            id = "cut_20",
+            name = "Tall Door",
+            role = PartRole.DOOR,
+            lengthMm = 1500.0,
+            widthMm = 500.0,
+            thicknessMm = 18.0,
+            positionMm = Vector3Mm(0.0, 0.0, 0.0),
+            materialId = "sheet_plywood_19",
+            materialCategory = MaterialCategory.SHEET,
+            edgeBanding = EdgeBandingCatalog.applyPvcThickness(
+                EdgeBandingSpec(top = true, bottom = true, bandMaterialId = "edge_pvc_white"),
+                2.0
+            ),
+            quantity = 1
+        )
+        // Top + Bottom = 3000mm = 3.00m
+
+        val design = DesignModel(
+            id = "d_pvc_tiers",
+            title = "Cut List Thickness Test",
+            productType = ProductType.ALMARI,
+            spec = ProductSpec.AlmariSpec(),
+            parts = listOf(partThin, partMed, partHeavy),
+            hardwareItems = emptyList()
+        )
+        val cutting = CuttingOptimizer.optimize(design.parts, emptyMap(), ShopRule("r", MaterialCategory.SHEET, 19.0))
+        val breakdown = CostCalculator.calculate(design, emptyMap(), cutting)
+
+        assertEquals(6.40, breakdown.edgeBandingMeters, 0.001)
+        assertEquals(3, breakdown.edgeBandingLines.size)
+        val line05 = breakdown.edgeBandingLines.first { it.thicknessMm == 0.5 }
+        val line10 = breakdown.edgeBandingLines.first { it.thicknessMm == 1.0 }
+        val line20 = breakdown.edgeBandingLines.first { it.thicknessMm == 2.0 }
+        assertEquals(2.40, line05.linearMeters, 0.001)
+        assertEquals(1.00, line10.linearMeters, 0.001)
+        assertEquals(3.00, line20.linearMeters, 0.001)
+        assertTrue(line05.ratePerMeter < line10.ratePerMeter)
+        assertTrue(line10.ratePerMeter < line20.ratePerMeter)
+    }
 }
+

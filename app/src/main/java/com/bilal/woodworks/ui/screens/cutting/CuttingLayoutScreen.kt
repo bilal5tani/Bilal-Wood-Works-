@@ -16,6 +16,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Rotate90DegreesCcw
 import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Texture
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,12 +41,18 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bilal.woodworks.R
+import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.calc.PackedSheet
 import com.bilal.woodworks.domain.calc.SheetOptimizationGroup
 import com.bilal.woodworks.domain.calc.SheetPlacement
 import com.bilal.woodworks.domain.model.EdgeBandingCatalog
+import com.bilal.woodworks.domain.model.EdgeBandingSpec
+import com.bilal.woodworks.domain.model.EdgeStripType
+import com.bilal.woodworks.domain.model.GrainDirection
+import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import java.util.Locale
 import kotlin.math.roundToInt
 
 internal val DISTINCT_PART_PALETTE = listOf(
@@ -74,10 +83,13 @@ private fun colorForPlacement(p: SheetPlacement): Color =
 @Composable
 fun CuttingLayoutScreen(
     uiState: EditorUiState,
+    ratesMap: Map<String, MaterialRateInfo> = emptyMap(),
     onBack: () -> Unit,
     onToggleAutoRotate: () -> Unit = {},
     onToggleCutChecked: (String) -> Unit = {},
-    onSelectStockLengthFt: (Int) -> Unit = {}
+    onSelectStockLengthFt: (Int) -> Unit = {},
+    onUpdatePartEdgeBanding: (String, EdgeBandingSpec) -> Unit = { _, _ -> },
+    onUpdatePartGrain: (String, GrainDirection) -> Unit = { _, _ -> }
 ) {
     val result = uiState.cuttingResult
     val design = uiState.design
@@ -274,6 +286,41 @@ fun CuttingLayoutScreen(
                                     modifier = Modifier.testTag("cutting_auto_rotate_switch")
                                 )
                             }
+                            val totalEbMeters = uiState.costBreakdown?.edgeBandingMeters ?: 0.0
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("cutting_total_edge_banding_banner")
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.cutting_total_edge_banding,
+                                        String.format(Locale.ENGLISH, "%.2f", totalEbMeters)
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Texture,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.cut_grain_sheet_axis_legend),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -318,10 +365,13 @@ fun CuttingLayoutScreen(
                     GroupCuttingCard(
                         group = group,
                         uiState = uiState,
+                        ratesMap = ratesMap,
                         completedKeys = completedKeys,
                         highlightedKey = highlightedKey,
                         onHighlight = { key -> highlightedKey = if (highlightedKey == key) null else key },
-                        onToggleCutChecked = onToggleCutChecked
+                        onToggleCutChecked = onToggleCutChecked,
+                        onUpdatePartEdgeBanding = onUpdatePartEdgeBanding,
+                        onUpdatePartGrain = onUpdatePartGrain
                     )
                 }
             }
@@ -333,13 +383,22 @@ fun CuttingLayoutScreen(
 private fun GroupCuttingCard(
     group: SheetOptimizationGroup,
     uiState: EditorUiState,
+    ratesMap: Map<String, MaterialRateInfo>,
     completedKeys: Set<String>,
     highlightedKey: String?,
     onHighlight: (String) -> Unit,
-    onToggleCutChecked: (String) -> Unit
+    onToggleCutChecked: (String) -> Unit,
+    onUpdatePartEdgeBanding: (String, EdgeBandingSpec) -> Unit,
+    onUpdatePartGrain: (String, GrainDirection) -> Unit
 ) {
     val leftoverSqFt = String.format("%.1f", UnitConverter.mmToSqFt(group.totalLeftoverAreaSqMm))
     val avgUsage = if (group.sheets.isNotEmpty()) group.sheets.map { it.efficiencyPercent }.average().roundToInt() else 0
+    val partById = remember(uiState.design?.parts) {
+        uiState.design?.parts?.associateBy { it.id }.orEmpty()
+    }
+    val distinctOversized = remember(group.oversizedParts) {
+        group.oversizedParts.distinctBy { it.partId }
+    }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -362,16 +421,25 @@ private fun GroupCuttingCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            group.oversizedParts.forEach { warn ->
+            distinctOversized.forEach { warn ->
+                val warnPart = partById[warn.partId]
                 Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
-                    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "${stringResource(R.string.oversize_warning)} ${warn.partName} (${warn.partLengthMm.roundToInt()}×${warn.partWidthMm.roundToInt()}mm)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "${stringResource(R.string.oversize_warning)} ${warn.partName} (${warn.partLengthMm.roundToInt()}×${warn.partWidthMm.roundToInt()}mm)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        if (warnPart != null) {
+                            PartGrainToggleRow(
+                                part = warnPart,
+                                onUpdatePartGrain = onUpdatePartGrain
+                            )
+                        }
                     }
                 }
             }
@@ -380,10 +448,13 @@ private fun GroupCuttingCard(
                 SheetDiagramCard(
                     sheet = sheet,
                     uiState = uiState,
+                    ratesMap = ratesMap,
                     completedKeys = completedKeys,
                     highlightedKey = highlightedKey,
                     onHighlight = onHighlight,
-                    onToggleCutChecked = onToggleCutChecked
+                    onToggleCutChecked = onToggleCutChecked,
+                    onUpdatePartEdgeBanding = onUpdatePartEdgeBanding,
+                    onUpdatePartGrain = onUpdatePartGrain
                 )
             }
         }
@@ -394,10 +465,13 @@ private fun GroupCuttingCard(
 private fun SheetDiagramCard(
     sheet: PackedSheet,
     uiState: EditorUiState,
+    ratesMap: Map<String, MaterialRateInfo>,
     completedKeys: Set<String>,
     highlightedKey: String?,
     onHighlight: (String) -> Unit,
-    onToggleCutChecked: (String) -> Unit
+    onToggleCutChecked: (String) -> Unit,
+    onUpdatePartEdgeBanding: (String, EdgeBandingSpec) -> Unit,
+    onUpdatePartGrain: (String, GrainDirection) -> Unit
 ) {
     val sheetBg = MaterialTheme.colorScheme.surfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -447,6 +521,17 @@ private fun SheetDiagramCard(
                 val drawH = sheet.sheetWidthMm.toFloat() * scale
 
                 drawRect(color = sheetBg, size = Size(drawW, drawH))
+                // Subtle sheet grain guide lines running lengthwise along 8 ft sheet X-axis
+                var grainY = 18f
+                while (grainY < drawH - 6f) {
+                    drawLine(
+                        color = primaryColor.copy(alpha = 0.08f),
+                        start = Offset(4f, grainY),
+                        end = Offset(drawW - 4f, grainY),
+                        strokeWidth = 1f
+                    )
+                    grainY += 22f
+                }
                 drawRect(color = primaryColor, size = Size(drawW, drawH), style = Stroke(width = 3f))
 
                 // Trim margin guide
@@ -473,6 +558,23 @@ private fun SheetDiagramCard(
                         topLeft = Offset(px, py),
                         size = Size(pw, ph)
                     )
+
+                    // Wood grain lines along sheet X-axis when grain direction is locked
+                    if (p.grainDirection != GrainDirection.NONE && ph > 14f && pw > 18f) {
+                        clipRect(left = px + 2f, top = py + 2f, right = px + pw - 2f, bottom = py + ph - 2f) {
+                            var gy = py + 9f
+                            val grainColor = if (isCut) Color(0xFF14532D).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.24f)
+                            while (gy < py + ph - 4f) {
+                                drawLine(
+                                    color = grainColor,
+                                    start = Offset(px + 3f, gy),
+                                    end = Offset(px + pw - 3f, gy),
+                                    strokeWidth = 1.2f
+                                )
+                                gy += 11f
+                            }
+                        }
+                    }
 
                     // Diagonal cut-done hatch overlay for cut pieces
                     if (isCut) {
@@ -548,8 +650,12 @@ private fun SheetDiagramCard(
                 val edgeSummary = part?.takeIf { it.edgeBanding.hasAnyEdge() }?.let { ep ->
                     val stripShort = EdgeBandingCatalog.findById(ep.edgeBanding.bandMaterialId)?.shortName
                         ?: ep.edgeBanding.bandMaterialId
+                    val thickLabel = EdgeBandingCatalog.formatThicknessLabel(
+                        EdgeBandingCatalog.resolvedThicknessMm(ep.edgeBanding, ratesMap)
+                    )
+                    val stripDisplay = if (thickLabel in stripShort) stripShort else "$stripShort $thickLabel"
                     val pieceMeters = ep.edgeBanding.bandedLengthMeters(ep.lengthMm, ep.widthMm)
-                    "Edge: ${ep.edgeBanding.shortEdgesCode()} • $stripShort (${String.format("%.2f", pieceMeters)} m)"
+                    "Edge: ${ep.edgeBanding.shortEdgesCode()} • $stripDisplay (${String.format(Locale.ENGLISH, "%.2f", pieceMeters)} m)"
                 }
 
                 Surface(
@@ -572,64 +678,233 @@ private fun SheetDiagramCard(
                         )
                         .clickable { onHighlight(p.placementKey) }
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
                             modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(swatchColor)
-                                .border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape)
-                        )
-                        Text(
-                            text = "#${idx + 1}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = p.partName,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                textDecoration = if (isCut) TextDecoration.LineThrough else TextDecoration.None
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape)
                             )
                             Text(
-                                text = "$lStr × $wStr" + if (p.rotated) "  •  Rotated 90° ↻" else "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (p.rotated) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "#${idx + 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
                             )
-                            if (edgeSummary != null) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = edgeSummary,
+                                    text = p.partName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    textDecoration = if (isCut) TextDecoration.LineThrough else TextDecoration.None
+                                )
+                                val grainStatusText = when (part?.grainDirection ?: p.grainDirection) {
+                                    GrainDirection.ALONG_LENGTH -> stringResource(R.string.cut_grain_status_vertical)
+                                    GrainDirection.ALONG_WIDTH -> stringResource(R.string.cut_grain_status_horizontal)
+                                    GrainDirection.NONE -> stringResource(R.string.cut_grain_status_auto)
+                                }
+                                Text(
+                                    text = "$lStr × $wStr" + if (p.rotated) "  •  Rotated 90° ↻" else "",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary
+                                    color = if (p.rotated) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = grainStatusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary
+                                )
+                                if (edgeSummary != null) {
+                                    Text(
+                                        text = edgeSummary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                            if (isCut) {
+                                Text(
+                                    text = stringResource(R.string.cut_done_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF15803D)
                                 )
                             }
-                        }
-                        if (isCut) {
-                            Text(
-                                text = stringResource(R.string.cut_done_badge),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF15803D)
+                            Checkbox(
+                                checked = isCut,
+                                onCheckedChange = { onToggleCutChecked(p.placementKey) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("cut_check_${p.placementKey}")
                             )
                         }
-                        Checkbox(
-                            checked = isCut,
-                            onCheckedChange = { onToggleCutChecked(p.placementKey) },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("cut_check_${p.placementKey}")
-                        )
+
+                        if (part != null) {
+                            PartGrainToggleRow(
+                                part = part,
+                                onUpdatePartGrain = onUpdatePartGrain
+                            )
+                        }
+
+                        if (part != null && EdgeBandingCatalog.supportsEdgeBanding(part)) {
+                            val eb = part.edgeBanding
+                            val activeThickness = EdgeBandingCatalog.resolvedThicknessMm(eb, ratesMap)
+                            val isPvc = EdgeBandingCatalog.inferStripType(eb.bandMaterialId) == EdgeStripType.PVC
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.edge_pvc_thickness_label) + ":",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                EdgeBandingCatalog.PVC_THICKNESS_OPTIONS_MM.forEach { thickOpt ->
+                                    val optTag = EdgeBandingCatalog.formatThicknessLabel(thickOpt)
+                                    val isSelected = eb.hasAnyEdge() && isPvc &&
+                                        kotlin.math.abs(activeThickness - thickOpt) < 0.08
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = {
+                                            val updated = EdgeBandingCatalog.applyPvcThickness(
+                                                current = eb,
+                                                thicknessMm = thickOpt,
+                                                enableDefaultSidesIfNone = true
+                                            )
+                                            onUpdatePartEdgeBanding(part.id, updated)
+                                        },
+                                        label = {
+                                            Text(
+                                                text = stringResource(R.string.edge_pvc_thickness_option, optTag),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("cut_eb_thick_${part.id}_$optTag")
+                                    )
+                                }
+                                if (eb.hasAnyEdge()) {
+                                    listOf(
+                                        Triple("T", eb.top, { e: EdgeBandingSpec -> e.copy(top = !e.top) }),
+                                        Triple("B", eb.bottom, { e: EdgeBandingSpec -> e.copy(bottom = !e.bottom) }),
+                                        Triple("L", eb.left, { e: EdgeBandingSpec -> e.copy(left = !e.left) }),
+                                        Triple("R", eb.right, { e: EdgeBandingSpec -> e.copy(right = !e.right) })
+                                    ).forEach { (code, checked, toggleFn) ->
+                                        FilterChip(
+                                            selected = checked,
+                                            onClick = { onUpdatePartEdgeBanding(part.id, toggleFn(eb)) },
+                                            label = { Text(code, style = MaterialTheme.typography.labelSmall) },
+                                            modifier = Modifier.testTag("cut_eb_side_${part.id}_$code")
+                                        )
+                                    }
+                                    AssistChip(
+                                        onClick = {
+                                            onUpdatePartEdgeBanding(
+                                                part.id,
+                                                eb.copy(top = false, bottom = false, left = false, right = false)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                stringResource(R.string.edge_pvc_none),
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("cut_eb_clear_${part.id}")
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun PartGrainToggleRow(
+    part: WoodPart,
+    onUpdatePartGrain: (String, GrainDirection) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.cut_grain_direction_label) + ":",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FilterChip(
+            selected = part.grainDirection == GrainDirection.ALONG_LENGTH,
+            onClick = { onUpdatePartGrain(part.id, GrainDirection.ALONG_LENGTH) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.SwapVert,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.cut_grain_vertical),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            },
+            modifier = Modifier.testTag("cut_grain_vertical_${part.id}")
+        )
+        FilterChip(
+            selected = part.grainDirection == GrainDirection.ALONG_WIDTH,
+            onClick = { onUpdatePartGrain(part.id, GrainDirection.ALONG_WIDTH) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.SwapHoriz,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            },
+            label = {
+                Text(
+                    text = stringResource(R.string.cut_grain_horizontal),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            },
+            modifier = Modifier.testTag("cut_grain_horizontal_${part.id}")
+        )
+        FilterChip(
+            selected = part.grainDirection == GrainDirection.NONE,
+            onClick = { onUpdatePartGrain(part.id, GrainDirection.NONE) },
+            label = {
+                Text(
+                    text = stringResource(R.string.cut_grain_auto),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            },
+            modifier = Modifier.testTag("cut_grain_auto_${part.id}")
+        )
+    }
+}
+

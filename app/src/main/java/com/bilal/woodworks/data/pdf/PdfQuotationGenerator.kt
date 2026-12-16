@@ -313,10 +313,14 @@ object PdfQuotationGenerator {
                     newPageIfNeeded(16f)
                     val stripShort = EdgeBandingCatalog.findById(part.edgeBanding.bandMaterialId)?.shortName
                         ?: part.edgeBanding.bandMaterialId
+                    val thickTag = EdgeBandingCatalog.formatThicknessLabel(
+                        EdgeBandingCatalog.resolvedThicknessMm(part.edgeBanding)
+                    )
+                    val stripLabel = if (thickTag in stripShort) stripShort else "$stripShort $thickTag"
                     val partMeters = part.edgeBanding.bandedLengthMeters(part.lengthMm, part.widthMm) * part.quantity
                     val qtyTag = if (part.quantity > 1) " x${part.quantity}" else ""
                     canvas.drawText(
-                        "• ${part.name.take(24)}$qtyTag → ${part.edgeBanding.shortEdgesCode()} ($stripShort) — ${String.format(Locale.ENGLISH, "%.2f", partMeters)} m",
+                        "• ${part.name.take(24)}$qtyTag → ${part.edgeBanding.shortEdgesCode()} ($stripLabel) — ${String.format(Locale.ENGLISH, "%.2f", partMeters)} m",
                         MARGIN, y, bodyPaint
                     )
                     y += 14f

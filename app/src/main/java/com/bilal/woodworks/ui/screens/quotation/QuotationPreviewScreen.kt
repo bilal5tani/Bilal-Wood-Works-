@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.data.pdf.PdfQuotationGenerator
@@ -43,6 +44,7 @@ fun QuotationPreviewScreen(
 ) {
     val design = uiState.design
     val cost = uiState.costBreakdown
+    val ratesMap by viewModel.ratesMap.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -332,12 +334,16 @@ fun QuotationPreviewScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             bandedParts.forEach { part ->
-                                val stripShort = EdgeBandingCatalog.findById(part.edgeBanding.bandMaterialId)?.shortName
-                                    ?: part.edgeBanding.bandMaterialId
+                                val stripSpec = EdgeBandingCatalog.findById(part.edgeBanding.bandMaterialId)
+                                val stripShort = stripSpec?.shortName ?: part.edgeBanding.bandMaterialId
+                                val thickTag = EdgeBandingCatalog.formatThicknessLabel(
+                                    EdgeBandingCatalog.resolvedThicknessMm(part.edgeBanding, ratesMap)
+                                )
+                                val stripLabel = if (thickTag in stripShort) stripShort else "$stripShort $thickTag"
                                 val partMeters = part.edgeBanding.bandedLengthMeters(part.lengthMm, part.widthMm) * part.quantity
                                 val qtyTag = if (part.quantity > 1) " ×${part.quantity}" else ""
                                 Text(
-                                    text = "• ${part.name}$qtyTag → ${part.edgeBanding.shortEdgesCode()} ($stripShort) — ${String.format("%.2f", partMeters)} m",
+                                    text = "• ${part.name}$qtyTag → ${part.edgeBanding.shortEdgesCode()} ($stripLabel) — ${String.format("%.2f", partMeters)} m",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

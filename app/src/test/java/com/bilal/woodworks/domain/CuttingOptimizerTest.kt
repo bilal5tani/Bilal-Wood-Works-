@@ -225,5 +225,49 @@ class CuttingOptimizerTest {
         assertEquals(2, forced6Ft.lengthGroups[0].oversizedParts.size)
         assertEquals(0, forced6Ft.lengthGroups[0].totalStocks)
     }
+
+    @Test
+    fun `per-part grain lock Vertical vs Horizontal rotates sheet placement and honors lockedGrainPartIds even under auto-rotate`() {
+        val doorVertical = WoodPart(
+            id = "door_v",
+            name = "Door Vertical",
+            role = PartRole.DOOR,
+            lengthMm = 900.0,
+            widthMm = 500.0,
+            thicknessMm = 19.0,
+            positionMm = Vector3Mm(0.0, 0.0, 0.0),
+            materialId = "sheet_plywood_19",
+            materialCategory = MaterialCategory.SHEET,
+            grainDirection = GrainDirection.ALONG_LENGTH,
+            quantity = 1
+        )
+        val doorHorizontal = doorVertical.copy(
+            id = "door_h",
+            name = "Door Horizontal",
+            grainDirection = GrainDirection.ALONG_WIDTH
+        )
+
+        val result = CuttingOptimizer.optimize(
+            parts = listOf(doorVertical, doorHorizontal),
+            rates = rates,
+            defaultRule = defaultRule,
+            allowAutoRotateAll = true,
+            lockedGrainPartIds = setOf("door_v", "door_h")
+        )
+        val placements = result.groups.first().sheets.flatMap { it.placements }
+        val pVertical = placements.first { it.partId == "door_v" }
+        val pHorizontal = placements.first { it.partId == "door_h" }
+
+        assertEquals(900.0, pVertical.placedLengthMm, 0.01)
+        assertEquals(500.0, pVertical.placedWidthMm, 0.01)
+        assertEquals(false, pVertical.rotated)
+        assertEquals(GrainDirection.ALONG_LENGTH, pVertical.grainDirection)
+
+        assertEquals(500.0, pHorizontal.placedLengthMm, 0.01)
+        assertEquals(900.0, pHorizontal.placedWidthMm, 0.01)
+        assertEquals(true, pHorizontal.rotated)
+        assertEquals(GrainDirection.ALONG_WIDTH, pHorizontal.grainDirection)
+    }
 }
+
 

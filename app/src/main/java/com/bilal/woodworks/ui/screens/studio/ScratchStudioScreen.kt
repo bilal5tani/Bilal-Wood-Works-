@@ -37,20 +37,19 @@ import com.bilal.woodworks.data.local.db.MaterialRateEntity
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.FreePrimitiveType
+import com.bilal.woodworks.domain.model.PartRole
 import com.bilal.woodworks.domain.model.ProductSpec
+import com.bilal.woodworks.domain.model.SnapTarget
 import com.bilal.woodworks.domain.model.StudioArrayAxis
 import com.bilal.woodworks.domain.model.Vector3Mm
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
-import com.bilal.woodworks.domain.units.UnitConverter
-import com.bilal.woodworks.ui.components.ActiveToolStatusPill
 import com.bilal.woodworks.ui.components.HardwareJoinerySideDrawer
 import com.bilal.woodworks.ui.components.MaterialLibrarySideDrawer
 import com.bilal.woodworks.ui.components.SceneView3DViewport
+import com.bilal.woodworks.ui.components.TopEmbeddedToolsTrayAndActions
+import com.bilal.woodworks.ui.components.ViewerModifierBottomSheet
 import com.bilal.woodworks.ui.components.ViewerSettingsBottomSheet
-import com.bilal.woodworks.ui.components.ViewerTooltipIconButton
-import com.bilal.woodworks.ui.components.ViewerTooltipIconToggleButton
 import com.bilal.woodworks.ui.components.ViewerTooltipWrapper
-import com.bilal.woodworks.ui.viewmodel.CameraPreset
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import com.google.android.filament.Engine
@@ -85,21 +84,20 @@ fun ScratchStudioScreen(
 
     var activeTab by remember { mutableStateOf(StudioDockTab.CREATE) }
     var isDockExpanded by remember { mutableStateOf(true) }
-    var isCleanViewMode by remember { mutableStateOf(false) }
+    var showToolModifierSheet by remember { mutableStateOf(false) }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
     var showViewerSettingsSheet by remember { mutableStateOf(false) }
     var showMaterialLibraryDrawer by remember { mutableStateOf(false) }
     var showHardwareDrawer by remember { mutableStateOf(false) }
-    var showCameraBar by remember { mutableStateOf(false) }
     var isAdditiveMarquee by remember { mutableStateOf(false) }
     var snapshotTrigger by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingCutPrimitive by remember { mutableStateOf<FreePrimitiveType?>(null) }
 
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
 
-    BackHandler(enabled = isCleanViewMode || !isDockExpanded) {
-        if (isCleanViewMode) {
-            isCleanViewMode = false
+    BackHandler(enabled = showToolModifierSheet || !isDockExpanded) {
+        if (showToolModifierSheet) {
+            showToolModifierSheet = false
         } else {
             isDockExpanded = true
         }
@@ -233,7 +231,14 @@ fun ScratchStudioScreen(
                 val effectiveSelectedIds = remember(uiState.selectedPartIds, uiState.selectedPartId) {
                     if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds else setOfNotNull(uiState.selectedPartId)
                 }
-                val isGroupMulti = effectiveSelectedIds.size > 1
+                val hasDoors = remember(design) {
+                    design.parts.any {
+                        it.role == PartRole.DOOR || it.role == PartRole.DOOR_STILE || it.role == PartRole.WINDOW_SHUTTER
+                    }
+                }
+                val hasDrawers = remember(design) {
+                    design.parts.any { it.role == PartRole.DRAWER_FRONT }
+                }
                 val density = LocalDensity.current
                 var bottomOverlayHeightDp by remember { mutableStateOf(296.dp) }
 
@@ -257,20 +262,21 @@ fun ScratchStudioScreen(
                         cameraPreset = uiState.cameraPreset,
                         unitSystem = uiState.activeUnit,
                         onPartTapped = { partId ->
-                            isCleanViewMode = false
                             viewModel.selectPart(partId)
+                            if (uiState.isTransformGizmoMode || uiState.isMovePartMode || uiState.isEdgeEditMode || uiState.isRotatePartMode || uiState.isMultiSelectMode) {
+                                showToolModifierSheet = true
+                            }
                         },
                         onEmptySpaceTapped = {
-                            viewModel.deactivateToCleanView()
+                            viewModel.clearSelectionKeepTool()
+                            showToolModifierSheet = false
                             showMaterialLibraryDrawer = false
                             showHardwareDrawer = false
-                            showCameraBar = false
                             isDockExpanded = false
-                            isCleanViewMode = true
                         },
                         onPartLongPressed = { partId ->
-                            isCleanViewMode = false
                             viewModel.longPressSelectPart(partId)
+                            showToolModifierSheet = true
                         },
                         onSnapshotReady = { trigger -> snapshotTrigger = trigger },
                         onBitmapCaptured = { bmp ->
@@ -294,12 +300,14 @@ fun ScratchStudioScreen(
                         viewportTheme = uiState.viewerTheme,
                         lightingBrightness = uiState.viewerLightingBrightness,
                         cameraSensitivity = uiState.viewerCameraSensitivity,
-                        liveReadoutBottomOffset = if (isCleanViewMode) 20.dp else bottomOverlayHeightDp + 10.dp,
+                        liveReadoutBottomOffset = bottomOverlayHeightDp + 10.dp,
                         focusPartTrigger = uiState.focusPartTrigger,
                         resetCameraTrigger = uiState.resetCameraTrigger,
                         onMarqueeSelected = { ids, additive ->
-                            isCleanViewMode = false
                             viewModel.selectPartsMarquee(ids, additive)
+                            if (ids.isNotEmpty()) {
+                                showToolModifierSheet = true
+                            }
                         },
                         onCommitEdgeResize = { partId, nw, nh, nd, ncx, ncy, ncz ->
                             viewModel.resizePartByEdgeDrag(partId, nw, nh, nd, ncx, ncy, ncz)
@@ -331,382 +339,110 @@ fun ScratchStudioScreen(
                         },
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        val isOrbitActive = !uiState.isTransformGizmoMode &&
-                            !uiState.isMovePartMode &&
-                            !uiState.isEdgeEditMode &&
-                            !uiState.isRotatePartMode &&
-                            !uiState.isPanMode &&
-                            !uiState.isMultiSelectMode
                         val addItemFirstMsg = stringResource(R.string.rotate_add_item_first)
+                        TopEmbeddedToolsTrayAndActions(
+                            design = design,
+                            uiState = uiState,
+                            selectedPart = selectedPart,
+                            hasDoors = hasDoors,
+                            hasDrawers = hasDrawers,
+                            isFullScreen = true,
+                            showFullScreenToggle = false,
+                            showFullscreenUndoRedo = false,
+                            isModifierSheetOpen = showToolModifierSheet,
+                            onToggleModifierSheet = { showToolModifierSheet = !showToolModifierSheet },
+                            onSelectOrbitTool = {
+                                viewModel.selectOrbitTool()
+                                showToolModifierSheet = true
+                            },
+                            onTogglePanMode = {
+                                val was = uiState.isPanMode
+                                viewModel.togglePanMode()
+                                if (!was) showToolModifierSheet = true
+                            },
+                            onToggleMultiSelectMode = {
+                                val was = uiState.isMultiSelectMode
+                                viewModel.toggleMultiSelectMode()
+                                if (!was) showToolModifierSheet = true
+                            },
+                            onToggleTransformGizmoMode = {
+                                if (design.parts.isEmpty()) {
+                                    activeTab = StudioDockTab.CREATE
+                                    isDockExpanded = true
+                                    scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
+                                } else {
+                                    val was = uiState.isTransformGizmoMode
+                                    viewModel.toggleTransformGizmoMode()
+                                    if (!was) showToolModifierSheet = true
+                                }
+                            },
+                            onToggleMovePartMode = {
+                                if (design.parts.isEmpty()) {
+                                    activeTab = StudioDockTab.CREATE
+                                    isDockExpanded = true
+                                    scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
+                                } else {
+                                    val was = uiState.isMovePartMode
+                                    viewModel.toggleMovePartMode()
+                                    if (!was) showToolModifierSheet = true
+                                }
+                            },
+                            onToggleEdgeEditMode = {
+                                if (design.parts.isEmpty()) {
+                                    activeTab = StudioDockTab.CREATE
+                                    isDockExpanded = true
+                                    scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
+                                } else {
+                                    val was = uiState.isEdgeEditMode
+                                    viewModel.toggleEdgeEditMode()
+                                    if (!was) showToolModifierSheet = true
+                                }
+                            },
+                            onToggleRotatePartMode = {
+                                if (design.parts.isEmpty()) {
+                                    activeTab = StudioDockTab.CREATE
+                                    isDockExpanded = true
+                                    scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
+                                } else {
+                                    val was = uiState.isRotatePartMode
+                                    viewModel.toggleRotatePartMode()
+                                    if (!was) showToolModifierSheet = true
+                                }
+                            },
+                            onToggleWireframeMode = { viewModel.toggleWireframeMode() },
+                            onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
+                            onToggleGrid = { viewModel.setViewerShowGrid(!uiState.viewerShowGrid) },
+                            onToggleDimensions = { viewModel.toggleDimensions() },
+                            onSelectCameraPreset = { viewModel.setCameraPreset(it) },
+                            isMaterialDrawerOpen = showMaterialLibraryDrawer,
+                            onToggleMaterialDrawer = {
+                                val next = !showMaterialLibraryDrawer
+                                showMaterialLibraryDrawer = next
+                                if (next) showHardwareDrawer = false
+                            },
+                            isHardwareDrawerOpen = showHardwareDrawer,
+                            onToggleHardwareDrawer = {
+                                val next = !showHardwareDrawer
+                                showHardwareDrawer = next
+                                if (next) showMaterialLibraryDrawer = false
+                            },
+                            onZoomSelectedPart = { viewModel.requestZoomToSelectedPart() },
+                            onResetView = { viewModel.requestResetCameraView() },
+                            onCaptureSnapshot = { snapshotTrigger?.invoke() },
+                            onExplodedChange = { viewModel.setExplodedFactor(it) },
+                            onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
+                            onDeleteSelection = { viewModel.deleteSelectedPart() },
+                            onToggleFullScreen = {},
+                            onOpenViewerSettings = { showViewerSettingsSheet = true },
+                            onUndo = { viewModel.undo() },
+                            onRedo = { viewModel.redo() },
+                            isAdditiveMarquee = isAdditiveMarquee,
+                            onToggleAdditiveMarquee = { isAdditiveMarquee = !isAdditiveMarquee },
+                            onSelectAllParts = { viewModel.selectAllParts() },
+                            onClearSelection = { viewModel.clearSelectionKeepTool() }
+                        )
 
-                        if (isCleanViewMode) {
-                            ViewerTooltipWrapper(
-                                tooltipText = stringResource(R.string.clean_view_show_tools),
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(12.dp)
-                            ) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        isCleanViewMode = false
-                                        isDockExpanded = true
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                                        contentColor = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 36.dp)
-                                        .height(36.dp)
-                                        .testTag("studio_restore_tools_btn")
-                                ) {
-                                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = stringResource(R.string.clean_view_show_tools),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        } else {
-                        // TOP-LEFT: Vertical 3ds Max Transform Toolbar + Active Tool Pill + HUD beside it
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(start = 8.dp, top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
-                                shape = RoundedCornerShape(12.dp),
-                                tonalElevation = 4.dp,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    ViewerTooltipIconToggleButton(
-                                        checked = isOrbitActive,
-                                        onCheckedChange = { viewModel.selectOrbitTool() },
-                                        icon = Icons.Default.Cached,
-                                        contentDescription = stringResource(R.string.tool_orbit_cam),
-                                        tooltipText = stringResource(R.string.tooltip_orbit_cam),
-                                        size = 38.dp,
-                                        testTagName = "studio_tool_orbit"
-                                    )
-                                    ViewerTooltipIconToggleButton(
-                                        checked = uiState.isPanMode,
-                                        onCheckedChange = { viewModel.togglePanMode() },
-                                        icon = Icons.Default.PanTool,
-                                        contentDescription = stringResource(R.string.tool_pan),
-                                        tooltipText = stringResource(R.string.tooltip_pan),
-                                        size = 38.dp,
-                                        testTagName = "studio_tool_pan"
-                                    )
-                                    ViewerTooltipIconToggleButton(
-                                        checked = uiState.isMultiSelectMode,
-                                        onCheckedChange = { viewModel.toggleMultiSelectMode() },
-                                        icon = Icons.Default.SelectAll,
-                                        contentDescription = stringResource(R.string.tool_multi_select),
-                                        tooltipText = stringResource(R.string.tooltip_multi_select),
-                                        size = 38.dp,
-                                        testTagName = "studio_tool_multiselect"
-                                    )
-                                    ViewerTooltipIconToggleButton(
-                                        checked = uiState.isTransformGizmoMode,
-                                        onCheckedChange = {
-                                            if (design.parts.isEmpty()) {
-                                                activeTab = StudioDockTab.CREATE
-                                                isDockExpanded = true
-                                                scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
-                                            } else {
-                                                viewModel.toggleTransformGizmoMode()
-                                            }
-                                        },
-                                        icon = Icons.Default.Transform,
-                                        contentDescription = stringResource(R.string.tool_universal_gizmo),
-                                        tooltipText = stringResource(R.string.tooltip_universal_gizmo),
-                                        size = 38.dp,
-                                        testTagName = "studio_tool_universal_gizmo"
-                                    )
-                                    ViewerTooltipIconToggleButton(
-                                        checked = uiState.isMovePartMode,
-                                        onCheckedChange = {
-                                            if (design.parts.isEmpty()) {
-                                                activeTab = StudioDockTab.CREATE
-                                                isDockExpanded = true
-                                                scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
-                                            } else {
-                                                viewModel.toggleMovePartMode()
-                                            }
-                                        },
-                                        icon = Icons.Default.ControlCamera,
-                                        contentDescription = stringResource(R.string.tool_move),
-                                        tooltipText = stringResource(R.string.tooltip_move),
-                                        size = 38.dp,
-                                        testTagName = "studio_tool_move"
-                                    )
-                                    ViewerTooltipIconToggleButton(
-                                        checked = uiState.isEdgeEditMode,
-                                        onCheckedChange = {
-                                            if (design.parts.isEmpty()) {
-                                                activeTab = StudioDockTab.CREATE
-                                                isDockExpanded = true
-                                                scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
-                                            } else {
-                                                if (uiState.selectedPartId == null) {
-                                                    viewModel.selectPart(design.parts.first().id)
-                                                }
-                                                viewModel.toggleEdgeEditMode()
-                                            }
-                                        },
-                                        icon = Icons.Default.OpenInFull,
-                                        contentDescription = stringResource(R.string.tool_scale),
-                                        tooltipText = stringResource(R.string.tooltip_scale),
-                                        size = 38.dp,
-                                        testTagName = "studio_tool_scale"
-                                    )
-                                }
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            ActiveToolStatusPill(uiState = uiState)
-                            if (uiState.isMultiSelectMode || isGroupMulti) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    tonalElevation = 4.dp,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-                                    modifier = Modifier.testTag("studio_multiselect_hud")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = if (effectiveSelectedIds.isEmpty()) {
-                                                stringResource(R.string.multi_select_hint)
-                                            } else {
-                                                stringResource(R.string.multi_selected_count, effectiveSelectedIds.size)
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                        if (uiState.isMultiSelectMode) {
-                                            FilterChip(
-                                                selected = isAdditiveMarquee,
-                                                onClick = { isAdditiveMarquee = !isAdditiveMarquee },
-                                                label = { Text(stringResource(R.string.multi_select_add_mode), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                                                modifier = Modifier
-                                                    .height(28.dp)
-                                                    .testTag("studio_marquee_add_btn")
-                                            )
-                                        }
-                                        if (design.parts.size > 1) {
-                                            TextButton(
-                                                onClick = { viewModel.selectAllParts() },
-                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 32.dp, minHeight = 28.dp)
-                                                    .height(28.dp)
-                                                    .testTag("studio_select_all_btn")
-                                            ) {
-                                                Text(stringResource(R.string.select_all_parts), style = MaterialTheme.typography.labelSmall)
-                                            }
-                                        }
-                                        if (effectiveSelectedIds.isNotEmpty()) {
-                                            TextButton(
-                                                onClick = { viewModel.clearSelection() },
-                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 32.dp, minHeight = 28.dp)
-                                                    .height(28.dp)
-                                                    .testTag("studio_clear_sel_btn")
-                                            ) {
-                                                Text(stringResource(R.string.clear_selection), style = MaterialTheme.typography.labelSmall)
-                                            }
-                                        }
-                                    }
-                                }
-                            } else if (selectedPart != null) {
-                                val lStr = UnitConverter.format(selectedPart.lengthMm, uiState.activeUnit)
-                                val wStr = UnitConverter.format(selectedPart.widthMm, uiState.activeUnit)
-                                val tStr = UnitConverter.format(selectedPart.thicknessMm, uiState.activeUnit)
-                                Surface(
-                                    onClick = {
-                                        activeTab = StudioDockTab.MODIFY
-                                        isDockExpanded = true
-                                    },
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-                                    modifier = Modifier.widthIn(max = 210.dp)
-                                ) {
-                                    Text(
-                                        text = "${selectedPart.name}: $lStr × $wStr × $tStr",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                    )
-                                }
-                            }
-                            }
-                        }
-
-                        // TOP-RIGHT: Quick Part & Camera Utilities (Duplicate, Delete, Materials, Hardware, Wireframe, Camera Views, Snapshot, Reset)
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(end = 8.dp, top = 8.dp),
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
-                                shape = RoundedCornerShape(12.dp),
-                                tonalElevation = 4.dp,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    val hasSelection = effectiveSelectedIds.isNotEmpty()
-                                    val dupLabel = stringResource(
-                                        when {
-                                            !hasSelection -> R.string.tooltip_duplicate_select_first
-                                            isGroupMulti -> R.string.group_duplicate
-                                            else -> R.string.action_duplicate
-                                        }
-                                    )
-                                    ViewerTooltipIconButton(
-                                        onClick = { viewModel.duplicateSelectedPartsGroup() },
-                                        icon = Icons.Default.ContentCopy,
-                                        contentDescription = dupLabel,
-                                        tooltipText = dupLabel,
-                                        enabled = hasSelection,
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        size = 38.dp,
-                                        testTagName = "studio_quick_duplicate"
-                                    )
-                                    if (hasSelection) {
-                                        val hasUnlocked = design.parts.any { it.id in effectiveSelectedIds && !it.isLocked }
-                                        val delLabel = stringResource(if (isGroupMulti) R.string.group_delete else R.string.action_delete)
-                                        ViewerTooltipIconButton(
-                                            onClick = { viewModel.deleteSelectedPart() },
-                                            icon = Icons.Default.Delete,
-                                            contentDescription = delLabel,
-                                            tooltipText = delLabel,
-                                            enabled = hasUnlocked,
-                                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                            size = 38.dp,
-                                            testTagName = "studio_quick_delete"
-                                        )
-                                    }
-                                    ViewerTooltipIconToggleButton(
-                                        checked = showMaterialLibraryDrawer,
-                                        onCheckedChange = {
-                                            val next = !showMaterialLibraryDrawer
-                                            showMaterialLibraryDrawer = next
-                                            if (next) showHardwareDrawer = false
-                                        },
-                                        icon = Icons.Default.Texture,
-                                        contentDescription = stringResource(R.string.material_library_title),
-                                        size = 38.dp,
-                                        testTagName = "studio_material_library_btn"
-                                    )
-                                    ViewerTooltipIconToggleButton(
-                                        checked = showHardwareDrawer,
-                                        onCheckedChange = {
-                                            val next = !showHardwareDrawer
-                                            showHardwareDrawer = next
-                                            if (next) showMaterialLibraryDrawer = false
-                                        },
-                                        icon = Icons.Default.Build,
-                                        contentDescription = stringResource(R.string.hardware_catalog_title),
-                                        size = 38.dp,
-                                        testTagName = "studio_hardware_catalog_btn"
-                                    )
-                                    ViewerTooltipIconToggleButton(
-                                        checked = uiState.isWireframeMode,
-                                        onCheckedChange = { viewModel.toggleWireframeMode() },
-                                        icon = Icons.Default.ViewInAr,
-                                        contentDescription = stringResource(R.string.toggle_wireframe),
-                                        size = 38.dp
-                                    )
-                                    ViewerTooltipIconToggleButton(
-                                        checked = showCameraBar,
-                                        onCheckedChange = { showCameraBar = !showCameraBar },
-                                        icon = Icons.Default.Videocam,
-                                        contentDescription = stringResource(R.string.view_3d),
-                                        tooltipText = stringResource(R.string.tooltip_camera_views),
-                                        size = 38.dp
-                                    )
-                                    ViewerTooltipIconButton(
-                                        onClick = { snapshotTrigger?.invoke() },
-                                        icon = Icons.Default.CameraAlt,
-                                        contentDescription = stringResource(R.string.capture_snapshot),
-                                        size = 38.dp
-                                    )
-                                    ViewerTooltipIconButton(
-                                        onClick = { viewModel.requestResetCameraView() },
-                                        icon = Icons.Default.RestartAlt,
-                                        contentDescription = stringResource(R.string.reset_3d_view),
-                                        size = 38.dp
-                                    )
-                                }
-                            }
-
-                            AnimatedVisibility(visible = showCameraBar) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .horizontalScroll(rememberScrollState())
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        CameraPreset.entries.forEach { preset ->
-                                            val labelRes = when (preset) {
-                                                CameraPreset.ISOMETRIC -> R.string.view_3d
-                                                CameraPreset.PERSPECTIVE -> R.string.view_perspective
-                                                CameraPreset.TOP -> R.string.view_top
-                                                CameraPreset.LEFT -> R.string.view_left
-                                                CameraPreset.RIGHT -> R.string.view_right
-                                                CameraPreset.BOTTOM -> R.string.view_bottom
-                                                CameraPreset.FRONT -> R.string.view_front
-                                            }
-                                            FilterChip(
-                                                selected = uiState.cameraPreset == preset,
-                                                onClick = { viewModel.setCameraPreset(preset) },
-                                                label = { Text(stringResource(labelRes), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                                                modifier = Modifier.height(32.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (design.parts.isEmpty() && (!uiState.isSimpleCarpenterMode || !isDockExpanded)) {
+                        if (design.parts.isEmpty() && (!uiState.isSimpleCarpenterMode || !isDockExpanded) && !showToolModifierSheet) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
                                 shape = RoundedCornerShape(12.dp),
@@ -722,12 +458,10 @@ fun ScratchStudioScreen(
                                 )
                             }
                         }
-                        }
                     }
 
-                    // Bottom Overlay Column (Rotate Strip + Blocked Banner + Collapsible 3ds Max Dock)
+                    // Bottom Overlay Column: Active Tool Modifier Bottom Sheet OR Collapsible 3ds Max Dock
                     // Overlaid above the fixed-size SurfaceView so collapsing/expanding never resizes the SurfaceView buffer.
-                    if (!isCleanViewMode) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -756,6 +490,88 @@ fun ScratchStudioScreen(
                             }
                         }
 
+                        if (showToolModifierSheet) {
+                            ViewerModifierBottomSheet(
+                                design = design,
+                                uiState = uiState,
+                                selectedPart = selectedPart,
+                                effectiveSelectedIds = effectiveSelectedIds,
+                                ratesMap = ratesMap,
+                                currencySymbol = settings.currencySymbol,
+                                isAdditiveMarquee = isAdditiveMarquee,
+                                onSelectUnit = { viewModel.setActiveUnit(it) },
+                                onNudgeMove = { dx, dy, dz ->
+                                    if (effectiveSelectedIds.size > 1) {
+                                        viewModel.moveSelectedPartsGroup(dx, dy, dz)
+                                    } else {
+                                        selectedPart?.let { viewModel.nudgeFreePart(it.id, dxMm = dx, dyMm = dy, dzMm = dz) }
+                                    }
+                                },
+                                onMovePartTo = { partId, xMm, yMm, zMm ->
+                                    viewModel.moveFreePartTo(partId, xMm, yMm, zMm)
+                                },
+                                onSnapPart = { partId, target ->
+                                    viewModel.snapFreePart(partId, target)
+                                },
+                                onAutoAdjustPart = { partId ->
+                                    viewModel.autoAdjustFreePart(partId)
+                                },
+                                onApplyPartDimensions = { partId, lMm, wMm, tMm, qty ->
+                                    viewModel.updateSelectedPartDimensions(partId, lMm, wMm, tMm, qty)
+                                },
+                                onApplyOverallDimensions = { wMm, hMm, dMm, tMm ->
+                                    viewModel.resizeOverall(wMm, hMm, dMm, tMm)
+                                },
+                                onStepRotatePart = { partId, axis, delta ->
+                                    viewModel.stepRotateFreePart(partId, axis, delta)
+                                },
+                                onRotatePartAbsolute = { partId, rx, ry, rz ->
+                                    viewModel.rotateFreePartTilt(partId, rx, ry, rz)
+                                },
+                                onResetPartTilt = { partId ->
+                                    viewModel.resetFreePartTilt(partId)
+                                },
+                                onStepRotateGroup = { axis, delta ->
+                                    viewModel.rotateSelectedPartsGroup(axis, delta)
+                                },
+                                onSelectPartColor = { partId, hex ->
+                                    viewModel.updatePartOverride(partId = partId, customColorHex = hex)
+                                },
+                                onResetPartColor = { partId ->
+                                    viewModel.updatePartOverride(partId = partId, clearCustomColor = true)
+                                },
+                                onApplyMaterialDefaultColor = { matId, hex ->
+                                    viewModel.updateMaterialDefaultColor(matId, hex)
+                                },
+                                onUpdateEdgeBanding = { partId, ebSpec ->
+                                    viewModel.updatePartOverride(partId, edgeBanding = ebSpec)
+                                },
+                                onApplyEdgeBandingSelection = { ebSpec ->
+                                    viewModel.applyEdgeBandingToSelection(ebSpec)
+                                },
+                                onMirrorPartX = { partId ->
+                                    viewModel.mirrorFreePartX(partId)
+                                },
+                                onToggleLockPart = { partId ->
+                                    viewModel.toggleFreePartLock(partId)
+                                },
+                                onToggleAdditiveMarquee = { isAdditiveMarquee = !isAdditiveMarquee },
+                                onSelectAllParts = { viewModel.selectAllParts() },
+                                onClearSelection = { viewModel.clearSelectionKeepTool() },
+                                onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
+                                onDeleteSelection = { viewModel.deleteSelectedPart() },
+                                onSelectCameraPreset = { viewModel.setCameraPreset(it) },
+                                onOpenMaterialLibrary = {
+                                    showMaterialLibraryDrawer = true
+                                    showHardwareDrawer = false
+                                },
+                                onOpenHardwareCatalog = {
+                                    showHardwareDrawer = true
+                                    showMaterialLibraryDrawer = false
+                                },
+                                onClose = { showToolModifierSheet = false }
+                            )
+                        } else {
                         // Bottom Collapsible Dock: Simple Carpenter Mode <-> Pro 3D Mode
                         Surface(
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
@@ -978,7 +794,7 @@ fun ScratchStudioScreen(
                                 }
                             }
                         }
-                    }
+                        }
                     }
 
                 MaterialLibrarySideDrawer(
@@ -1061,6 +877,7 @@ fun ScratchStudioScreen(
             uiState = uiState,
             customSpec = design.spec as? ProductSpec.CustomSpec,
             onDismiss = { showViewerSettingsSheet = false },
+            onSelectUnit = { viewModel.setActiveUnit(it) },
             onSetShowGrid = { viewModel.setViewerShowGrid(it) },
             onSetGridSpacingMm = { viewModel.setViewerGridSpacingMm(it) },
             onSetShowAxes = { viewModel.setViewerShowAxes(it) },

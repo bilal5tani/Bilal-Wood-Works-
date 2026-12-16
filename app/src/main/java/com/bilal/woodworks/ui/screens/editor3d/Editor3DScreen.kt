@@ -1,6 +1,11 @@
 package com.bilal.woodworks.ui.screens.editor3d
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -82,17 +87,16 @@ fun Editor3DScreen(
     var showMaterialLibraryDrawer by remember { mutableStateOf(false) }
     var showHardwareDrawer by remember { mutableStateOf(false) }
     var isFullScreen by remember { mutableStateOf(false) }
-    var isTrayExpanded by remember { mutableStateOf(true) }
-    var isCleanViewMode by remember { mutableStateOf(false) }
+    var showToolModifierSheet by remember { mutableStateOf(false) }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
     var isAdditiveMarquee by remember { mutableStateOf(false) }
 
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
     val copyCreatedMsg = stringResource(R.string.copy_created)
 
-    BackHandler(enabled = isCleanViewMode || isFullScreen) {
-        if (isCleanViewMode) {
-            isCleanViewMode = false
+    BackHandler(enabled = showToolModifierSheet || isFullScreen) {
+        if (showToolModifierSheet) {
+            showToolModifierSheet = false
         } else {
             isFullScreen = false
         }
@@ -296,10 +300,9 @@ fun Editor3DScreen(
 
                     val isCustomDesign = design.spec is ProductSpec.CustomSpec
                     val readoutBottomOffset = when {
-                        isTrayExpanded && isFullScreen -> 184.dp
-                        isTrayExpanded -> 132.dp
-                        uiState.isMovePartMode && effectiveSelectedIds.isNotEmpty() -> 88.dp
-                        else -> 44.dp
+                        showToolModifierSheet && (isFullScreen || isExpanded) -> 310.dp
+                        isFullScreen -> 24.dp
+                        else -> 16.dp
                     }
 
                     // Single persistent SceneView3DViewport across normal & fullscreen states so Filament SurfaceView is never torn down on toggle
@@ -317,19 +320,18 @@ fun Editor3DScreen(
                         cameraPreset = uiState.cameraPreset,
                         unitSystem = uiState.activeUnit,
                         onPartTapped = { partId ->
-                            isCleanViewMode = false
                             viewModel.selectPart(partId)
+                            showToolModifierSheet = true
                         },
                         onEmptySpaceTapped = {
-                            viewModel.deactivateToCleanView()
+                            viewModel.clearSelectionKeepTool()
+                            showToolModifierSheet = false
                             showMaterialLibraryDrawer = false
                             showHardwareDrawer = false
-                            isTrayExpanded = false
-                            isCleanViewMode = true
                         },
                         onPartLongPressed = { partId ->
-                            isCleanViewMode = false
                             viewModel.longPressSelectPart(partId)
+                            showToolModifierSheet = true
                         },
                         onSnapshotReady = { trigger -> snapshotTrigger = trigger },
                         onBitmapCaptured = { bmp ->
@@ -358,8 +360,10 @@ fun Editor3DScreen(
                         focusPartTrigger = uiState.focusPartTrigger,
                         resetCameraTrigger = uiState.resetCameraTrigger,
                         onMarqueeSelected = { ids, additive ->
-                            isCleanViewMode = false
                             viewModel.selectPartsMarquee(ids, additive)
+                            if (ids.isNotEmpty()) {
+                                showToolModifierSheet = true
+                            }
                         },
                         onCommitEdgeResize = { partId, nw, nh, nd, ncx, ncy, ncz ->
                             viewModel.resizePartByEdgeDrag(partId, nw, nh, nd, ncx, ncy, ncz)
@@ -391,56 +395,56 @@ fun Editor3DScreen(
                         },
                         modifier = viewportModifier
                     ) {
-                        ViewerOverlayDock(
+                        TopEmbeddedToolsTrayAndActions(
                             design = design,
                             uiState = uiState,
                             selectedPart = selectedPart,
-                            isCustomDesign = isCustomDesign,
                             hasDoors = hasDoors,
                             hasDrawers = hasDrawers,
                             isFullScreen = isFullScreen,
-                            isTrayExpanded = isTrayExpanded,
-                            onToggleTray = { isTrayExpanded = !isTrayExpanded },
-                            onSelectOrbitTool = { viewModel.selectOrbitTool() },
-                            onTogglePanMode = { viewModel.togglePanMode() },
-                            onToggleMovePartMode = { viewModel.toggleMovePartMode() },
-                            onToggleEdgeEditMode = { viewModel.toggleEdgeEditMode() },
-                            onEditDimensionsClick = { showEditDimensionsSheet = true },
-                            onDeleteSelectedPart = { viewModel.deleteSelectedPart() },
-                            onUndo = { viewModel.undo() },
-                            onRedo = { viewModel.redo() },
+                            showFullScreenToggle = true,
+                            showFullscreenUndoRedo = true,
+                            isModifierSheetOpen = showToolModifierSheet,
+                            onToggleModifierSheet = { showToolModifierSheet = !showToolModifierSheet },
+                            onSelectOrbitTool = {
+                                viewModel.selectOrbitTool()
+                                showToolModifierSheet = true
+                            },
+                            onTogglePanMode = {
+                                val was = uiState.isPanMode
+                                viewModel.togglePanMode()
+                                if (!was) showToolModifierSheet = true
+                            },
+                            onToggleMultiSelectMode = {
+                                val was = uiState.isMultiSelectMode
+                                viewModel.toggleMultiSelectMode()
+                                if (!was) showToolModifierSheet = true
+                            },
+                            onToggleTransformGizmoMode = {
+                                val was = uiState.isTransformGizmoMode
+                                viewModel.toggleTransformGizmoMode()
+                                if (!was) showToolModifierSheet = true
+                            },
+                            onToggleMovePartMode = {
+                                val was = uiState.isMovePartMode
+                                viewModel.toggleMovePartMode()
+                                if (!was) showToolModifierSheet = true
+                            },
+                            onToggleEdgeEditMode = {
+                                val was = uiState.isEdgeEditMode
+                                viewModel.toggleEdgeEditMode()
+                                if (!was) showToolModifierSheet = true
+                            },
+                            onToggleRotatePartMode = {
+                                val was = uiState.isRotatePartMode
+                                viewModel.toggleRotatePartMode()
+                                if (!was) showToolModifierSheet = true
+                            },
                             onToggleWireframeMode = { viewModel.toggleWireframeMode() },
-                            onSelectCameraPreset = { viewModel.setCameraPreset(it) },
                             onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
-                            onZoomSelectedPart = { viewModel.requestZoomToSelectedPart() },
-                            onResetView = { viewModel.requestResetCameraView() },
                             onToggleGrid = { viewModel.setViewerShowGrid(!uiState.viewerShowGrid) },
                             onToggleDimensions = { viewModel.toggleDimensions() },
-                            onCaptureSnapshot = { snapshotTrigger?.invoke() },
-                            onToggleFullScreen = { isFullScreen = !isFullScreen },
-                            onOpenViewerSettings = { showViewerSettingsSheet = true },
-                            onExplodedChange = { viewModel.setExplodedFactor(it) },
-                            onNudgeMovePart = { dx, dy, dz ->
-                                if (effectiveSelectedIds.size > 1) {
-                                    viewModel.moveSelectedPartsGroup(dx, dy, dz)
-                                } else {
-                                    selectedPart?.let { viewModel.nudgeFreePart(it.id, dxMm = dx, dyMm = dy, dzMm = dz) }
-                                }
-                            },
-                            onAutoAdjustMovePart = {
-                                selectedPart?.let { viewModel.autoAdjustFreePart(it.id) }
-                            },
-                            onFloorSnapMovePart = {
-                                selectedPart?.let { viewModel.snapFreePart(it.id, SnapTarget.FLOOR) }
-                            },
-                            onToggleRotatePartMode = { viewModel.toggleRotatePartMode() },
-                            onToggleTransformGizmoMode = { viewModel.toggleTransformGizmoMode() },
-                            isAdditiveMarquee = isAdditiveMarquee,
-                            onToggleMultiSelectMode = { viewModel.toggleMultiSelectMode() },
-                            onToggleAdditiveMarquee = { isAdditiveMarquee = !isAdditiveMarquee },
-                            onSelectAllParts = { viewModel.selectAllParts() },
-                            onClearSelection = { viewModel.clearSelection() },
-                            onDuplicateSelectedPartsGroup = { viewModel.duplicateSelectedPartsGroup() },
+                            onSelectCameraPreset = { viewModel.setCameraPreset(it) },
                             isMaterialDrawerOpen = showMaterialLibraryDrawer,
                             onToggleMaterialDrawer = {
                                 val next = !showMaterialLibraryDrawer
@@ -453,11 +457,20 @@ fun Editor3DScreen(
                                 showHardwareDrawer = next
                                 if (next) showMaterialLibraryDrawer = false
                             },
-                            isCleanViewMode = isCleanViewMode,
-                            onExitCleanView = {
-                                isCleanViewMode = false
-                                isTrayExpanded = true
-                            }
+                            onZoomSelectedPart = { viewModel.requestZoomToSelectedPart() },
+                            onResetView = { viewModel.requestResetCameraView() },
+                            onCaptureSnapshot = { snapshotTrigger?.invoke() },
+                            onExplodedChange = { viewModel.setExplodedFactor(it) },
+                            onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
+                            onDeleteSelection = { viewModel.deleteSelectedPart() },
+                            onToggleFullScreen = { isFullScreen = !isFullScreen },
+                            onOpenViewerSettings = { showViewerSettingsSheet = true },
+                            onUndo = { viewModel.undo() },
+                            onRedo = { viewModel.redo() },
+                            isAdditiveMarquee = isAdditiveMarquee,
+                            onToggleAdditiveMarquee = { isAdditiveMarquee = !isAdditiveMarquee },
+                            onSelectAllParts = { viewModel.selectAllParts() },
+                            onClearSelection = { viewModel.clearSelectionKeepTool() }
                         )
                     }
 
@@ -500,6 +513,96 @@ fun Editor3DScreen(
                         },
                         onDismiss = { showHardwareDrawer = false }
                     )
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showToolModifierSheet,
+                        enter = fadeIn() + slideInVertically { it },
+                        exit = fadeOut() + slideOutVertically { it },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .imePadding()
+                    ) {
+                        ViewerModifierBottomSheet(
+                            design = design,
+                            uiState = uiState,
+                            selectedPart = selectedPart,
+                            effectiveSelectedIds = effectiveSelectedIds,
+                            ratesMap = ratesMap,
+                            currencySymbol = settings.currencySymbol,
+                            isAdditiveMarquee = isAdditiveMarquee,
+                            onSelectUnit = { viewModel.setActiveUnit(it) },
+                            onNudgeMove = { dx, dy, dz ->
+                                if (effectiveSelectedIds.size > 1) {
+                                    viewModel.moveSelectedPartsGroup(dx, dy, dz)
+                                } else {
+                                    selectedPart?.let { viewModel.nudgeFreePart(it.id, dxMm = dx, dyMm = dy, dzMm = dz) }
+                                }
+                            },
+                            onMovePartTo = { partId, xMm, yMm, zMm ->
+                                viewModel.moveFreePartTo(partId, xMm, yMm, zMm)
+                            },
+                            onSnapPart = { partId, target ->
+                                viewModel.snapFreePart(partId, target)
+                            },
+                            onAutoAdjustPart = { partId ->
+                                viewModel.autoAdjustFreePart(partId)
+                            },
+                            onApplyPartDimensions = { partId, lMm, wMm, tMm, qty ->
+                                viewModel.updateSelectedPartDimensions(partId, lMm, wMm, tMm, qty)
+                            },
+                            onApplyOverallDimensions = { wMm, hMm, dMm, tMm ->
+                                viewModel.resizeOverall(wMm, hMm, dMm, tMm)
+                            },
+                            onStepRotatePart = { partId, axis, delta ->
+                                viewModel.stepRotateFreePart(partId, axis, delta)
+                            },
+                            onRotatePartAbsolute = { partId, rx, ry, rz ->
+                                viewModel.rotateFreePartTilt(partId, rx, ry, rz)
+                            },
+                            onResetPartTilt = { partId ->
+                                viewModel.resetFreePartTilt(partId)
+                            },
+                            onStepRotateGroup = { axis, delta ->
+                                viewModel.rotateSelectedPartsGroup(axis, delta)
+                            },
+                            onSelectPartColor = { partId, hex ->
+                                viewModel.updatePartOverride(partId = partId, customColorHex = hex)
+                            },
+                            onResetPartColor = { partId ->
+                                viewModel.updatePartOverride(partId = partId, clearCustomColor = true)
+                            },
+                            onApplyMaterialDefaultColor = { matId, hex ->
+                                viewModel.updateMaterialDefaultColor(matId, hex)
+                            },
+                            onUpdateEdgeBanding = { partId, ebSpec ->
+                                viewModel.updatePartOverride(partId, edgeBanding = ebSpec)
+                            },
+                            onApplyEdgeBandingSelection = { ebSpec ->
+                                viewModel.applyEdgeBandingToSelection(ebSpec)
+                            },
+                            onMirrorPartX = { partId ->
+                                viewModel.mirrorFreePartX(partId)
+                            },
+                            onToggleLockPart = { partId ->
+                                viewModel.toggleFreePartLock(partId)
+                            },
+                            onToggleAdditiveMarquee = { isAdditiveMarquee = !isAdditiveMarquee },
+                            onSelectAllParts = { viewModel.selectAllParts() },
+                            onClearSelection = { viewModel.clearSelectionKeepTool() },
+                            onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
+                            onDeleteSelection = { viewModel.deleteSelectedPart() },
+                            onSelectCameraPreset = { viewModel.setCameraPreset(it) },
+                            onOpenMaterialLibrary = {
+                                showMaterialLibraryDrawer = true
+                                showHardwareDrawer = false
+                            },
+                            onOpenHardwareCatalog = {
+                                showHardwareDrawer = true
+                                showMaterialLibraryDrawer = false
+                            },
+                            onClose = { showToolModifierSheet = false }
+                        )
+                    }
                 }
             }
         }
@@ -623,6 +726,7 @@ fun Editor3DScreen(
             uiState = uiState,
             customSpec = design.spec as? ProductSpec.CustomSpec,
             onDismiss = { showViewerSettingsSheet = false },
+            onSelectUnit = { viewModel.setActiveUnit(it) },
             onSetShowGrid = { viewModel.setViewerShowGrid(it) },
             onSetGridSpacingMm = { viewModel.setViewerGridSpacingMm(it) },
             onSetShowAxes = { viewModel.setViewerShowAxes(it) },

@@ -331,4 +331,193 @@ class ScratchStudioEngineTest {
         assertTrue(breakdown.sheetLines.isNotEmpty())
         assertTrue(breakdown.finalTotal > 0.0)
     }
+
+    @Test
+    fun rotatedItems_preserveRotationWhenScaledAcrossAllTypes() {
+        var design = FreeDesignEngine.createDefaultCustomDesign(
+            starterMode = CustomStarterMode.BLANK,
+            isScratchStudio = true
+        )
+
+        // 1. Rotate LENGTH_TIMBER 90° around Y (so it points along world Z), then scale along Z
+        val (lenRes, lenId) = FreeDesignEngine.addPrimitivePart(
+            design = design,
+            primitive = FreePrimitiveType.LENGTH_TIMBER,
+            rules = defaultRules
+        )
+        design = (lenRes as ResizeOutcome.Success).updatedDesign
+        val lId = requireNotNull(lenId)
+        val initialLen = design.parts.first { it.id == lId }
+        val origLenMm = initialLen.lengthMm
+        val origWidMm = initialLen.widthMm
+        val origThkMm = initialLen.thicknessMm
+
+        design = (FreeDesignEngine.rotatePartTilt(
+            design = design,
+            partId = lId,
+            ryDeg = 90.0,
+            rules = defaultRules
+        ) as ResizeOutcome.Success).updatedDesign
+
+        val rotLenPart = design.parts.first { it.id == lId }
+        val rotLenBox = FreeDesignEngine.resolveBoundingDimsMm(rotLenPart)
+        assertEquals(origLenMm, rotLenBox.depthZ, 0.5)
+        assertEquals(origThkMm, rotLenBox.widthX, 0.5)
+
+        val targetZMm = origLenMm + 400.0
+        val scaledLenOutcome = FreeDesignEngine.resizePartByBoundingBox(
+            design = design,
+            partId = lId,
+            newBoxWidthX = rotLenBox.widthX,
+            newBoxHeightY = rotLenBox.heightY,
+            newBoxDepthZ = targetZMm,
+            newCenterX = rotLenPart.positionMm.x,
+            newCenterY = rotLenPart.positionMm.y,
+            newCenterZ = rotLenPart.positionMm.z,
+            rules = defaultRules
+        ) as ResizeOutcome.Success
+        design = scaledLenOutcome.updatedDesign
+        val scaledLenPart = design.parts.first { it.id == lId }
+        assertEquals(0.0, scaledLenPart.tiltRotationDeg.rx, 0.05)
+        assertEquals(90.0, scaledLenPart.tiltRotationDeg.ry, 0.05)
+        assertEquals(0.0, scaledLenPart.tiltRotationDeg.rz, 0.05)
+        assertEquals(RotationDeg(0.0, 0.0, 0.0), scaledLenPart.rotationDeg)
+        assertEquals(targetZMm, scaledLenPart.lengthMm, 0.5)
+        assertEquals(origWidMm, scaledLenPart.widthMm, 0.5)
+        assertEquals(origThkMm, scaledLenPart.thicknessMm, 0.5)
+        assertEquals(targetZMm, FreeDesignEngine.resolveBoundingDimsMm(scaledLenPart).depthZ, 0.5)
+
+        // 2. Oblique 45° tilt on LENGTH_TIMBER -> scaling keeps 45° tilt intact
+        design = (FreeDesignEngine.rotatePartTilt(
+            design = design,
+            partId = lId,
+            rxDeg = 0.0,
+            ryDeg = 45.0,
+            rzDeg = 0.0,
+            rules = defaultRules
+        ) as ResizeOutcome.Success).updatedDesign
+        val obliquePart = design.parts.first { it.id == lId }
+        val obliqueBox = FreeDesignEngine.resolveBoundingDimsMm(obliquePart)
+        design = (FreeDesignEngine.resizePartByBoundingBox(
+            design = design,
+            partId = lId,
+            newBoxWidthX = obliqueBox.widthX * 1.25,
+            newBoxHeightY = obliqueBox.heightY,
+            newBoxDepthZ = obliqueBox.depthZ * 1.25,
+            newCenterX = obliquePart.positionMm.x,
+            newCenterY = obliquePart.positionMm.y,
+            newCenterZ = obliquePart.positionMm.z,
+            rules = defaultRules
+        ) as ResizeOutcome.Success).updatedDesign
+        val afterObliqueScale = design.parts.first { it.id == lId }
+        assertEquals(45.0, afterObliqueScale.tiltRotationDeg.ry, 0.05)
+        assertEquals(targetZMm * 1.25, afterObliqueScale.lengthMm, 0.5)
+
+        // 3. UPRIGHT_SIDE PLYWOOD_SHEET tilted 90° around Z (lying horizontal along X), scaled along X
+        val (sheetRes, sheetId) = FreeDesignEngine.addPrimitiveCutAndJoin(
+            design = design,
+            primitive = FreePrimitiveType.PLYWOOD_SHEET,
+            lengthMm = 1200.0,
+            widthMm = 500.0,
+            thicknessMm = 19.0,
+            orientation = BoardOrientation.UPRIGHT_SIDE,
+            joinSide = CarpenterJoinSide.ON_FLOOR,
+            rules = defaultRules
+        )
+        design = (sheetRes as ResizeOutcome.Success).updatedDesign
+        val sId = requireNotNull(sheetId)
+        design = (FreeDesignEngine.rotatePartTilt(
+            design = design,
+            partId = sId,
+            rzDeg = 90.0,
+            rules = defaultRules
+        ) as ResizeOutcome.Success).updatedDesign
+        val tiltedSheet = design.parts.first { it.id == sId }
+        val tiltedSheetBox = FreeDesignEngine.resolveBoundingDimsMm(tiltedSheet)
+        assertEquals(1200.0, tiltedSheetBox.widthX, 0.5)
+        assertEquals(19.0, tiltedSheetBox.heightY, 0.5)
+
+        design = (FreeDesignEngine.resizePartByBoundingBox(
+            design = design,
+            partId = sId,
+            newBoxWidthX = 1600.0,
+            newBoxHeightY = tiltedSheetBox.heightY,
+            newBoxDepthZ = tiltedSheetBox.depthZ,
+            newCenterX = tiltedSheet.positionMm.x,
+            newCenterY = tiltedSheet.positionMm.y,
+            newCenterZ = tiltedSheet.positionMm.z,
+            rules = defaultRules
+        ) as ResizeOutcome.Success).updatedDesign
+        val scaledSheet = design.parts.first { it.id == sId }
+        assertEquals(90.0, scaledSheet.tiltRotationDeg.rz, 0.05)
+        assertEquals(90.0, scaledSheet.rotationDeg.ry, 0.05)
+        assertEquals(1600.0, scaledSheet.lengthMm, 0.5)
+        assertEquals(500.0, scaledSheet.widthMm, 0.5)
+        assertEquals(19.0, scaledSheet.thicknessMm, 0.5)
+
+        // 4. POST_LEG tilted 90° around X (pointing along Z), scaled along Z & updated via updatePartGeometry
+        val (postRes, postId) = FreeDesignEngine.addPrimitivePart(
+            design = design,
+            primitive = FreePrimitiveType.POST_LEG,
+            rules = defaultRules
+        )
+        design = (postRes as ResizeOutcome.Success).updatedDesign
+        val pId = requireNotNull(postId)
+        val origPost = design.parts.first { it.id == pId }
+        design = (FreeDesignEngine.rotatePartTilt(
+            design = design,
+            partId = pId,
+            rxDeg = 90.0,
+            rules = defaultRules
+        ) as ResizeOutcome.Success).updatedDesign
+        val tiltedPost = design.parts.first { it.id == pId }
+        val postBox = FreeDesignEngine.resolveBoundingDimsMm(tiltedPost)
+        design = (FreeDesignEngine.resizePartByBoundingBox(
+            design = design,
+            partId = pId,
+            newBoxWidthX = postBox.widthX,
+            newBoxHeightY = postBox.heightY,
+            newBoxDepthZ = origPost.lengthMm + 250.0,
+            newCenterX = tiltedPost.positionMm.x,
+            newCenterY = tiltedPost.positionMm.y,
+            newCenterZ = tiltedPost.positionMm.z,
+            rules = defaultRules
+        ) as ResizeOutcome.Success).updatedDesign
+        val scaledPost = design.parts.first { it.id == pId }
+        assertEquals(90.0, scaledPost.tiltRotationDeg.rx, 0.05)
+        assertEquals(origPost.lengthMm + 250.0, scaledPost.lengthMm, 0.5)
+
+        // 5. Thin 6mm back panel preserves thickness & tilt when scaled on length/height
+        val (panelRes, panelId) = FreeDesignEngine.addPrimitivePart(
+            design = design,
+            primitive = FreePrimitiveType.BACK_SHEET_6MM,
+            rules = defaultRules
+        )
+        design = (panelRes as ResizeOutcome.Success).updatedDesign
+        val dId = requireNotNull(panelId)
+        design = (FreeDesignEngine.rotatePartTilt(
+            design = design,
+            partId = dId,
+            ryDeg = 90.0,
+            rules = defaultRules
+        ) as ResizeOutcome.Success).updatedDesign
+        val tiltedPanel = design.parts.first { it.id == dId }
+        val panelBox = FreeDesignEngine.resolveBoundingDimsMm(tiltedPanel)
+        design = (FreeDesignEngine.resizePartByBoundingBox(
+            design = design,
+            partId = dId,
+            newBoxWidthX = panelBox.widthX,
+            newBoxHeightY = panelBox.heightY + 200.0,
+            newBoxDepthZ = panelBox.depthZ + 100.0,
+            newCenterX = tiltedPanel.positionMm.x,
+            newCenterY = tiltedPanel.positionMm.y,
+            newCenterZ = tiltedPanel.positionMm.z,
+            rules = defaultRules
+        ) as ResizeOutcome.Success).updatedDesign
+        val scaledPanel = design.parts.first { it.id == dId }
+        assertEquals(90.0, scaledPanel.tiltRotationDeg.ry, 0.05)
+        assertEquals(tiltedPanel.lengthMm + 200.0, scaledPanel.lengthMm, 0.5)
+        assertEquals(tiltedPanel.widthMm + 100.0, scaledPanel.widthMm, 0.5)
+        assertEquals(tiltedPanel.thicknessMm, scaledPanel.thicknessMm, 0.5)
+    }
 }

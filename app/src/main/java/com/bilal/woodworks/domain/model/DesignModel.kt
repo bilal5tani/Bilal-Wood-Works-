@@ -77,7 +77,8 @@ data class EdgeBandingSpec(
     val bottom: Boolean = false,
     val left: Boolean = false,
     val right: Boolean = false,
-    val bandMaterialId: String = "edge_pvc_2mm"
+    val bandMaterialId: String = "edge_pvc_2mm",
+    val bandThicknessMm: Double? = null
 ) {
     fun hasAnyEdge(): Boolean = top || bottom || left || right
 

@@ -1,0 +1,261 @@
+package com.bilal.woodworks.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.bilal.woodworks.R
+import com.bilal.woodworks.domain.calc.MaterialRateInfo
+import com.bilal.woodworks.domain.model.DesignModel
+import com.bilal.woodworks.domain.model.EdgeBandingSpec
+import com.bilal.woodworks.domain.model.SnapTarget
+import com.bilal.woodworks.domain.model.StudioArrayAxis
+import com.bilal.woodworks.domain.model.WoodPart
+import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.viewmodel.CameraPreset
+import com.bilal.woodworks.ui.viewmodel.EditorUiState
+
+@Composable
+fun ViewerModifierBottomSheet(
+    design: DesignModel,
+    uiState: EditorUiState,
+    selectedPart: WoodPart?,
+    effectiveSelectedIds: Set<String>,
+    ratesMap: Map<String, MaterialRateInfo>,
+    currencySymbol: String,
+    isAdditiveMarquee: Boolean,
+    onSelectUnit: (UnitSystem) -> Unit,
+    onNudgeMove: (dxMm: Double, dyMm: Double, dzMm: Double) -> Unit,
+    onMovePartTo: (partId: String, xMm: Double, yMm: Double, zMm: Double) -> Unit,
+    onSnapPart: (partId: String, target: SnapTarget) -> Unit,
+    onAutoAdjustPart: (partId: String) -> Unit,
+    onApplyPartDimensions: (partId: String, lMm: Double, wMm: Double, tMm: Double, qty: Int) -> Unit,
+    onApplyOverallDimensions: (wMm: Double, hMm: Double, dMm: Double, tMm: Double) -> Unit,
+    onStepRotatePart: (partId: String, axis: StudioArrayAxis, deltaDeg: Double) -> Unit,
+    onRotatePartAbsolute: (partId: String, rx: Double?, ry: Double?, rz: Double?) -> Unit,
+    onResetPartTilt: (partId: String) -> Unit,
+    onStepRotateGroup: (axis: StudioArrayAxis, deltaDeg: Double) -> Unit,
+    onSelectPartColor: (partId: String, colorHex: Long) -> Unit,
+    onResetPartColor: (partId: String) -> Unit,
+    onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
+    onUpdateEdgeBanding: (partId: String, spec: EdgeBandingSpec) -> Unit,
+    onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
+    onMirrorPartX: (partId: String) -> Unit,
+    onToggleLockPart: (partId: String) -> Unit,
+    onToggleAdditiveMarquee: () -> Unit,
+    onSelectAllParts: () -> Unit,
+    onClearSelection: () -> Unit,
+    onDuplicateSelection: () -> Unit,
+    onDeleteSelection: () -> Unit,
+    onSelectCameraPreset: (CameraPreset) -> Unit,
+    onOpenMaterialLibrary: () -> Unit,
+    onOpenHardwareCatalog: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isGroupMulti = effectiveSelectedIds.size > 1
+    val (toolIcon, toolLabel) = when {
+        uiState.isTransformGizmoMode -> Icons.Default.Transform to stringResource(R.string.tool_universal_gizmo)
+        uiState.isMovePartMode -> Icons.Default.ControlCamera to stringResource(R.string.tool_move)
+        uiState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_scale)
+        uiState.isRotatePartMode -> Icons.Default.RotateRight to stringResource(R.string.tool_rotate)
+        uiState.isMultiSelectMode -> Icons.Default.SelectAll to stringResource(R.string.tool_multi_select)
+        uiState.isPanMode -> Icons.Default.PanTool to stringResource(R.string.tool_pan)
+        else -> Icons.Default.Cached to stringResource(R.string.tool_orbit_cam)
+    }
+
+    val targetSubtitle = when {
+        isGroupMulti -> stringResource(R.string.modifier_group_selection_note, effectiveSelectedIds.size)
+        selectedPart != null -> selectedPart.name
+        else -> stringResource(R.string.modifier_overall_dims)
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        tonalElevation = 8.dp,
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("viewer_modifier_bottom_sheet")
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(2.dp),
+                        modifier = Modifier.size(width = 36.dp, height = 4.dp)
+                    ) {}
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = toolIcon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.modifier_sheet_title, toolLabel),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = targetSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.testTag("viewer_modifier_close_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // Instant ft / in / mm / cm pill selector synced across all CAD pills & inputs
+                UnitSelectorRow(
+                    selectedUnit = uiState.activeUnit,
+                    onSelectUnit = onSelectUnit,
+                    compactPills = true
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when {
+                    uiState.isMovePartMode -> MoveModifierContent(
+                        selectedPart = selectedPart,
+                        isGroupMulti = isGroupMulti,
+                        hasSelection = effectiveSelectedIds.isNotEmpty(),
+                        unitSystem = uiState.activeUnit,
+                        onNudgeMove = onNudgeMove,
+                        onMovePartTo = onMovePartTo,
+                        onSnapPart = onSnapPart,
+                        onAutoAdjustPart = onAutoAdjustPart
+                    )
+                    uiState.isEdgeEditMode -> ScaleModifierContent(
+                        design = design,
+                        selectedPart = selectedPart,
+                        effectiveSelectedIds = effectiveSelectedIds,
+                        unitSystem = uiState.activeUnit,
+                        ratesMap = ratesMap,
+                        currencySymbol = currencySymbol,
+                        onApplyPartDimensions = onApplyPartDimensions,
+                        onApplyOverallDimensions = onApplyOverallDimensions,
+                        onSelectPartColor = onSelectPartColor,
+                        onResetPartColor = onResetPartColor,
+                        onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
+                        onUpdateEdgeBanding = onUpdateEdgeBanding,
+                        onApplyEdgeBandingSelection = onApplyEdgeBandingSelection
+                    )
+                    uiState.isRotatePartMode -> RotateModifierContent(
+                        selectedPart = selectedPart,
+                        effectiveSelectedIds = effectiveSelectedIds,
+                        onStepRotatePart = onStepRotatePart,
+                        onRotatePartAbsolute = onRotatePartAbsolute,
+                        onResetPartTilt = onResetPartTilt,
+                        onStepRotateGroup = onStepRotateGroup
+                    )
+                    uiState.isTransformGizmoMode -> UniversalGizmoModifierContent(
+                        design = design,
+                        selectedPart = selectedPart,
+                        effectiveSelectedIds = effectiveSelectedIds,
+                        unitSystem = uiState.activeUnit,
+                        ratesMap = ratesMap,
+                        currencySymbol = currencySymbol,
+                        onNudgeMove = onNudgeMove,
+                        onMovePartTo = onMovePartTo,
+                        onSnapPart = onSnapPart,
+                        onAutoAdjustPart = onAutoAdjustPart,
+                        onApplyPartDimensions = onApplyPartDimensions,
+                        onApplyOverallDimensions = onApplyOverallDimensions,
+                        onStepRotatePart = onStepRotatePart,
+                        onRotatePartAbsolute = onRotatePartAbsolute,
+                        onResetPartTilt = onResetPartTilt,
+                        onStepRotateGroup = onStepRotateGroup,
+                        onSelectPartColor = onSelectPartColor,
+                        onResetPartColor = onResetPartColor,
+                        onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
+                        onUpdateEdgeBanding = onUpdateEdgeBanding,
+                        onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
+                        onMirrorPartX = onMirrorPartX,
+                        onToggleLockPart = onToggleLockPart
+                    )
+                    uiState.isMultiSelectMode -> MultiSelectModifierContent(
+                        partsCount = design.parts.size,
+                        selectedCount = effectiveSelectedIds.size,
+                        isAdditiveMarquee = isAdditiveMarquee,
+                        onToggleAdditiveMarquee = onToggleAdditiveMarquee,
+                        onSelectAllParts = onSelectAllParts,
+                        onClearSelection = onClearSelection,
+                        onNudgeMove = onNudgeMove,
+                        onStepRotateGroup = onStepRotateGroup,
+                        onDuplicateSelection = onDuplicateSelection,
+                        onDeleteSelection = onDeleteSelection
+                    )
+                    else -> InspectCameraModifierContent(
+                        design = design,
+                        uiState = uiState,
+                        selectedPart = selectedPart,
+                        effectiveSelectedIds = effectiveSelectedIds,
+                        ratesMap = ratesMap,
+                        currencySymbol = currencySymbol,
+                        onApplyPartDimensions = onApplyPartDimensions,
+                        onApplyOverallDimensions = onApplyOverallDimensions,
+                        onSelectCameraPreset = onSelectCameraPreset,
+                        onSelectPartColor = onSelectPartColor,
+                        onResetPartColor = onResetPartColor,
+                        onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
+                        onUpdateEdgeBanding = onUpdateEdgeBanding,
+                        onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
+                        onMirrorPartX = onMirrorPartX,
+                        onToggleLockPart = onToggleLockPart,
+                        onOpenMaterialLibrary = onOpenMaterialLibrary,
+                        onOpenHardwareCatalog = onOpenHardwareCatalog
+                    )
+                }
+            }
+        }
+    }
+}

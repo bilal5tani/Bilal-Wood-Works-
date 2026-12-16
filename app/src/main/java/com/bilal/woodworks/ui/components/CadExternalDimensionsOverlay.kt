@@ -74,9 +74,6 @@ internal fun CadExternalDimensionsOverlay(
 ) {
     if (!showDimensions || dimBox == null || viewportSize.width <= 20 || viewportSize.height <= 20) return
 
-    @Suppress("UNUSED_EXPRESSION")
-    frameTick
-
     val textMeasurer = rememberTextMeasurer()
     val vpW = viewportSize.width.toFloat()
     val vpH = viewportSize.height.toFloat()
@@ -90,6 +87,8 @@ internal fun CadExternalDimensionsOverlay(
     val calloutLineColor = if (isDark) Color(0xFFCBD5E1).copy(alpha = 0.72f) else Color(0xFF334155).copy(alpha = 0.68f)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
+        @Suppress("UNUSED_VARIABLE")
+        val tickGuard = frameTick
         val centerPx = project(Float3(dimBox.centerX, dimBox.centerY, dimBox.centerZ)) ?: return@Canvas
 
         // 8 corners of target bounding box

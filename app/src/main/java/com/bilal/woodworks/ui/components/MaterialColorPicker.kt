@@ -47,6 +47,8 @@ object MaterialColorCatalog {
         "sheet_lasani_16" to 0xFFC8A67D,
         "sheet_pvc_16" to 0xFFE6ECF0,
         "sheet_mdf_6" to 0xFFD2B48C,
+        "edge_pvc_05mm" to 0xFFAA7B51,
+        "edge_pvc_1mm" to 0xFF8E5E36,
         "edge_pvc_2mm" to 0xFF7A4A25,
         "pvc_gola_profile" to 0xFFD2D8DE,
         "pvc_trim_patti" to 0xFFE6ECF0,

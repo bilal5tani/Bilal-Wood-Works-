@@ -388,7 +388,7 @@ class SpatialBvh(capacity: Int) {
         var cMinY = Float.POSITIVE_INFINITY
         var cMinZ = Float.POSITIVE_INFINITY
         var cMaxX = Float.NEGATIVE_INFINITY
-        var cMaxY = Float.POSITIVE_INFINITY
+        var cMaxY = Float.NEGATIVE_INFINITY
         var cMaxZ = Float.NEGATIVE_INFINITY
 
         for (k in start until end) {

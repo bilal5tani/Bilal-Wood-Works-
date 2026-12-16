@@ -196,4 +196,41 @@ class GroupTransformTest {
         assertEquals(2, afterDel.parts.size)
         assertTrue(afterDel.parts.none { it.id in newIds })
     }
+
+    @Test
+    fun scalePartsGroup_preservesMemberTiltRotationAndScalesAlongRotatedAxes() {
+        val (design, ids) = makeTwoBlockDesign()
+        val (c0, _) = FreeDesignEngine.computeGroupBoundingBoxMm(design.parts)!!
+        val rotOutcome = FreeDesignEngine.rotatePartsGroup(
+            design = design,
+            partIds = setOf(ids.first, ids.second),
+            axis = StudioArrayAxis.Y,
+            deltaDeg = 90.0,
+            pivotMm = c0,
+            rules = defaultRules
+        ) as ResizeOutcome.Success
+        val rotatedDesign = rotOutcome.updatedDesign
+        val (rotCenter, rotDims) = FreeDesignEngine.computeGroupBoundingBoxMm(rotatedDesign.parts)!!
+
+        // Now scale the 90°-rotated group 2x along world Z (which is now each block's local lengthMm!)
+        val scaledDims = rotDims.copy(depthZ = rotDims.depthZ * 2.0)
+        val scaleOutcome = FreeDesignEngine.scalePartsGroup(
+            design = rotatedDesign,
+            partIds = setOf(ids.first, ids.second),
+            oldBoxCenter = rotCenter,
+            oldBoxDims = rotDims,
+            newBoxCenter = rotCenter,
+            newBoxDims = scaledDims,
+            rules = defaultRules
+        ) as ResizeOutcome.Success
+
+        val scaledA = scaleOutcome.updatedDesign.parts.first { it.id == ids.first }
+        val scaledB = scaleOutcome.updatedDesign.parts.first { it.id == ids.second }
+        assertEquals(90.0, abs(scaledA.tiltRotationDeg.ry), 0.5)
+        assertEquals(90.0, abs(scaledB.tiltRotationDeg.ry), 0.5)
+        assertEquals(800.0, scaledA.lengthMm, 0.5)
+        assertEquals(800.0, scaledB.lengthMm, 0.5)
+        assertEquals(20.0, scaledA.thicknessMm, 0.5)
+        assertEquals(20.0, scaledB.thicknessMm, 0.5)
+    }
 }

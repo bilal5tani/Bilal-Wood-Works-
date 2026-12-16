@@ -38,4 +38,12 @@ class UnitConverterTest {
         assertTrue(cutDim <= maxFit)
         assertEquals(599.5, cutDim, 0.001)
     }
+
+    @Test
+    fun `centimeters conversion and formatting works accurately`() {
+        assertEquals(1200.0, UnitConverter.toMmFromCm(120.0), 0.001)
+        assertEquals(12.5, UnitConverter.mmToCm(125.0), 0.001)
+        assertEquals("120 cm", UnitConverter.format(1200.0, UnitSystem.CM))
+        assertEquals("12.5 cm", UnitConverter.format(125.0, UnitSystem.CM))
+    }
 }

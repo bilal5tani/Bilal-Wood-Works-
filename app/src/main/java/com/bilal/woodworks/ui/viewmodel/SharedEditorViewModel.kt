@@ -370,8 +370,11 @@ class EditorViewModel(
         }
     }
 
-    fun setActiveUnit(unit: UnitSystem) {
+    fun setActiveUnit(unit: UnitSystem, persist: Boolean = true) {
         _state.update { it.copy(activeUnit = unit) }
+        if (persist) {
+            viewModelScope.launch { repository.setDefaultUnit(unit) }
+        }
     }
 
     fun loadDesign(designId: String) {
@@ -1460,6 +1463,15 @@ class EditorViewModel(
         }
     }
 
+    fun clearSelectionKeepTool() {
+        _state.update { st ->
+            st.copy(
+                selectedPartId = null,
+                selectedPartIds = emptySet()
+            )
+        }
+    }
+
     fun deactivateToCleanView() {
         _state.update { st ->
             st.copy(
@@ -1604,14 +1616,20 @@ class EditorViewModel(
             val converted = FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
             applyMutation(converted)
         }
-        _state.update {
-            it.copy(
+        _state.update { st ->
+            val currentIds = effectiveSelectedIds(st)
+            val fallbackId = st.design?.parts?.firstOrNull()?.id
+            val nextIds = if (enabling && currentIds.isEmpty()) setOfNotNull(fallbackId) else currentIds
+            val nextSelected = st.selectedPartId ?: nextIds.firstOrNull()
+            st.copy(
+                selectedPartId = nextSelected,
+                selectedPartIds = nextIds,
                 isEdgeEditMode = enabling,
-                isTransformGizmoMode = if (enabling) false else it.isTransformGizmoMode,
-                isMovePartMode = if (enabling) false else it.isMovePartMode,
-                isRotatePartMode = if (enabling) false else it.isRotatePartMode,
-                isPanMode = if (enabling) false else it.isPanMode,
-                isMultiSelectMode = if (enabling) false else it.isMultiSelectMode
+                isTransformGizmoMode = if (enabling) false else st.isTransformGizmoMode,
+                isMovePartMode = if (enabling) false else st.isMovePartMode,
+                isRotatePartMode = if (enabling) false else st.isRotatePartMode,
+                isPanMode = if (enabling) false else st.isPanMode,
+                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode
             )
         }
     }
@@ -1840,7 +1858,8 @@ class EditorViewModel(
             rates = rates,
             defaultRule = sheetRule,
             allowAutoRotateAll = design.autoRotateCutting,
-            solidWoodStockLengthFt = _state.value.solidWoodStockLengthFt
+            solidWoodStockLengthFt = _state.value.solidWoodStockLengthFt,
+            lockedGrainPartIds = design.partGrainOverrides.keys
         )
         val cost = CostCalculator.calculate(design, rates, cutting)
         return cutting to cost

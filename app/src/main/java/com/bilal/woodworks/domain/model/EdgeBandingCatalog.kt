@@ -22,7 +22,29 @@ data class EdgeBandingCatalogSpec(
 
 object EdgeBandingCatalog {
 
+    val PVC_THICKNESS_OPTIONS_MM: List<Double> = listOf(0.5, 1.0, 2.0)
+
     val allItems: List<EdgeBandingCatalogSpec> = listOf(
+        EdgeBandingCatalogSpec(
+            id = "edge_pvc_05mm",
+            name = "PVC 0.5mm (Slim Tape)",
+            shortName = "PVC 0.5mm",
+            stripType = EdgeStripType.PVC,
+            thicknessMm = 0.5,
+            colorHex = 0xFFAA7B51,
+            defaultRatePerMeter = 38.0,
+            defaultRatePerRft = 11.58
+        ),
+        EdgeBandingCatalogSpec(
+            id = "edge_pvc_1mm",
+            name = "PVC 1mm (Medium Tape)",
+            shortName = "PVC 1mm",
+            stripType = EdgeStripType.PVC,
+            thicknessMm = 1.0,
+            colorHex = 0xFF8E5E36,
+            defaultRatePerMeter = 52.0,
+            defaultRatePerRft = 15.85
+        ),
         EdgeBandingCatalogSpec(
             id = "edge_pvc_2mm",
             name = "PVC 2mm (Warm Wood)",
@@ -107,6 +129,52 @@ object EdgeBandingCatalog {
         EdgeStripType.WOOD_VENEER -> "Wood Veneer"
     }
 
+    fun formatThicknessLabel(thicknessMm: Double): String {
+        val rounded = kotlin.math.round(thicknessMm * 10.0) / 10.0
+        return if (kotlin.math.abs(rounded - rounded.toInt()) < 0.05) {
+            "${rounded.toInt()}mm"
+        } else {
+            "${rounded}mm"
+        }
+    }
+
+    fun resolvedThicknessMm(
+        spec: EdgeBandingSpec,
+        rates: Map<String, MaterialRateInfo> = emptyMap()
+    ): Double {
+        spec.bandThicknessMm?.let { if (it > 0.0) return it }
+        val bandId = spec.bandMaterialId.ifBlank { "edge_pvc_2mm" }
+        return findById(bandId)?.thicknessMm
+            ?: rates[bandId]?.defaultThicknessMm?.takeIf { it > 0.0 }
+            ?: 2.0
+    }
+
+    fun pvcBandIdForThickness(thicknessMm: Double): String = when {
+        thicknessMm <= 0.65 -> "edge_pvc_05mm"
+        thicknessMm <= 1.5 -> "edge_pvc_1mm"
+        else -> "edge_pvc_2mm"
+    }
+
+    fun applyPvcThickness(
+        current: EdgeBandingSpec,
+        thicknessMm: Double,
+        enableDefaultSidesIfNone: Boolean = false
+    ): EdgeBandingSpec {
+        val curId = current.bandMaterialId.ifBlank { "edge_pvc_2mm" }
+        val targetId = if (curId == "edge_pvc_white" || curId == "edge_pvc_black") {
+            curId
+        } else {
+            pvcBandIdForThickness(thicknessMm)
+        }
+        val activateSides = enableDefaultSidesIfNone && !current.hasAnyEdge()
+        return current.copy(
+            top = if (activateSides) true else current.top,
+            bottom = if (activateSides) true else current.bottom,
+            bandMaterialId = targetId,
+            bandThicknessMm = thicknessMm
+        )
+    }
+
     fun inferStripType(bandMaterialId: String, materialName: String = ""): EdgeStripType {
         findById(bandMaterialId)?.let { return it.stripType }
         val lower = "$bandMaterialId $materialName".lowercase()
@@ -117,31 +185,53 @@ object EdgeBandingCatalog {
         }
     }
 
+    private fun thicknessRateTier(thicknessMm: Double): Double = when {
+        thicknessMm <= 0.65 -> 0.55
+        thicknessMm <= 1.5 -> 0.75
+        else -> 1.0
+    }
+
     fun effectiveRatePerMeter(
         bandMaterialId: String,
-        rates: Map<String, MaterialRateInfo>
+        rates: Map<String, MaterialRateInfo>,
+        targetThicknessMm: Double? = null
     ): Double {
         val rateInfo = rates[bandMaterialId]
-        if (rateInfo != null && rateInfo.rate > 0.0) {
-            val u = rateInfo.unit.trim().uppercase()
-            return if (u == "M" || u == "METER" || u == "METERS" || u == "LM") {
-                rateInfo.rate
-            } else {
-                // Convert per-RFT rate cleanly to per-linear-meter (1 m = 1000 / 304.8 ft)
-                rateInfo.rate * (1000.0 / UnitConverter.MM_PER_FOOT)
+        val catalogSpec = findById(bandMaterialId)
+        val baseThickness = catalogSpec?.thicknessMm
+            ?: rateInfo?.defaultThicknessMm?.takeIf { it > 0.0 }
+            ?: 2.0
+        val baseRate = when {
+            rateInfo != null && rateInfo.rate > 0.0 -> {
+                val u = rateInfo.unit.trim().uppercase()
+                if (u == "M" || u == "METER" || u == "METERS" || u == "LM") {
+                    rateInfo.rate
+                } else {
+                    // Convert per-RFT rate cleanly to per-linear-meter (1 m = 1000 / 304.8 ft)
+                    rateInfo.rate * (1000.0 / UnitConverter.MM_PER_FOOT)
+                }
+            }
+            catalogSpec != null -> catalogSpec.defaultRatePerMeter
+            else -> {
+                val fallbackPvc = rates["edge_pvc_2mm"]
+                if (fallbackPvc != null && fallbackPvc.rate > 0.0) {
+                    val u = fallbackPvc.unit.trim().uppercase()
+                    if (u == "M" || u == "METER" || u == "METERS" || u == "LM") {
+                        fallbackPvc.rate
+                    } else {
+                        fallbackPvc.rate * (1000.0 / UnitConverter.MM_PER_FOOT)
+                    }
+                } else {
+                    findById("edge_pvc_2mm")?.defaultRatePerMeter ?: allItems.first().defaultRatePerMeter
+                }
             }
         }
-        findById(bandMaterialId)?.let { return it.defaultRatePerMeter }
-        val fallbackPvc = rates["edge_pvc_2mm"]
-        if (fallbackPvc != null && fallbackPvc.rate > 0.0) {
-            val u = fallbackPvc.unit.trim().uppercase()
-            return if (u == "M" || u == "METER" || u == "METERS" || u == "LM") {
-                fallbackPvc.rate
-            } else {
-                fallbackPvc.rate * (1000.0 / UnitConverter.MM_PER_FOOT)
-            }
+        return if (targetThicknessMm != null && targetThicknessMm > 0.0 && kotlin.math.abs(targetThicknessMm - baseThickness) > 0.08) {
+            val scale = thicknessRateTier(targetThicknessMm) / thicknessRateTier(baseThickness)
+            baseRate * scale
+        } else {
+            baseRate
         }
-        return allItems.first().defaultRatePerMeter
     }
 
     fun materialDisplayName(

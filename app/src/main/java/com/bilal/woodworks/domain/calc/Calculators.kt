@@ -161,19 +161,30 @@ object EdgeBandingCalculator {
         return bandedParts(parts)
             .mapNotNull { part ->
                 val mm = part.edgeBanding.bandedLengthMm(part.lengthMm, part.widthMm) * part.quantity
-                if (mm <= 0.0) null else (part.edgeBanding.bandMaterialId.ifBlank { "edge_pvc_2mm" }) to mm
+                if (mm <= 0.0) {
+                    null
+                } else {
+                    val bandMatId = part.edgeBanding.bandMaterialId.ifBlank { "edge_pvc_2mm" }
+                    val thicknessKey = (kotlin.math.round(EdgeBandingCatalog.resolvedThicknessMm(part.edgeBanding, rates) * 10.0) / 10.0)
+                    (bandMatId to thicknessKey) to mm
+                }
             }
             .groupBy(keySelector = { it.first }, valueTransform = { it.second })
-            .map { (bandMatId, lengthsMm) ->
+            .map { (key, lengthsMm) ->
+                val (bandMatId, thicknessMm) = key
                 val totalMm = lengthsMm.sum()
                 val meters = UnitConverter.mmToMeters(totalMm)
                 val rft = UnitConverter.mmToRunningFeet(totalMm)
-                val ratePerMeter = EdgeBandingCatalog.effectiveRatePerMeter(bandMatId, rates)
+                val ratePerMeter = EdgeBandingCatalog.effectiveRatePerMeter(bandMatId, rates, thicknessMm)
                 val ratePerRft = ratePerMeter * (UnitConverter.MM_PER_FOOT / 1000.0)
-                val catalogSpec = EdgeBandingCatalog.findById(bandMatId)
-                val materialName = EdgeBandingCatalog.materialDisplayName(bandMatId, rates)
-                val stripType = EdgeBandingCatalog.inferStripType(bandMatId, materialName)
-                val thicknessMm = catalogSpec?.thicknessMm ?: rates[bandMatId]?.defaultThicknessMm ?: 2.0
+                val baseName = EdgeBandingCatalog.materialDisplayName(bandMatId, rates)
+                val stripType = EdgeBandingCatalog.inferStripType(bandMatId, baseName)
+                val thickTag = EdgeBandingCatalog.formatThicknessLabel(thicknessMm)
+                val materialName = if (thickTag in baseName || "${thicknessMm}mm" in baseName) {
+                    baseName
+                } else {
+                    "$baseName ($thickTag)"
+                }
                 EdgeBandingLineItem(
                     bandMaterialId = bandMatId,
                     materialName = materialName,

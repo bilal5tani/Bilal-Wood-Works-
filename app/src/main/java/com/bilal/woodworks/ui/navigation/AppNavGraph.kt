@@ -302,10 +302,17 @@ fun AppNavGraph(
             composable<AppRoute.CuttingLayout> {
                 CuttingLayoutScreen(
                     uiState = editorUiState,
+                    ratesMap = ratesMap,
                     onBack = { navController.popBackStack() },
                     onToggleAutoRotate = { editorViewModel.toggleAutoRotateCutting() },
                     onToggleCutChecked = { placementKey -> editorViewModel.toggleCutPlacementChecked(placementKey) },
-                    onSelectStockLengthFt = { feet -> editorViewModel.setSolidWoodStockLengthFt(feet) }
+                    onSelectStockLengthFt = { feet -> editorViewModel.setSolidWoodStockLengthFt(feet) },
+                    onUpdatePartEdgeBanding = { partId, ebSpec ->
+                        editorViewModel.updatePartOverride(partId = partId, edgeBanding = ebSpec)
+                    },
+                    onUpdatePartGrain = { partId, grain ->
+                        editorViewModel.updatePartOverride(partId = partId, grainDirection = grain)
+                    }
                 )
             }
 

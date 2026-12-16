@@ -94,6 +94,8 @@ object SampleDataSeeder {
         MaterialRateEntity("sheet_mdf_6", "Back Sheet MDF 6mm", "بیک شیٹ 6mm", MaterialCategory.SHEET, "SHEET", 2100.0, 6.0, 2438.4, 1219.2, 0.0, 0xFFD2B48C, true),
 
         // Edge Banding (PVC / Wood Veneer) & Linear PVC Profiles
+        MaterialRateEntity("edge_pvc_05mm", "PVC Edge Banding 0.5mm", "ایج بینڈنگ PVC 0.5mm", MaterialCategory.EDGE_BANDING, "M", 38.0, 0.5, colorHex = 0xFFAA7B51, isSampleRate = true),
+        MaterialRateEntity("edge_pvc_1mm", "PVC Edge Banding 1mm", "ایج بینڈنگ PVC 1mm", MaterialCategory.EDGE_BANDING, "M", 52.0, 1.0, colorHex = 0xFF8E5E36, isSampleRate = true),
         MaterialRateEntity("edge_pvc_2mm", "PVC Edge Banding 2mm", "ایج بینڈنگ PVC 2mm", MaterialCategory.EDGE_BANDING, "RFT", 22.0, 2.0, colorHex = 0xFF7A4A25, isSampleRate = true),
         MaterialRateEntity("edge_pvc_08mm", "PVC Edge Tape 0.8mm", "ایج بینڈنگ PVC 0.8mm", MaterialCategory.EDGE_BANDING, "M", 46.0, 0.8, colorHex = 0xFF9C6B3F, isSampleRate = true),
         MaterialRateEntity("edge_pvc_white", "PVC 2mm Matte White", "سفید PVC ایج بینڈنگ", MaterialCategory.EDGE_BANDING, "M", 75.0, 2.0, colorHex = 0xFFF1F5F9, isSampleRate = true),

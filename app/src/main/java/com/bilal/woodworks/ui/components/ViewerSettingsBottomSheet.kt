@@ -1,0 +1,335 @@
+package com.bilal.woodworks.ui.components
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.bilal.woodworks.R
+import com.bilal.woodworks.data.local.prefs.ViewportTheme
+import com.bilal.woodworks.domain.model.ProductSpec
+import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ViewerSettingsBottomSheet(
+    uiState: EditorUiState,
+    customSpec: ProductSpec.CustomSpec?,
+    onDismiss: () -> Unit,
+    onSelectUnit: (UnitSystem) -> Unit = {},
+    onSetShowGrid: (Boolean) -> Unit,
+    onSetGridSpacingMm: (Int) -> Unit,
+    onSetShowAxes: (Boolean) -> Unit,
+    onToggleDimensions: () -> Unit,
+    onSetShowAllPartsDimensions: (Boolean) -> Unit,
+    onSetViewportTheme: (ViewportTheme) -> Unit,
+    onSetLightingBrightness: (Float) -> Unit,
+    onSetCameraSensitivity: (Float) -> Unit,
+    onToggleSnapEnabled: (Boolean) -> Unit,
+    onSetSnapGridMm: (Double) -> Unit,
+    onResetView: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = stringResource(R.string.viewer_settings_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                OutlinedButton(
+                    onClick = onResetView,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.reset_3d_view), maxLines = 1, softWrap = false)
+                }
+            }
+
+            HorizontalDivider()
+
+            // Measurement Pill Units (ft, in, mm, cm)
+            Text(
+                text = stringResource(R.string.viewer_measurement_units_label),
+                style = MaterialTheme.typography.labelLarge
+            )
+            UnitSelectorRow(
+                selectedUnit = uiState.activeUnit,
+                onSelectUnit = onSelectUnit,
+                compactPills = true,
+                modifier = Modifier.testTag("viewer_settings_unit_selector")
+            )
+
+            HorizontalDivider()
+
+            // Floor Grid Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.GridOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.viewer_grid_toggle), style = MaterialTheme.typography.bodyLarge)
+                }
+                Switch(
+                    checked = uiState.viewerShowGrid,
+                    onCheckedChange = onSetShowGrid,
+                    modifier = Modifier.testTag("viewer_setting_grid_switch")
+                )
+            }
+
+            // Grid Cell Spacing Options
+            Text(stringResource(R.string.viewer_grid_spacing), style = MaterialTheme.typography.labelLarge)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(50 to "50 mm", 100 to "100 mm", 150 to "150 mm (6\")", 305 to "305 mm (1 ft)").forEach { (mm, label) ->
+                    FilterChip(
+                        selected = uiState.viewerGridSpacingMm == mm,
+                        onClick = { onSetGridSpacingMm(mm) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    )
+                }
+            }
+
+            // Origin Axes Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.ControlCamera, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.viewer_axes_toggle), style = MaterialTheme.typography.bodyLarge)
+                }
+                Switch(
+                    checked = uiState.viewerShowAxes,
+                    onCheckedChange = onSetShowAxes,
+                    modifier = Modifier.testTag("viewer_setting_axes_switch")
+                )
+            }
+
+            // Wood Markings On/Off Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Straighten, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.viewer_dimensions_toggle), style = MaterialTheme.typography.bodyLarge)
+                }
+                Switch(
+                    checked = uiState.showDimensions,
+                    onCheckedChange = { onToggleDimensions() },
+                    modifier = Modifier.testTag("viewer_setting_dims_switch")
+                )
+            }
+
+            // Show All Items vs Show Selected Item Toggle Switch
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.viewer_marking_scope_toggle),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = stringResource(
+                                if (uiState.showAllPartsDimensions) R.string.viewer_marking_all_desc
+                                else R.string.viewer_marking_selected_desc
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = uiState.showAllPartsDimensions,
+                        enabled = uiState.showDimensions,
+                        onCheckedChange = onSetShowAllPartsDimensions,
+                        modifier = Modifier.testTag("viewer_setting_marking_scope_switch")
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = uiState.showAllPartsDimensions,
+                        enabled = uiState.showDimensions,
+                        onClick = { onSetShowAllPartsDimensions(true) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.marking_scope_all),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("marking_scope_all_chip")
+                    )
+                    FilterChip(
+                        selected = !uiState.showAllPartsDimensions,
+                        enabled = uiState.showDimensions,
+                        onClick = { onSetShowAllPartsDimensions(false) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.marking_scope_selected),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("marking_scope_selected_chip")
+                    )
+                }
+            }
+
+            HorizontalDivider()
+
+            // Viewport Theme
+            Text(stringResource(R.string.viewer_theme_label), style = MaterialTheme.typography.labelLarge)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    ViewportTheme.WARM_STUDIO to stringResource(R.string.viewer_theme_warm),
+                    ViewportTheme.LIGHT_CAD to stringResource(R.string.viewer_theme_light),
+                    ViewportTheme.DARK_STUDIO to stringResource(R.string.viewer_theme_dark)
+                ).forEach { (theme, label) ->
+                    FilterChip(
+                        selected = uiState.viewerTheme == theme,
+                        onClick = { onSetViewportTheme(theme) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    )
+                }
+            }
+
+            // Studio Lighting Brightness
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(stringResource(R.string.viewer_lighting_label), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "${(uiState.viewerLightingBrightness * 100f).roundToInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Slider(
+                value = uiState.viewerLightingBrightness,
+                onValueChange = onSetLightingBrightness,
+                valueRange = 0.6f..1.5f
+            )
+
+            // Orbit & Pan Sensitivity
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(stringResource(R.string.viewer_sensitivity_label), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "${String.format("%.1f", uiState.viewerCameraSensitivity)}x",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Slider(
+                value = uiState.viewerCameraSensitivity,
+                onValueChange = onSetCameraSensitivity,
+                valueRange = 0.5f..1.8f
+            )
+
+            // Free Design Snap Settings (when editing Custom / Free Design)
+            if (customSpec != null) {
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(stringResource(R.string.viewer_snap_label), style = MaterialTheme.typography.bodyLarge)
+                    Switch(
+                        checked = customSpec.snapEnabled,
+                        onCheckedChange = onToggleSnapEnabled
+                    )
+                }
+                if (customSpec.snapEnabled) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(6.35 to "2 sut (6mm)", 12.7 to "1/2\" (13mm)", 25.4 to "1\" (25mm)").forEach { (gMm, label) ->
+                            FilterChip(
+                                selected = abs(customSpec.snapGridMm - gMm) < 1.0,
+                                onClick = { onSetSnapGridMm(gMm) },
+                                label = { Text(label, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}

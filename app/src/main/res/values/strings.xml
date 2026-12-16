@@ -63,10 +63,17 @@
     <string name="unit_ft_in_sutar">Ft / In / Sutar</string>
     <string name="unit_in_sutar">In / Sutar</string>
     <string name="unit_mm">Millimeters (mm)</string>
+    <string name="unit_cm">Centimeters (cm)</string>
     <string name="unit_feet_short">ft</string>
     <string name="unit_inch_short">in</string>
     <string name="unit_sutar_short">sutar</string>
     <string name="unit_mm_short">mm</string>
+    <string name="unit_cm_short">cm</string>
+    <string name="unit_pill_ft">ft</string>
+    <string name="unit_pill_in">in</string>
+    <string name="unit_pill_mm">mm</string>
+    <string name="unit_pill_cm">cm</string>
+    <string name="viewer_measurement_units_label">Measurement Pill Units</string>
     <string name="dim_height">Height</string>
     <string name="dim_width">Width</string>
     <string name="dim_depth">Depth</string>
@@ -592,4 +599,31 @@
     <string name="edge_banding_total_meters">Total Linear Meters</string>
     <string name="quotation_edge_banding_included">Edge Banding Strips Included</string>
     <string name="quotation_edge_schedule_title">Panel Edge Banding Schedule (%1$d)</string>
+
+    <!-- Embedded Top Tray & Tool Modifier Bottom Sheet -->
+    <string name="modifier_sheet_title">Modifier: %1$s</string>
+    <string name="modifier_open_btn">Modify</string>
+    <string name="tooltip_settings">3D Viewer Settings</string>
+    <string name="tooltip_fullscreen">Toggle Full Screen</string>
+    <string name="tooltip_material_library">Material &amp; Finish Library</string>
+    <string name="tooltip_hardware_catalog">Hardware &amp; Joinery Catalog</string>
+    <string name="tooltip_modifier_sheet">Show / Hide Tool Modifier</string>
+    <string name="modifier_gizmo_tab_move">Move</string>
+    <string name="modifier_gizmo_tab_scale">Scale</string>
+    <string name="modifier_gizmo_tab_rotate">Rotate</string>
+    <string name="modifier_gizmo_tab_style">Style</string>
+    <string name="modifier_group_selection_note">Applying to %1$d selected parts</string>
+    <string name="modifier_overall_dims">Overall Product Size</string>
+    <string name="edge_pvc_thickness_label">PVC Thickness</string>
+    <string name="edge_pvc_thickness_option">%1$s PVC</string>
+    <string name="edge_pvc_none">None</string>
+    <string name="cutting_total_edge_banding">Edge Banding: %1$s m</string>
+    <string name="cut_grain_direction_label">Grain</string>
+    <string name="cut_grain_vertical">Vertical</string>
+    <string name="cut_grain_horizontal">Horizontal</string>
+    <string name="cut_grain_auto">Auto</string>
+    <string name="cut_grain_status_vertical">Grain: Vertical (Along Length)</string>
+    <string name="cut_grain_status_horizontal">Grain: Horizontal (Across Width)</string>
+    <string name="cut_grain_status_auto">Grain: Auto (Free 90°)</string>
+    <string name="cut_grain_sheet_axis_legend">Sheet grain runs lengthwise (8 ft horizontal)</string>
 </resources>

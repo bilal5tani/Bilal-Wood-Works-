@@ -160,6 +160,48 @@ fun EdgeBandingSelectorCard(
                 }
             }
 
+            // PVC Thickness Selector (0.5mm, 1mm, 2mm PVC)
+            val resolvedThickMm = EdgeBandingCatalog.resolvedThicknessMm(eb, ratesMap)
+            val isActivePvc = EdgeBandingCatalog.inferStripType(activeBandId) == EdgeStripType.PVC
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.edge_pvc_thickness_label) + ":",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                EdgeBandingCatalog.PVC_THICKNESS_OPTIONS_MM.forEach { thickOpt ->
+                    val optTag = EdgeBandingCatalog.formatThicknessLabel(thickOpt)
+                    val isThickSelected = isActivePvc && kotlin.math.abs(resolvedThickMm - thickOpt) < 0.08
+                    FilterChip(
+                        selected = isThickSelected,
+                        onClick = {
+                            onUpdateEdgeBanding(
+                                EdgeBandingCatalog.applyPvcThickness(
+                                    current = eb,
+                                    thicknessMm = thickOpt,
+                                    enableDefaultSidesIfNone = false
+                                )
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.edge_pvc_thickness_option, optTag),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        modifier = Modifier.testTag("edge_pvc_thick_$optTag")
+                    )
+                }
+            }
+
             // Strip Type Filter (All / PVC / Wood Veneer)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -211,7 +253,12 @@ fun EdgeBandingSelectorCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
-                                onUpdateEdgeBanding(eb.copy(bandMaterialId = option.id))
+                                onUpdateEdgeBanding(
+                                    eb.copy(
+                                        bandMaterialId = option.id,
+                                        bandThicknessMm = option.thicknessMm
+                                    )
+                                )
                             }
                             .testTag("edge_strip_${option.id}")
                     ) {

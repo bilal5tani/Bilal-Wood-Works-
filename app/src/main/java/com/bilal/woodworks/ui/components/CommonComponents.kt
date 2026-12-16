@@ -30,37 +30,71 @@ import kotlin.math.roundToInt
 fun UnitSelectorRow(
     selectedUnit: UnitSystem,
     onSelectUnit: (UnitSystem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactPills: Boolean = false
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compactPills) 6.dp else 8.dp)
     ) {
+        val chipMinHeight = if (compactPills) 48.dp else 48.dp
         FilterChip(
             selected = selectedUnit == UnitSystem.FEET_INCHES_SUTAR,
             onClick = { onSelectUnit(UnitSystem.FEET_INCHES_SUTAR) },
-            label = { Text(stringResource(R.string.unit_ft_in_sutar)) },
+            label = {
+                Text(
+                    text = stringResource(if (compactPills) R.string.unit_pill_ft else R.string.unit_ft_in_sutar),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            },
             modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minHeight = chipMinHeight)
                 .testTag("unit_chip_ft_in_sutar")
         )
         FilterChip(
             selected = selectedUnit == UnitSystem.INCHES_SUTAR,
             onClick = { onSelectUnit(UnitSystem.INCHES_SUTAR) },
-            label = { Text(stringResource(R.string.unit_in_sutar)) },
+            label = {
+                Text(
+                    text = stringResource(if (compactPills) R.string.unit_pill_in else R.string.unit_in_sutar),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            },
             modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minHeight = chipMinHeight)
                 .testTag("unit_chip_in_sutar")
         )
         FilterChip(
             selected = selectedUnit == UnitSystem.MM,
             onClick = { onSelectUnit(UnitSystem.MM) },
-            label = { Text(stringResource(R.string.unit_mm)) },
+            label = {
+                Text(
+                    text = stringResource(if (compactPills) R.string.unit_pill_mm else R.string.unit_mm),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            },
             modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minHeight = chipMinHeight)
                 .testTag("unit_chip_mm")
+        )
+        FilterChip(
+            selected = selectedUnit == UnitSystem.CM,
+            onClick = { onSelectUnit(UnitSystem.CM) },
+            label = {
+                Text(
+                    text = stringResource(if (compactPills) R.string.unit_pill_cm else R.string.unit_cm),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = chipMinHeight)
+                .testTag("unit_chip_cm")
         )
     }
 }
@@ -97,6 +131,16 @@ fun UnitDimensionInput(
     }
     var mmText by remember(valueMm, unitSystem) {
         mutableStateOf(valueMm.roundToInt().toString())
+    }
+    var cmText by remember(valueMm, unitSystem) {
+        val cm = UnitConverter.mmToCm(valueMm)
+        val roundedTenth = (cm * 10.0).roundToInt() / 10.0
+        val clean = if (abs(roundedTenth - roundedTenth.roundToInt()) < 0.05) {
+            roundedTenth.roundToInt().toString()
+        } else {
+            String.format("%.1f", roundedTenth)
+        }
+        mutableStateOf(clean)
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -219,6 +263,21 @@ fun UnitDimensionInput(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("${testTagPrefix}_mm")
+                )
+            }
+            UnitSystem.CM -> {
+                OutlinedTextField(
+                    value = cmText,
+                    onValueChange = {
+                        cmText = it
+                        it.toDoubleOrNull()?.let { cm -> onValueMmChange(UnitConverter.toMmFromCm(cm)) }
+                    },
+                    label = { Text(stringResource(R.string.unit_cm_short)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("${testTagPrefix}_cm")
                 )
             }
         }

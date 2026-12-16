@@ -18,7 +18,8 @@ data class SheetPlacement(
     val placedWidthMm: Double,
     val rotated: Boolean,
     val placementKey: String = partId,
-    val colorIndex: Int = 0
+    val colorIndex: Int = 0,
+    val grainDirection: GrainDirection = GrainDirection.ALONG_LENGTH
 )
 
 data class PackedSheet(
@@ -166,7 +167,8 @@ object CuttingOptimizer {
         rates: Map<String, MaterialRateInfo>,
         defaultRule: ShopRule,
         allowAutoRotateAll: Boolean = false,
-        solidWoodStockLengthFt: Int = 0
+        solidWoodStockLengthFt: Int = 0,
+        lockedGrainPartIds: Set<String> = emptySet()
     ): CuttingOptimizationResult {
         val sheetParts = parts.filter { it.materialCategory == MaterialCategory.SHEET }
         val grouped = sheetParts.groupBy { it.materialId to it.thicknessMm }
@@ -187,7 +189,11 @@ object CuttingOptimizer {
             groupParts.forEach { part ->
                 val safeL = UnitConverter.roundForCuttingList(part.lengthMm)
                 val safeW = UnitConverter.roundForCuttingList(part.widthMm)
-                val effectiveGrain = if (allowAutoRotateAll) GrainDirection.NONE else part.grainDirection
+                val effectiveGrain = if (allowAutoRotateAll && part.id !in lockedGrainPartIds) {
+                    GrainDirection.NONE
+                } else {
+                    part.grainDirection
+                }
                 repeat(part.quantity.coerceAtLeast(1)) { idx ->
                     val label = if (part.quantity > 1) "${part.name} #${idx + 1}" else part.name
                     allPieces += CutPiece(
@@ -605,7 +611,8 @@ object CuttingOptimizer {
                     placedWidthMm = ph,
                     rotated = rotated,
                     placementKey = piece.placementKey,
-                    colorIndex = piece.colorIndex
+                    colorIndex = piece.colorIndex,
+                    grainDirection = piece.grainDirection
                 )
                 targetBin.freeRects.removeAt(rectIndex)
                 splitAndMergeFreeRect(targetBin.freeRects, rect, pw, ph, kerf, splitStrategy)

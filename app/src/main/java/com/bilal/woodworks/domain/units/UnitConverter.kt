@@ -10,7 +10,8 @@ import kotlin.math.roundToLong
 enum class UnitSystem {
     FEET_INCHES_SUTAR,
     INCHES_SUTAR,
-    MM
+    MM,
+    CM
 }
 
 data class FeetInchSutar(
@@ -25,6 +26,7 @@ object UnitConverter {
     const val MM_PER_SUTAR: Double = MM_PER_INCH / SUTAR_PER_INCH // 3.175 mm
     const val INCHES_PER_FOOT: Double = 12.0
     const val MM_PER_FOOT: Double = MM_PER_INCH * INCHES_PER_FOOT // 304.8 mm
+    const val MM_PER_CM: Double = 10.0
 
     fun toMm(feet: Double = 0.0, inches: Double = 0.0, sutar: Double = 0.0): Double {
         return feet * MM_PER_FOOT + inches * MM_PER_INCH + sutar * MM_PER_SUTAR
@@ -33,6 +35,10 @@ object UnitConverter {
     fun toMmFromInches(inches: Double): Double = inches * MM_PER_INCH
 
     fun toMmFromSutar(sutar: Double): Double = sutar * MM_PER_SUTAR
+
+    fun toMmFromCm(cm: Double): Double = cm * MM_PER_CM
+
+    fun mmToCm(mm: Double): Double = mm / MM_PER_CM
 
     fun mmToInches(mm: Double): Double = mm / MM_PER_INCH
 
@@ -89,6 +95,13 @@ object UnitConverter {
                 val rounded = mm.roundToLong()
                 if (abs(mm - rounded) < 0.05) "$rounded mm"
                 else String.format("%.1f mm", mm)
+            }
+            UnitSystem.CM -> {
+                val cm = mm / MM_PER_CM
+                val roundedTenth = (cm * 10.0).roundToLong() / 10.0
+                val whole = roundedTenth.roundToLong()
+                if (abs(roundedTenth - whole) < 0.05) "$whole cm"
+                else String.format("%.1f cm", roundedTenth)
             }
             UnitSystem.INCHES_SUTAR -> {
                 val (inches, sutar) = fromMmToInchesSutar(mm)
