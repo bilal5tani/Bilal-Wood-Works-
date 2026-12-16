@@ -378,6 +378,7 @@ fun SceneView3DViewport(
     cameraPreset: CameraPreset,
     unitSystem: UnitSystem,
     onPartTapped: (String?) -> Unit,
+    onEmptySpaceTapped: () -> Unit = {},
     onPartLongPressed: (String) -> Unit = {},
     onSnapshotReady: ((() -> Unit) -> Unit)? = null,
     onBitmapCaptured: (Bitmap) -> Unit = {},
@@ -590,6 +591,7 @@ fun SceneView3DViewport(
     }
 
     val currentOnPartTapped by rememberUpdatedState(onPartTapped)
+    val currentOnEmptySpaceTapped by rememberUpdatedState(onEmptySpaceTapped)
     val currentOnPartLongPressed by rememberUpdatedState(onPartLongPressed)
     val hapticFeedback = LocalHapticFeedback.current
     val currentOnSnapshotReady by rememberUpdatedState(onSnapshotReady)
@@ -666,7 +668,7 @@ fun SceneView3DViewport(
 
     val selectionGlowPair = remember(engine, materialLoader) {
         val bmp = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply {
-            eraseColor(0xFFFF7A00.toInt())
+            eraseColor(0xFFF59E0B.toInt())
         }
         val tex = runCatching {
             ImageTexture.Builder()
@@ -1233,27 +1235,8 @@ fun SceneView3DViewport(
         }
     }
 
-    // Limit surface dimension decals during multi-selection to avoid generating dozens of GPU textures on main thread
-    val decalTargetIds = remember(effectiveSelectedIds, selectedPartId, showAllPartsDimensions) {
-        when {
-            showAllPartsDimensions -> null
-            effectiveSelectedIds.size <= 1 -> effectiveSelectedIds
-            else -> setOfNotNull(selectedPartId ?: effectiveSelectedIds.firstOrNull())
-        }
-    }
-
-    // Build true 3D wood-ink surface decals anchored directly on timber faces (1:1 zoom & perspective)
-    LaunchedEffect(
-        partBindings,
-        design,
-        choolJoints,
-        decalTargetIds,
-        showDimensions,
-        showAllPartsDimensions,
-        unitSystem,
-        isWireframeMode,
-        viewportTheme
-    ) {
+    // Keep wood faces free of sticker decals; CAD dimensions are drawn externally via CadExternalDimensionsOverlay
+    LaunchedEffect(partBindings) {
         if (activeDecalNodes.isNotEmpty()) {
             childNodes.removeAll(activeDecalNodes.toSet())
             activeDecalNodes.forEach { n ->
@@ -1271,48 +1254,6 @@ fun SceneView3DViewport(
             activeDecalTextures.clear()
         }
         partBindings.forEach { it.decalNodes = emptyList() }
-
-        if (showDimensions && partBindings.isNotEmpty() && (decalTargetIds == null || decalTargetIds.isNotEmpty())) {
-            val partBreakdowns = design.parts.associate { part ->
-                part.id to FrameJoineryEngine.computePartBreakdown(part, choolJoints)
-            }
-            val newDecalNodes = ArrayList<Node>()
-            partBindings.forEach { binding ->
-                val targetSet = decalTargetIds
-                if (targetSet != null && binding.part.id !in targetSet) return@forEach
-                val isPrimaryDecal = binding.part.id == (selectedPartId ?: targetSet?.firstOrNull())
-                val breakdown = partBreakdowns[binding.part.id]
-                    ?: FrameJoineryEngine.computePartBreakdown(binding.part, choolJoints)
-                val built = buildWoodPartSurfaceDecals(
-                    engine = engine,
-                    materialLoader = materialLoader,
-                    part = binding.part,
-                    breakdown = breakdown,
-                    bodyW = binding.bodyW,
-                    bodyH = binding.bodyH,
-                    bodyD = binding.bodyD,
-                    baseHex = binding.baseColorHex,
-                    isSelected = isPrimaryDecal,
-                    isWireframeMode = isWireframeMode,
-                    viewportTheme = viewportTheme,
-                    unitSystem = unitSystem
-                )
-                if (built.nodes.isNotEmpty()) {
-                    binding.decalNodes = built.nodes
-                    syncPartNodePositions(binding)
-                    built.nodes.forEach { dn ->
-                        partNodesMap[dn] = binding.part.id
-                        activeDecalNodes.add(dn)
-                        newDecalNodes.add(dn)
-                    }
-                    activeDecalMaterials.addAll(built.materials)
-                    activeDecalTextures.addAll(built.textures)
-                }
-            }
-            if (newDecalNodes.isNotEmpty()) {
-                childNodes.addAll(newDecalNodes)
-            }
-        }
     }
 
     // Animate doors/drawers/exploded slider without reallocating nodes
@@ -1642,6 +1583,7 @@ fun SceneView3DViewport(
     val currentIsMultiSelectMode by rememberUpdatedState(isMultiSelectMode)
     val currentIsAdditiveMarquee by rememberUpdatedState(isAdditiveMarquee)
     val currentIsWireframeMode by rememberUpdatedState(isWireframeMode)
+    val currentShowDimensions by rememberUpdatedState(showDimensions)
     val currentSelectedPart by rememberUpdatedState(selectedPartForResize)
     val currentSelectedPartsList by rememberUpdatedState(selectedPartsList)
     val currentBaseEditBox by rememberUpdatedState(baseEditBox)
@@ -1746,7 +1688,7 @@ fun SceneView3DViewport(
             environment = studioEnvironment,
             childNodes = childNodes,
             onFrame = { _ ->
-                if (currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
+                if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
                     val t = cameraManipulator.target
                     val d = cameraManipulator.distance
                     val yaw = cameraManipulator.yawRad
@@ -2382,7 +2324,7 @@ fun SceneView3DViewport(
                                                 cameraManipulator.orbitByScreenDelta(dx, dy)
                                             }
                                             cameraNode.transform = cameraManipulator.getTransform()
-                                            if (currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
+                                            if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
                                                 projectedTick++
                                             }
                                             touchState.prevX = event.x
@@ -2401,7 +2343,7 @@ fun SceneView3DViewport(
                                         cameraManipulator.orbitByScreenDelta(dx, dy)
                                     }
                                     cameraNode.transform = cameraManipulator.getTransform()
-                                    if (currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
+                                    if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
                                         projectedTick++
                                     }
                                     touchState.prevX = event.x
@@ -2635,7 +2577,12 @@ fun SceneView3DViewport(
                     if (!touchState.longPressTriggered) {
                         val hitByNode = node?.let { partNodesMap[it] }
                         val hitByRay = pickPartByRay(cameraNode, motionEvent.x, motionEvent.y, currentPartBindings, currentPartBvh)
-                        currentOnPartTapped(hitByNode ?: hitByRay)
+                        val tappedId = hitByNode ?: hitByRay
+                        if (tappedId == null) {
+                            currentOnEmptySpaceTapped()
+                        } else {
+                            currentOnPartTapped(tappedId)
+                        }
                     }
                 },
                 onDoubleTap = { motionEvent, node ->
@@ -2658,6 +2605,102 @@ fun SceneView3DViewport(
                 }
             )
         )
+
+        // AutoCAD / 3ds Max style external engineering dimensioning overlay
+        if (showDimensions && partBindings.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
+            val cadDimBox = remember(
+                selectedPartsList,
+                partBindings,
+                previewBox,
+                baseEditBox,
+                movePreviewOffsetM,
+                activeDragFace,
+                activeUniversalHandle,
+                isEdgeEditMode,
+                isMovePartMode,
+                isTransformGizmoMode,
+                design.spec
+            ) {
+                when {
+                    selectedPartsList.isNotEmpty() -> {
+                        val activeBox = when {
+                            (isEdgeEditMode && activeDragFace != null) ||
+                                (isTransformGizmoMode && activeUniversalHandle?.isScale == true) -> previewBox
+                            abs(movePreviewOffsetM.x) > 0.0001f || abs(movePreviewOffsetM.y) > 0.0001f || abs(movePreviewOffsetM.z) > 0.0001f -> BoxMeters(
+                                minX = baseEditBox.minX + movePreviewOffsetM.x,
+                                maxX = baseEditBox.maxX + movePreviewOffsetM.x,
+                                minY = (baseEditBox.minY + movePreviewOffsetM.y).coerceAtLeast(0f),
+                                maxY = (baseEditBox.maxY + movePreviewOffsetM.y).coerceAtLeast(baseEditBox.heightY),
+                                minZ = baseEditBox.minZ + movePreviewOffsetM.z,
+                                maxZ = baseEditBox.maxZ + movePreviewOffsetM.z
+                            )
+                            selectedPartsList.size == 1 -> {
+                                val p = selectedPartsList.first()
+                                val bbox = FreeDesignEngine.resolveBoundingDimsMm(p)
+                                val bw = (bbox.widthX / 1000.0).toFloat()
+                                val bh = (bbox.heightY / 1000.0).toFloat()
+                                val bd = (bbox.depthZ / 1000.0).toFloat()
+                                val cx = (p.positionMm.x / 1000.0).toFloat()
+                                val cy = (p.positionMm.y / 1000.0).toFloat()
+                                val cz = (p.positionMm.z / 1000.0).toFloat()
+                                BoxMeters(cx - bw / 2f, cx + bw / 2f, cy - bh / 2f, cy + bh / 2f, cz - bd / 2f, cz + bd / 2f)
+                            }
+                            else -> baseEditBox
+                        }
+                        CadDimBoxMeters(
+                            minX = activeBox.minX,
+                            maxX = activeBox.maxX,
+                            minY = activeBox.minY,
+                            maxY = activeBox.maxY,
+                            minZ = activeBox.minZ,
+                            maxZ = activeBox.maxZ
+                        )
+                    }
+                    else -> {
+                        val gb = FreeDesignEngine.computeGroupBoundingBoxMm(design.parts)
+                        if (gb != null) {
+                            val (c, d) = gb
+                            val cx = (c.x / 1000.0).toFloat()
+                            val cy = (c.y / 1000.0).toFloat()
+                            val cz = (c.z / 1000.0).toFloat()
+                            val bw = (d.widthX / 1000.0).toFloat()
+                            val bh = (d.heightY / 1000.0).toFloat()
+                            val bd = (d.depthZ / 1000.0).toFloat()
+                            CadDimBoxMeters(cx - bw / 2f, cx + bw / 2f, cy - bh / 2f, cy + bh / 2f, cz - bd / 2f, cz + bd / 2f)
+                        } else {
+                            val hw = (design.spec.overallWidthMm / 2000.0).toFloat()
+                            val h = (design.spec.overallHeightMm / 1000.0).toFloat()
+                            val hd = (design.spec.overallDepthMm / 2000.0).toFloat()
+                            CadDimBoxMeters(-hw, hw, 0f, h, -hd, hd)
+                        }
+                    }
+                }
+            }
+            val partCallouts = remember(partBindings, effectiveSelectedIds, showAllPartsDimensions) {
+                if (!showAllPartsDimensions) emptyList()
+                else partBindings.map { b ->
+                    CadPartCalloutItem(
+                        part = b.part,
+                        worldCenter = Float3(b.worldX, b.worldY, b.worldZ),
+                        halfW = b.boxW * 0.5f,
+                        halfH = b.boxH * 0.5f,
+                        halfD = b.boxD * 0.5f,
+                        isSelected = b.part.id in effectiveSelectedIds
+                    )
+                }
+            }
+            CadExternalDimensionsOverlay(
+                showDimensions = showDimensions,
+                showAllPartsDimensions = showAllPartsDimensions,
+                viewportSize = viewportSize,
+                frameTick = projectedTick,
+                dimBox = cadDimBox,
+                partCallouts = partCallouts,
+                unitSystem = unitSystem,
+                viewportTheme = viewportTheme,
+                project = ::projectWorldToPx
+            )
+        }
 
         // Desktop-style Window-Edge Resize Visual Overlay (pure visual; touches fall through cleanly to Scene)
         if (isEdgeEditMode && viewportSize.width > 10 && viewportSize.height > 10) {
@@ -2694,7 +2737,7 @@ fun SceneView3DViewport(
                                 color = boxColor,
                                 start = a,
                                 end = b,
-                                strokeWidth = if (activeDragFace != null) 4.5f else 3f,
+                                strokeWidth = if (activeDragFace != null) 2.5f else 1.7f,
                                 pathEffect = dashEffect
                             )
                         }
@@ -2794,7 +2837,7 @@ fun SceneView3DViewport(
                                 color = boxColor,
                                 start = a,
                                 end = b,
-                                strokeWidth = if (activeMoveHandle != null) 4.5f else 3f,
+                                strokeWidth = if (activeMoveHandle != null) 2.5f else 1.7f,
                                 pathEffect = dashEffect
                             )
                         }
@@ -2984,7 +3027,7 @@ fun SceneView3DViewport(
                                 color = if (isActive) Color(0xFFE8A33D) else color.copy(alpha = 0.80f),
                                 start = prev!!,
                                 end = cur,
-                                strokeWidth = if (isActive) 6.5f else 4.0f
+                                strokeWidth = if (isActive) 5.0f else 2.8f
                             )
                         }
                         prev = cur
@@ -3271,7 +3314,7 @@ private fun BoxScope.MarqueeSelectionOverlay(
             topLeft = Offset(left, top),
             size = androidx.compose.ui.geometry.Size(w, h),
             style = Stroke(
-                width = 3.dp.toPx(),
+                width = 2.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 10f), 0f)
             )
         )
@@ -3492,8 +3535,8 @@ private fun buildThickSelectionOutlineGeometry(
     val hy = (heightM * 0.5f).coerceAtLeast(0.003f)
     val hz = (depthM * 0.5f).coerceAtLeast(0.003f)
     val minSide = minOf(widthM, heightM, depthM).coerceAtLeast(0.006f)
-    val r = (minSide * 0.06f).coerceIn(0.0020f, 0.0044f)
-    val pad = 0.0018f
+    val r = (minSide * 0.016f).coerceIn(0.00045f, 0.0011f)
+    val pad = 0.0007f
     val ox = hx + pad
     val oy = hy + pad
     val oz = hz + pad

@@ -1088,7 +1088,9 @@ class EditorViewModel(
 
     fun duplicateFreePart(partId: String) {
         val current = _state.value.design ?: return
-        val (outcome, newId) = FreeDesignEngine.duplicatePart(current, partId, shopRules.value)
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        val (outcome, newId) = FreeDesignEngine.duplicatePart(targetDesign, partId, shopRules.value)
         handleOutcome(outcome)
         if (outcome is ResizeOutcome.Success && newId != null) {
             _state.update { it.copy(selectedPartId = newId, selectedPartIds = setOf(newId)) }
@@ -1454,6 +1456,21 @@ class EditorViewModel(
                 selectedPartId = null,
                 isMovePartMode = false,
                 isRotatePartMode = false
+            )
+        }
+    }
+
+    fun deactivateToCleanView() {
+        _state.update { st ->
+            st.copy(
+                selectedPartId = null,
+                selectedPartIds = emptySet(),
+                isTransformGizmoMode = false,
+                isEdgeEditMode = false,
+                isMovePartMode = false,
+                isRotatePartMode = false,
+                isPanMode = false,
+                isMultiSelectMode = false
             )
         }
     }

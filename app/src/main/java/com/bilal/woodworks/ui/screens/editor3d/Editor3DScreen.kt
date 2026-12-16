@@ -83,14 +83,19 @@ fun Editor3DScreen(
     var showHardwareDrawer by remember { mutableStateOf(false) }
     var isFullScreen by remember { mutableStateOf(false) }
     var isTrayExpanded by remember { mutableStateOf(true) }
+    var isCleanViewMode by remember { mutableStateOf(false) }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
     var isAdditiveMarquee by remember { mutableStateOf(false) }
 
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
     val copyCreatedMsg = stringResource(R.string.copy_created)
 
-    BackHandler(enabled = isFullScreen) {
-        isFullScreen = false
+    BackHandler(enabled = isCleanViewMode || isFullScreen) {
+        if (isCleanViewMode) {
+            isCleanViewMode = false
+        } else {
+            isFullScreen = false
+        }
     }
 
     val hasDoors = remember(design) {
@@ -135,32 +140,40 @@ fun Editor3DScreen(
                     },
                     actions = {
                         if (design?.spec is ProductSpec.CustomSpec && onOpenScratchStudio != null) {
-                            IconButton(
-                                onClick = onOpenScratchStudio,
-                                modifier = Modifier.testTag("editor_open_scratch_studio_btn")
-                            ) {
-                                Icon(Icons.Default.DesignServices, contentDescription = stringResource(R.string.open_in_scratch_studio))
+                            ViewerTooltipWrapper(tooltipText = stringResource(R.string.open_in_scratch_studio)) {
+                                IconButton(
+                                    onClick = onOpenScratchStudio,
+                                    modifier = Modifier.testTag("editor_open_scratch_studio_btn")
+                                ) {
+                                    Icon(Icons.Default.DesignServices, contentDescription = stringResource(R.string.open_in_scratch_studio))
+                                }
                             }
                         }
-                        IconButton(
-                            onClick = { viewModel.undo() },
-                            enabled = uiState.canUndo,
-                            modifier = Modifier.testTag("editor_undo_btn")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo))
+                        ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_undo)) {
+                            IconButton(
+                                onClick = { viewModel.undo() },
+                                enabled = uiState.canUndo,
+                                modifier = Modifier.testTag("editor_undo_btn")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo))
+                            }
                         }
-                        IconButton(
-                            onClick = { viewModel.redo() },
-                            enabled = uiState.canRedo,
-                            modifier = Modifier.testTag("editor_redo_btn")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo))
+                        ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_redo)) {
+                            IconButton(
+                                onClick = { viewModel.redo() },
+                                enabled = uiState.canRedo,
+                                modifier = Modifier.testTag("editor_redo_btn")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo))
+                            }
                         }
-                        IconButton(
-                            onClick = { showCopyDialog = true },
-                            modifier = Modifier.testTag("editor_save_copy_btn")
-                        ) {
-                            Icon(Icons.Default.FileCopy, contentDescription = stringResource(R.string.action_copy))
+                        ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_copy)) {
+                            IconButton(
+                                onClick = { showCopyDialog = true },
+                                modifier = Modifier.testTag("editor_save_copy_btn")
+                            ) {
+                                Icon(Icons.Default.FileCopy, contentDescription = stringResource(R.string.action_copy))
+                            }
                         }
                     }
                 )
@@ -303,8 +316,21 @@ fun Editor3DScreen(
                         showAllPartsDimensions = uiState.showAllPartsDimensions,
                         cameraPreset = uiState.cameraPreset,
                         unitSystem = uiState.activeUnit,
-                        onPartTapped = { partId -> viewModel.selectPart(partId) },
-                        onPartLongPressed = { partId -> viewModel.longPressSelectPart(partId) },
+                        onPartTapped = { partId ->
+                            isCleanViewMode = false
+                            viewModel.selectPart(partId)
+                        },
+                        onEmptySpaceTapped = {
+                            viewModel.deactivateToCleanView()
+                            showMaterialLibraryDrawer = false
+                            showHardwareDrawer = false
+                            isTrayExpanded = false
+                            isCleanViewMode = true
+                        },
+                        onPartLongPressed = { partId ->
+                            isCleanViewMode = false
+                            viewModel.longPressSelectPart(partId)
+                        },
                         onSnapshotReady = { trigger -> snapshotTrigger = trigger },
                         onBitmapCaptured = { bmp ->
                             scope.launch {
@@ -332,6 +358,7 @@ fun Editor3DScreen(
                         focusPartTrigger = uiState.focusPartTrigger,
                         resetCameraTrigger = uiState.resetCameraTrigger,
                         onMarqueeSelected = { ids, additive ->
+                            isCleanViewMode = false
                             viewModel.selectPartsMarquee(ids, additive)
                         },
                         onCommitEdgeResize = { partId, nw, nh, nd, ncx, ncy, ncz ->
@@ -425,6 +452,11 @@ fun Editor3DScreen(
                                 val next = !showHardwareDrawer
                                 showHardwareDrawer = next
                                 if (next) showMaterialLibraryDrawer = false
+                            },
+                            isCleanViewMode = isCleanViewMode,
+                            onExitCleanView = {
+                                isCleanViewMode = false
+                                isTrayExpanded = true
                             }
                         )
                     }

@@ -23,10 +23,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.ViewportTheme
@@ -39,11 +41,173 @@ import com.bilal.woodworks.ui.viewmodel.CameraPreset
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ViewerTooltipWrapper(
+    tooltipText: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = {
+            PlainTooltip {
+                Text(
+                    text = tooltipText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        },
+        state = rememberTooltipState(),
+        modifier = modifier
+    ) {
+        content()
+    }
+}
+
+@Composable
+internal fun ViewerTooltipIconToggleButton(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    icon: ImageVector,
+    contentDescription: String,
+    tooltipText: String = contentDescription,
+    size: Dp = 36.dp,
+    iconSize: Dp = 18.dp,
+    enabled: Boolean = true,
+    testTagName: String? = null
+) {
+    ViewerTooltipWrapper(tooltipText = tooltipText) {
+        Surface(
+            onClick = { if (enabled) onCheckedChange(!checked) },
+            enabled = enabled,
+            shape = RoundedCornerShape(10.dp),
+            color = when {
+                !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                checked -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+            },
+            border = if (checked && enabled) {
+                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primaryContainer)
+            } else {
+                null
+            },
+            tonalElevation = if (checked) 4.dp else 0.dp,
+            shadowElevation = if (checked) 3.dp else 0.dp,
+            modifier = Modifier
+                .size(size)
+                .then(if (testTagName != null) Modifier.testTag(testTagName) else Modifier)
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = when {
+                        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
+                        checked -> MaterialTheme.colorScheme.onPrimary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ViewerTooltipIconButton(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String,
+    tooltipText: String = contentDescription,
+    size: Dp = 36.dp,
+    iconSize: Dp = 18.dp,
+    enabled: Boolean = true,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    testTagName: String? = null
+) {
+    ViewerTooltipWrapper(tooltipText = tooltipText) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            shape = RoundedCornerShape(10.dp),
+            color = if (enabled) containerColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+            modifier = Modifier
+                .size(size)
+                .then(if (testTagName != null) Modifier.testTag(testTagName) else Modifier)
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = if (enabled) contentColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f),
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ActiveToolStatusPill(
+    uiState: EditorUiState,
+    modifier: Modifier = Modifier
+) {
+    val (toolIcon, toolLabel) = when {
+        uiState.isTransformGizmoMode -> Icons.Default.Transform to stringResource(R.string.tool_universal_gizmo)
+        uiState.isMovePartMode -> Icons.Default.ControlCamera to stringResource(R.string.tool_move)
+        uiState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_scale)
+        uiState.isRotatePartMode -> Icons.Default.RotateRight to stringResource(R.string.tool_rotate)
+        uiState.isMultiSelectMode -> Icons.Default.SelectAll to stringResource(R.string.tool_multi_select)
+        uiState.isPanMode -> Icons.Default.PanTool to stringResource(R.string.tool_pan)
+        else -> Icons.Default.Cached to stringResource(R.string.tool_orbit_cam)
+    }
+    val isEditToolActive = uiState.isTransformGizmoMode || uiState.isMovePartMode ||
+        uiState.isEdgeEditMode || uiState.isRotatePartMode || uiState.isMultiSelectMode || uiState.isPanMode
+
+    Surface(
+        color = if (isEditToolActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f)
+        else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        shape = RoundedCornerShape(10.dp),
+        tonalElevation = 3.dp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isEditToolActive) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+        ),
+        modifier = modifier.testTag("active_tool_status_pill")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = toolIcon,
+                contentDescription = null,
+                tint = if (isEditToolActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = stringResource(R.string.active_tool_badge, toolLabel),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (isEditToolActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
 /**
  * In-viewer CAD HUD + Collapsible Tool Tray rendered inside the 3D Viewport:
- * - Top-Left: Move, Rotate (Orbit), Scale (Edge Resize) + Editable Selected/Overall Dimension chip
- * - Top-Right: Bin (Delete Selected Part when selected) + Fullscreen Toggle + Undo/Redo (when fullscreen)
- * - Bottom: Move Precision Arrow Pad + Toggle Arrow + Icon-only tool tray + Camera View text chips (with Perspective)
+ * - Top-Left: Transform Tools + Active Tool Pill + Editable Dimension chip
+ * - Top-Right: Duplicate + Delete + Materials + Hardware + Fullscreen + Undo/Redo
+ * - Bottom: Move Precision Arrow Pad + Toggle Arrow + Tooltip Icon Tool Tray + Camera Views
+ * - Clean View Mode: hides all HUDs when tapping empty space on the grid so only the model shows
  */
 @Composable
 fun BoxScope.ViewerOverlayDock(
@@ -89,12 +253,46 @@ fun BoxScope.ViewerOverlayDock(
     isMaterialDrawerOpen: Boolean = false,
     onToggleMaterialDrawer: () -> Unit = {},
     isHardwareDrawerOpen: Boolean = false,
-    onToggleHardwareDrawer: () -> Unit = {}
+    onToggleHardwareDrawer: () -> Unit = {},
+    isCleanViewMode: Boolean = false,
+    onExitCleanView: () -> Unit = {}
 ) {
     val effectiveSelectedIds = remember(uiState.selectedPartIds, uiState.selectedPartId) {
         if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds else setOfNotNull(uiState.selectedPartId)
     }
     val isGroupMulti = effectiveSelectedIds.size > 1
+
+    if (isCleanViewMode) {
+        ViewerTooltipWrapper(
+            tooltipText = stringResource(R.string.clean_view_show_tools),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(10.dp)
+        ) {
+            FilledTonalButton(
+                onClick = onExitCleanView,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 36.dp)
+                    .height(36.dp)
+                    .testTag("viewer_restore_tools_btn")
+            ) {
+                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.clean_view_show_tools),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+        return
+    }
 
     // --- TOP-LEFT: Vertical Transform Tools (Orbit, Pan, Multi-Select, Move, Scale, Rotate Item) + HUD beside it ---
     Row(
@@ -118,91 +316,74 @@ fun BoxScope.ViewerOverlayDock(
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 3.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                FilledTonalIconToggleButton(
+                ViewerTooltipIconToggleButton(
                     checked = isOrbitActive,
                     onCheckedChange = { onSelectOrbitTool() },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("tray_orbit_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Cached,
-                        contentDescription = stringResource(R.string.tool_orbit_cam),
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                FilledTonalIconToggleButton(
+                    icon = Icons.Default.Cached,
+                    contentDescription = stringResource(R.string.tool_orbit_cam),
+                    tooltipText = stringResource(R.string.tooltip_orbit_cam),
+                    size = 34.dp,
+                    iconSize = 17.dp,
+                    testTagName = "tray_orbit_btn"
+                )
+                ViewerTooltipIconToggleButton(
                     checked = uiState.isPanMode,
                     onCheckedChange = { onTogglePanMode() },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("top_pan_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PanTool,
-                        contentDescription = stringResource(R.string.tool_pan),
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                FilledTonalIconToggleButton(
+                    icon = Icons.Default.PanTool,
+                    contentDescription = stringResource(R.string.tool_pan),
+                    tooltipText = stringResource(R.string.tooltip_pan),
+                    size = 34.dp,
+                    iconSize = 17.dp,
+                    testTagName = "top_pan_btn"
+                )
+                ViewerTooltipIconToggleButton(
                     checked = uiState.isMultiSelectMode,
                     onCheckedChange = { onToggleMultiSelectMode() },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("viewer_multiselect_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SelectAll,
-                        contentDescription = stringResource(R.string.tool_multi_select),
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                FilledTonalIconToggleButton(
+                    icon = Icons.Default.SelectAll,
+                    contentDescription = stringResource(R.string.tool_multi_select),
+                    tooltipText = stringResource(R.string.tooltip_multi_select),
+                    size = 34.dp,
+                    iconSize = 17.dp,
+                    testTagName = "viewer_multiselect_btn"
+                )
+                ViewerTooltipIconToggleButton(
                     checked = uiState.isTransformGizmoMode,
                     onCheckedChange = { onToggleTransformGizmoMode() },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("viewer_universal_gizmo_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Transform,
-                        contentDescription = stringResource(R.string.tool_universal_gizmo),
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                FilledTonalIconToggleButton(
+                    icon = Icons.Default.Transform,
+                    contentDescription = stringResource(R.string.tool_universal_gizmo),
+                    tooltipText = stringResource(R.string.tooltip_universal_gizmo),
+                    size = 34.dp,
+                    iconSize = 17.dp,
+                    testTagName = "viewer_universal_gizmo_btn"
+                )
+                ViewerTooltipIconToggleButton(
                     checked = uiState.isMovePartMode,
                     onCheckedChange = { onToggleMovePartMode() },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("toggle_move_part_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ControlCamera,
-                        contentDescription = stringResource(R.string.tool_move),
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                FilledTonalIconToggleButton(
+                    icon = Icons.Default.ControlCamera,
+                    contentDescription = stringResource(R.string.tool_move),
+                    tooltipText = stringResource(R.string.tooltip_move),
+                    size = 34.dp,
+                    iconSize = 17.dp,
+                    testTagName = "toggle_move_part_btn"
+                )
+                ViewerTooltipIconToggleButton(
                     checked = uiState.isEdgeEditMode,
                     onCheckedChange = { onToggleEdgeEditMode() },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("toggle_edge_edit_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.OpenInFull,
-                        contentDescription = stringResource(R.string.tool_scale),
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
+                    icon = Icons.Default.OpenInFull,
+                    contentDescription = stringResource(R.string.tool_scale),
+                    tooltipText = stringResource(R.string.tooltip_scale),
+                    size = 34.dp,
+                    iconSize = 17.dp,
+                    testTagName = "toggle_edge_edit_btn"
+                )
             }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ActiveToolStatusPill(uiState = uiState)
             if (uiState.isMultiSelectMode || isGroupMulti) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -441,83 +622,70 @@ fun BoxScope.ViewerOverlayDock(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (effectiveSelectedIds.isNotEmpty()) {
+                val hasSelection = effectiveSelectedIds.isNotEmpty()
+                val duplicateLabel = stringResource(
+                    when {
+                        !hasSelection -> R.string.tooltip_duplicate_select_first
+                        isGroupMulti -> R.string.group_duplicate
+                        else -> R.string.action_duplicate
+                    }
+                )
+                ViewerTooltipIconButton(
+                    onClick = onDuplicateSelectedPartsGroup,
+                    icon = Icons.Default.ContentCopy,
+                    contentDescription = duplicateLabel,
+                    tooltipText = duplicateLabel,
+                    enabled = hasSelection,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    size = 36.dp,
+                    testTagName = "viewer_duplicate_part_btn"
+                )
+                if (hasSelection) {
                     val hasUnlocked = design.parts.any { it.id in effectiveSelectedIds && !it.isLocked }
-                    FilledTonalIconButton(
-                        onClick = onDuplicateSelectedPartsGroup,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("viewer_duplicate_part_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = stringResource(if (isGroupMulti) R.string.group_duplicate else R.string.action_duplicate),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    FilledTonalIconButton(
+                    val deleteLabel = stringResource(if (isGroupMulti) R.string.group_delete else R.string.action_delete)
+                    ViewerTooltipIconButton(
                         onClick = onDeleteSelectedPart,
+                        icon = Icons.Default.Delete,
+                        contentDescription = deleteLabel,
+                        tooltipText = deleteLabel,
                         enabled = hasUnlocked,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                        ),
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("viewer_delete_part_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = stringResource(if (isGroupMulti) R.string.group_delete else R.string.action_delete),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        size = 36.dp,
+                        testTagName = "viewer_delete_part_btn"
+                    )
                 }
-                FilledTonalIconToggleButton(
+                ViewerTooltipIconToggleButton(
                     checked = isMaterialDrawerOpen,
                     onCheckedChange = { onToggleMaterialDrawer() },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("viewer_material_library_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Texture,
-                        contentDescription = stringResource(R.string.material_library_title),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                FilledTonalIconToggleButton(
+                    icon = Icons.Default.Texture,
+                    contentDescription = stringResource(R.string.material_library_title),
+                    size = 36.dp,
+                    testTagName = "viewer_material_library_btn"
+                )
+                ViewerTooltipIconToggleButton(
                     checked = isHardwareDrawerOpen,
                     onCheckedChange = { onToggleHardwareDrawer() },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("viewer_hardware_library_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Build,
-                        contentDescription = stringResource(R.string.hardware_catalog_title),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                FilledTonalIconToggleButton(
+                    icon = Icons.Default.Build,
+                    contentDescription = stringResource(R.string.hardware_catalog_title),
+                    size = 36.dp,
+                    testTagName = "viewer_hardware_library_btn"
+                )
+                ViewerTooltipIconToggleButton(
                     checked = isFullScreen,
                     onCheckedChange = { onToggleFullScreen() },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("viewport_fullscreen_toggle")
-                ) {
-                    Icon(
-                        imageVector = if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                        contentDescription = stringResource(
-                            if (isFullScreen) R.string.exit_fullscreen else R.string.toggle_fullscreen
-                        ),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                    icon = if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                    contentDescription = stringResource(
+                        if (isFullScreen) R.string.exit_fullscreen else R.string.toggle_fullscreen
+                    ),
+                    size = 36.dp,
+                    testTagName = "viewport_fullscreen_toggle"
+                )
             }
         }
 
@@ -529,36 +697,26 @@ fun BoxScope.ViewerOverlayDock(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilledTonalIconButton(
+                    ViewerTooltipIconButton(
                         onClick = onUndo,
+                        icon = Icons.AutoMirrored.Filled.Undo,
+                        contentDescription = stringResource(R.string.action_undo),
                         enabled = uiState.canUndo,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("fullscreen_undo_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Undo,
-                            contentDescription = stringResource(R.string.action_undo),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    FilledTonalIconButton(
+                        size = 36.dp,
+                        testTagName = "fullscreen_undo_btn"
+                    )
+                    ViewerTooltipIconButton(
                         onClick = onRedo,
+                        icon = Icons.AutoMirrored.Filled.Redo,
+                        contentDescription = stringResource(R.string.action_redo),
                         enabled = uiState.canRedo,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("fullscreen_redo_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Redo,
-                            contentDescription = stringResource(R.string.action_redo),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                        size = 36.dp,
+                        testTagName = "fullscreen_redo_btn"
+                    )
                 }
             }
         }
@@ -627,7 +785,7 @@ fun BoxScope.ViewerOverlayDock(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // Row 1: Compact Icon-ONLY Tool & Helper Buttons (includes Pan with Hand icon)
+                    // Row 1: Compact Icon-ONLY Tool & Helper Buttons with M3 Tooltips + Clear Active Highlight
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -635,134 +793,117 @@ fun BoxScope.ViewerOverlayDock(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilledTonalIconToggleButton(
+                        ViewerTooltipIconToggleButton(
                             checked = uiState.isPanMode,
                             onCheckedChange = { onTogglePanMode() },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("tray_pan_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PanTool,
-                                contentDescription = stringResource(R.string.tool_pan),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        FilledTonalIconToggleButton(
+                            icon = Icons.Default.PanTool,
+                            contentDescription = stringResource(R.string.tool_pan),
+                            tooltipText = stringResource(R.string.tooltip_pan),
+                            size = 36.dp,
+                            testTagName = "tray_pan_btn"
+                        )
+                        ViewerTooltipIconToggleButton(
+                            checked = uiState.isRotatePartMode,
+                            onCheckedChange = { onToggleRotatePartMode() },
+                            icon = Icons.Default.RotateRight,
+                            contentDescription = stringResource(R.string.tool_rotate),
+                            tooltipText = stringResource(R.string.tooltip_rotate),
+                            size = 36.dp,
+                            testTagName = "tray_rotate_part_btn"
+                        )
+                        ViewerTooltipIconToggleButton(
                             checked = uiState.isWireframeMode,
                             onCheckedChange = { onToggleWireframeMode() },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("toggle_wireframe_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ViewInAr,
-                                contentDescription = stringResource(R.string.toggle_wireframe),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                            icon = Icons.Default.ViewInAr,
+                            contentDescription = stringResource(R.string.toggle_wireframe),
+                            size = 36.dp,
+                            testTagName = "toggle_wireframe_btn"
+                        )
+                        val dupTooltip = stringResource(
+                            when {
+                                effectiveSelectedIds.isEmpty() -> R.string.tooltip_duplicate_select_first
+                                isGroupMulti -> R.string.group_duplicate
+                                else -> R.string.action_duplicate
+                            }
+                        )
+                        ViewerTooltipIconButton(
+                            onClick = onDuplicateSelectedPartsGroup,
+                            icon = Icons.Default.ContentCopy,
+                            contentDescription = dupTooltip,
+                            tooltipText = dupTooltip,
+                            enabled = effectiveSelectedIds.isNotEmpty(),
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            size = 36.dp,
+                            testTagName = "tray_duplicate_part_btn"
+                        )
                         if (hasDoors || hasDrawers) {
-                            FilledTonalIconToggleButton(
+                            val doorDesc = stringResource(
+                                if (hasDoors && uiState.doorsOpen) R.string.toggle_doors_close
+                                else if (hasDoors) R.string.toggle_doors_open
+                                else if (uiState.doorsOpen) R.string.toggle_drawers_close
+                                else R.string.toggle_drawers_open
+                            )
+                            ViewerTooltipIconToggleButton(
                                 checked = uiState.doorsOpen,
                                 onCheckedChange = { onToggleDoorsOpen() },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MeetingRoom,
-                                    contentDescription = stringResource(
-                                        if (hasDoors && uiState.doorsOpen) R.string.toggle_doors_close
-                                        else if (hasDoors) R.string.toggle_doors_open
-                                        else if (uiState.doorsOpen) R.string.toggle_drawers_close
-                                        else R.string.toggle_drawers_open
-                                    ),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                                icon = Icons.Default.MeetingRoom,
+                                contentDescription = doorDesc,
+                                size = 36.dp
+                            )
                         }
                         if (effectiveSelectedIds.isNotEmpty()) {
-                            FilledTonalIconButton(
+                            ViewerTooltipIconButton(
                                 onClick = onZoomSelectedPart,
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .testTag("zoom_part_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CenterFocusStrong,
-                                    contentDescription = stringResource(R.string.zoom_selected_part),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        FilledTonalIconButton(
-                            onClick = onResetView,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("reset_camera_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.RestartAlt,
-                                contentDescription = stringResource(R.string.reset_3d_view),
-                                modifier = Modifier.size(18.dp)
+                                icon = Icons.Default.CenterFocusStrong,
+                                contentDescription = stringResource(R.string.zoom_selected_part),
+                                size = 36.dp,
+                                testTagName = "zoom_part_btn"
                             )
                         }
-                        FilledTonalIconToggleButton(
+                        ViewerTooltipIconButton(
+                            onClick = onResetView,
+                            icon = Icons.Default.RestartAlt,
+                            contentDescription = stringResource(R.string.reset_3d_view),
+                            size = 36.dp,
+                            testTagName = "reset_camera_btn"
+                        )
+                        ViewerTooltipIconToggleButton(
                             checked = uiState.viewerShowGrid,
                             onCheckedChange = { onToggleGrid() },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("tray_grid_toggle_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.GridOn,
-                                contentDescription = stringResource(R.string.viewer_grid_short),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        FilledTonalIconToggleButton(
+                            icon = Icons.Default.GridOn,
+                            contentDescription = stringResource(R.string.viewer_grid_short),
+                            size = 36.dp,
+                            testTagName = "tray_grid_toggle_btn"
+                        )
+                        ViewerTooltipIconToggleButton(
                             checked = uiState.showDimensions,
                             onCheckedChange = { onToggleDimensions() },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Straighten,
-                                contentDescription = stringResource(R.string.toggle_dimensions),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        FilledTonalIconButton(
+                            icon = Icons.Default.Straighten,
+                            contentDescription = stringResource(R.string.toggle_dimensions),
+                            size = 36.dp,
+                            testTagName = "tray_dimensions_toggle_btn"
+                        )
+                        ViewerTooltipIconButton(
                             onClick = onEditDimensionsClick,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("tray_edit_dim_color_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Palette,
-                                contentDescription = stringResource(R.string.material_color_title),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        FilledTonalIconButton(
+                            icon = Icons.Default.Palette,
+                            contentDescription = stringResource(R.string.material_color_title),
+                            size = 36.dp,
+                            testTagName = "tray_edit_dim_color_btn"
+                        )
+                        ViewerTooltipIconButton(
                             onClick = onCaptureSnapshot,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CameraAlt,
-                                contentDescription = stringResource(R.string.capture_snapshot),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        FilledTonalIconButton(
+                            icon = Icons.Default.CameraAlt,
+                            contentDescription = stringResource(R.string.capture_snapshot),
+                            size = 36.dp
+                        )
+                        ViewerTooltipIconButton(
                             onClick = onOpenViewerSettings,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("viewer_settings_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Tune,
-                                contentDescription = stringResource(R.string.viewer_settings_btn),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                            icon = Icons.Default.Tune,
+                            contentDescription = stringResource(R.string.viewer_settings_btn),
+                            size = 36.dp,
+                            testTagName = "viewer_settings_btn"
+                        )
                     }
 
                     // Row 2: Compact Camera View Presets WITH text labels (3D, Persp, Top, Left, Right, Bottom, Front)

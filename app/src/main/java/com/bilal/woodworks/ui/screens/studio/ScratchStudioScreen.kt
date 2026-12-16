@@ -42,10 +42,14 @@ import com.bilal.woodworks.domain.model.StudioArrayAxis
 import com.bilal.woodworks.domain.model.Vector3Mm
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.domain.units.UnitConverter
+import com.bilal.woodworks.ui.components.ActiveToolStatusPill
 import com.bilal.woodworks.ui.components.HardwareJoinerySideDrawer
 import com.bilal.woodworks.ui.components.MaterialLibrarySideDrawer
 import com.bilal.woodworks.ui.components.SceneView3DViewport
 import com.bilal.woodworks.ui.components.ViewerSettingsBottomSheet
+import com.bilal.woodworks.ui.components.ViewerTooltipIconButton
+import com.bilal.woodworks.ui.components.ViewerTooltipIconToggleButton
+import com.bilal.woodworks.ui.components.ViewerTooltipWrapper
 import com.bilal.woodworks.ui.viewmodel.CameraPreset
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
@@ -81,6 +85,7 @@ fun ScratchStudioScreen(
 
     var activeTab by remember { mutableStateOf(StudioDockTab.CREATE) }
     var isDockExpanded by remember { mutableStateOf(true) }
+    var isCleanViewMode by remember { mutableStateOf(false) }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
     var showViewerSettingsSheet by remember { mutableStateOf(false) }
     var showMaterialLibraryDrawer by remember { mutableStateOf(false) }
@@ -92,8 +97,12 @@ fun ScratchStudioScreen(
 
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
 
-    BackHandler(enabled = !isDockExpanded) {
-        isDockExpanded = true
+    BackHandler(enabled = isCleanViewMode || !isDockExpanded) {
+        if (isCleanViewMode) {
+            isCleanViewMode = false
+        } else {
+            isDockExpanded = true
+        }
     }
 
     Box(
@@ -147,47 +156,57 @@ fun ScratchStudioScreen(
                             softWrap = false
                         )
                     }
-                    IconButton(
-                        onClick = { viewModel.undo() },
-                        enabled = uiState.canUndo,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .testTag("studio_undo_btn")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo), modifier = Modifier.size(20.dp))
+                    ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_undo)) {
+                        IconButton(
+                            onClick = { viewModel.undo() },
+                            enabled = uiState.canUndo,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("studio_undo_btn")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo), modifier = Modifier.size(20.dp))
+                        }
                     }
-                    IconButton(
-                        onClick = { viewModel.redo() },
-                        enabled = uiState.canRedo,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .testTag("studio_redo_btn")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo), modifier = Modifier.size(20.dp))
+                    ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_redo)) {
+                        IconButton(
+                            onClick = { viewModel.redo() },
+                            enabled = uiState.canRedo,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("studio_redo_btn")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo), modifier = Modifier.size(20.dp))
+                        }
                     }
-                    IconButton(
-                        onClick = onOpenCuttingLayout,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .testTag("studio_cutting_btn")
-                    ) {
-                        Icon(Icons.Default.ContentCut, contentDescription = stringResource(R.string.cutting_layout_btn), modifier = Modifier.size(20.dp))
+                    ViewerTooltipWrapper(tooltipText = stringResource(R.string.cutting_layout_btn)) {
+                        IconButton(
+                            onClick = onOpenCuttingLayout,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("studio_cutting_btn")
+                        ) {
+                            Icon(Icons.Default.ContentCut, contentDescription = stringResource(R.string.cutting_layout_btn), modifier = Modifier.size(20.dp))
+                        }
                     }
-                    IconButton(
-                        onClick = onOpenQuotation,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .testTag("studio_quotation_btn")
-                    ) {
-                        Icon(Icons.Default.PictureAsPdf, contentDescription = stringResource(R.string.quotation_btn), modifier = Modifier.size(20.dp))
+                    ViewerTooltipWrapper(tooltipText = stringResource(R.string.quotation_btn)) {
+                        IconButton(
+                            onClick = onOpenQuotation,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("studio_quotation_btn")
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = stringResource(R.string.quotation_btn), modifier = Modifier.size(20.dp))
+                        }
                     }
-                    IconButton(
-                        onClick = { showViewerSettingsSheet = true },
-                        modifier = Modifier
-                            .size(42.dp)
-                            .testTag("studio_settings_btn")
-                    ) {
-                        Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.viewer_settings_btn), modifier = Modifier.size(20.dp))
+                    ViewerTooltipWrapper(tooltipText = stringResource(R.string.viewer_settings_btn)) {
+                        IconButton(
+                            onClick = { showViewerSettingsSheet = true },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("studio_settings_btn")
+                        ) {
+                            Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.viewer_settings_btn), modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }
@@ -238,9 +257,19 @@ fun ScratchStudioScreen(
                         cameraPreset = uiState.cameraPreset,
                         unitSystem = uiState.activeUnit,
                         onPartTapped = { partId ->
+                            isCleanViewMode = false
                             viewModel.selectPart(partId)
                         },
+                        onEmptySpaceTapped = {
+                            viewModel.deactivateToCleanView()
+                            showMaterialLibraryDrawer = false
+                            showHardwareDrawer = false
+                            showCameraBar = false
+                            isDockExpanded = false
+                            isCleanViewMode = true
+                        },
                         onPartLongPressed = { partId ->
+                            isCleanViewMode = false
                             viewModel.longPressSelectPart(partId)
                         },
                         onSnapshotReady = { trigger -> snapshotTrigger = trigger },
@@ -265,10 +294,11 @@ fun ScratchStudioScreen(
                         viewportTheme = uiState.viewerTheme,
                         lightingBrightness = uiState.viewerLightingBrightness,
                         cameraSensitivity = uiState.viewerCameraSensitivity,
-                        liveReadoutBottomOffset = bottomOverlayHeightDp + 10.dp,
+                        liveReadoutBottomOffset = if (isCleanViewMode) 20.dp else bottomOverlayHeightDp + 10.dp,
                         focusPartTrigger = uiState.focusPartTrigger,
                         resetCameraTrigger = uiState.resetCameraTrigger,
                         onMarqueeSelected = { ids, additive ->
+                            isCleanViewMode = false
                             viewModel.selectPartsMarquee(ids, additive)
                         },
                         onCommitEdgeResize = { partId, nw, nh, nd, ncx, ncy, ncz ->
@@ -309,7 +339,40 @@ fun ScratchStudioScreen(
                             !uiState.isMultiSelectMode
                         val addItemFirstMsg = stringResource(R.string.rotate_add_item_first)
 
-                        // TOP-LEFT: Vertical 3ds Max Transform Toolbar (Orbit, Pan, Multi-Select, All-in-One Gizmo, Move Nudge, Edge Resize) + HUD beside it
+                        if (isCleanViewMode) {
+                            ViewerTooltipWrapper(
+                                tooltipText = stringResource(R.string.clean_view_show_tools),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(12.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        isCleanViewMode = false
+                                        isDockExpanded = true
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 36.dp)
+                                        .height(36.dp)
+                                        .testTag("studio_restore_tools_btn")
+                                ) {
+                                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.clean_view_show_tools),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        } else {
+                        // TOP-LEFT: Vertical 3ds Max Transform Toolbar + Active Tool Pill + HUD beside it
                         Row(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
@@ -328,34 +391,34 @@ fun ScratchStudioScreen(
                                     verticalArrangement = Arrangement.spacedBy(3.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    FilledTonalIconToggleButton(
+                                    ViewerTooltipIconToggleButton(
                                         checked = isOrbitActive,
                                         onCheckedChange = { viewModel.selectOrbitTool() },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .testTag("studio_tool_orbit")
-                                    ) {
-                                        Icon(Icons.Default.Cached, contentDescription = stringResource(R.string.tool_orbit_cam), modifier = Modifier.size(18.dp))
-                                    }
-                                    FilledTonalIconToggleButton(
+                                        icon = Icons.Default.Cached,
+                                        contentDescription = stringResource(R.string.tool_orbit_cam),
+                                        tooltipText = stringResource(R.string.tooltip_orbit_cam),
+                                        size = 38.dp,
+                                        testTagName = "studio_tool_orbit"
+                                    )
+                                    ViewerTooltipIconToggleButton(
                                         checked = uiState.isPanMode,
                                         onCheckedChange = { viewModel.togglePanMode() },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .testTag("studio_tool_pan")
-                                    ) {
-                                        Icon(Icons.Default.PanTool, contentDescription = stringResource(R.string.tool_pan), modifier = Modifier.size(18.dp))
-                                    }
-                                    FilledTonalIconToggleButton(
+                                        icon = Icons.Default.PanTool,
+                                        contentDescription = stringResource(R.string.tool_pan),
+                                        tooltipText = stringResource(R.string.tooltip_pan),
+                                        size = 38.dp,
+                                        testTagName = "studio_tool_pan"
+                                    )
+                                    ViewerTooltipIconToggleButton(
                                         checked = uiState.isMultiSelectMode,
                                         onCheckedChange = { viewModel.toggleMultiSelectMode() },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .testTag("studio_tool_multiselect")
-                                    ) {
-                                        Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.tool_multi_select), modifier = Modifier.size(18.dp))
-                                    }
-                                    FilledTonalIconToggleButton(
+                                        icon = Icons.Default.SelectAll,
+                                        contentDescription = stringResource(R.string.tool_multi_select),
+                                        tooltipText = stringResource(R.string.tooltip_multi_select),
+                                        size = 38.dp,
+                                        testTagName = "studio_tool_multiselect"
+                                    )
+                                    ViewerTooltipIconToggleButton(
                                         checked = uiState.isTransformGizmoMode,
                                         onCheckedChange = {
                                             if (design.parts.isEmpty()) {
@@ -366,13 +429,13 @@ fun ScratchStudioScreen(
                                                 viewModel.toggleTransformGizmoMode()
                                             }
                                         },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .testTag("studio_tool_universal_gizmo")
-                                    ) {
-                                        Icon(Icons.Default.Transform, contentDescription = stringResource(R.string.tool_universal_gizmo), modifier = Modifier.size(18.dp))
-                                    }
-                                    FilledTonalIconToggleButton(
+                                        icon = Icons.Default.Transform,
+                                        contentDescription = stringResource(R.string.tool_universal_gizmo),
+                                        tooltipText = stringResource(R.string.tooltip_universal_gizmo),
+                                        size = 38.dp,
+                                        testTagName = "studio_tool_universal_gizmo"
+                                    )
+                                    ViewerTooltipIconToggleButton(
                                         checked = uiState.isMovePartMode,
                                         onCheckedChange = {
                                             if (design.parts.isEmpty()) {
@@ -383,13 +446,13 @@ fun ScratchStudioScreen(
                                                 viewModel.toggleMovePartMode()
                                             }
                                         },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .testTag("studio_tool_move")
-                                    ) {
-                                        Icon(Icons.Default.ControlCamera, contentDescription = stringResource(R.string.tool_move), modifier = Modifier.size(18.dp))
-                                    }
-                                    FilledTonalIconToggleButton(
+                                        icon = Icons.Default.ControlCamera,
+                                        contentDescription = stringResource(R.string.tool_move),
+                                        tooltipText = stringResource(R.string.tooltip_move),
+                                        size = 38.dp,
+                                        testTagName = "studio_tool_move"
+                                    )
+                                    ViewerTooltipIconToggleButton(
                                         checked = uiState.isEdgeEditMode,
                                         onCheckedChange = {
                                             if (design.parts.isEmpty()) {
@@ -403,15 +466,17 @@ fun ScratchStudioScreen(
                                                 viewModel.toggleEdgeEditMode()
                                             }
                                         },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .testTag("studio_tool_scale")
-                                    ) {
-                                        Icon(Icons.Default.OpenInFull, contentDescription = stringResource(R.string.tool_scale), modifier = Modifier.size(18.dp))
-                                    }
+                                        icon = Icons.Default.OpenInFull,
+                                        contentDescription = stringResource(R.string.tool_scale),
+                                        tooltipText = stringResource(R.string.tooltip_scale),
+                                        size = 38.dp,
+                                        testTagName = "studio_tool_scale"
+                                    )
                                 }
                             }
 
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ActiveToolStatusPill(uiState = uiState)
                             if (uiState.isMultiSelectMode || isGroupMulti) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -497,9 +562,10 @@ fun ScratchStudioScreen(
                                     )
                                 }
                             }
+                            }
                         }
 
-                        // TOP-RIGHT: Quick Part & Camera Utilities (Duplicate, Delete, Wireframe, Camera Views, Snapshot, Reset)
+                        // TOP-RIGHT: Quick Part & Camera Utilities (Duplicate, Delete, Materials, Hardware, Wireframe, Camera Views, Snapshot, Reset)
                         Column(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -515,93 +581,94 @@ fun ScratchStudioScreen(
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (effectiveSelectedIds.isNotEmpty()) {
+                                    val hasSelection = effectiveSelectedIds.isNotEmpty()
+                                    val dupLabel = stringResource(
+                                        when {
+                                            !hasSelection -> R.string.tooltip_duplicate_select_first
+                                            isGroupMulti -> R.string.group_duplicate
+                                            else -> R.string.action_duplicate
+                                        }
+                                    )
+                                    ViewerTooltipIconButton(
+                                        onClick = { viewModel.duplicateSelectedPartsGroup() },
+                                        icon = Icons.Default.ContentCopy,
+                                        contentDescription = dupLabel,
+                                        tooltipText = dupLabel,
+                                        enabled = hasSelection,
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        size = 38.dp,
+                                        testTagName = "studio_quick_duplicate"
+                                    )
+                                    if (hasSelection) {
                                         val hasUnlocked = design.parts.any { it.id in effectiveSelectedIds && !it.isLocked }
-                                        FilledTonalIconButton(
-                                            onClick = { viewModel.duplicateSelectedPartsGroup() },
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .testTag("studio_quick_duplicate")
-                                        ) {
-                                            Icon(
-                                                Icons.Default.ContentCopy,
-                                                contentDescription = stringResource(if (isGroupMulti) R.string.group_duplicate else R.string.action_duplicate),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        FilledTonalIconButton(
+                                        val delLabel = stringResource(if (isGroupMulti) R.string.group_delete else R.string.action_delete)
+                                        ViewerTooltipIconButton(
                                             onClick = { viewModel.deleteSelectedPart() },
+                                            icon = Icons.Default.Delete,
+                                            contentDescription = delLabel,
+                                            tooltipText = delLabel,
                                             enabled = hasUnlocked,
-                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                            ),
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .testTag("studio_quick_delete")
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Delete,
-                                                contentDescription = stringResource(if (isGroupMulti) R.string.group_delete else R.string.action_delete),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
+                                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                            size = 38.dp,
+                                            testTagName = "studio_quick_delete"
+                                        )
                                     }
-                                    FilledTonalIconToggleButton(
+                                    ViewerTooltipIconToggleButton(
                                         checked = showMaterialLibraryDrawer,
                                         onCheckedChange = {
                                             val next = !showMaterialLibraryDrawer
                                             showMaterialLibraryDrawer = next
                                             if (next) showHardwareDrawer = false
                                         },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .testTag("studio_material_library_btn")
-                                    ) {
-                                        Icon(Icons.Default.Texture, contentDescription = stringResource(R.string.material_library_title), modifier = Modifier.size(18.dp))
-                                    }
-                                    FilledTonalIconToggleButton(
+                                        icon = Icons.Default.Texture,
+                                        contentDescription = stringResource(R.string.material_library_title),
+                                        size = 38.dp,
+                                        testTagName = "studio_material_library_btn"
+                                    )
+                                    ViewerTooltipIconToggleButton(
                                         checked = showHardwareDrawer,
                                         onCheckedChange = {
                                             val next = !showHardwareDrawer
                                             showHardwareDrawer = next
                                             if (next) showMaterialLibraryDrawer = false
                                         },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .testTag("studio_hardware_catalog_btn")
-                                    ) {
-                                        Icon(Icons.Default.Build, contentDescription = stringResource(R.string.hardware_catalog_title), modifier = Modifier.size(18.dp))
-                                    }
-                                    FilledTonalIconToggleButton(
+                                        icon = Icons.Default.Build,
+                                        contentDescription = stringResource(R.string.hardware_catalog_title),
+                                        size = 38.dp,
+                                        testTagName = "studio_hardware_catalog_btn"
+                                    )
+                                    ViewerTooltipIconToggleButton(
                                         checked = uiState.isWireframeMode,
                                         onCheckedChange = { viewModel.toggleWireframeMode() },
-                                        modifier = Modifier.size(38.dp)
-                                    ) {
-                                        Icon(Icons.Default.ViewInAr, contentDescription = stringResource(R.string.toggle_wireframe), modifier = Modifier.size(18.dp))
-                                    }
-                                    FilledTonalIconToggleButton(
+                                        icon = Icons.Default.ViewInAr,
+                                        contentDescription = stringResource(R.string.toggle_wireframe),
+                                        size = 38.dp
+                                    )
+                                    ViewerTooltipIconToggleButton(
                                         checked = showCameraBar,
                                         onCheckedChange = { showCameraBar = !showCameraBar },
-                                        modifier = Modifier.size(38.dp)
-                                    ) {
-                                        Icon(Icons.Default.Videocam, contentDescription = stringResource(R.string.view_3d), modifier = Modifier.size(18.dp))
-                                    }
-                                    FilledTonalIconButton(
+                                        icon = Icons.Default.Videocam,
+                                        contentDescription = stringResource(R.string.view_3d),
+                                        tooltipText = stringResource(R.string.tooltip_camera_views),
+                                        size = 38.dp
+                                    )
+                                    ViewerTooltipIconButton(
                                         onClick = { snapshotTrigger?.invoke() },
-                                        modifier = Modifier.size(38.dp)
-                                    ) {
-                                        Icon(Icons.Default.CameraAlt, contentDescription = stringResource(R.string.capture_snapshot), modifier = Modifier.size(18.dp))
-                                    }
-                                    FilledTonalIconButton(
+                                        icon = Icons.Default.CameraAlt,
+                                        contentDescription = stringResource(R.string.capture_snapshot),
+                                        size = 38.dp
+                                    )
+                                    ViewerTooltipIconButton(
                                         onClick = { viewModel.requestResetCameraView() },
-                                        modifier = Modifier.size(38.dp)
-                                    ) {
-                                        Icon(Icons.Default.RestartAlt, contentDescription = stringResource(R.string.reset_3d_view), modifier = Modifier.size(18.dp))
-                                    }
+                                        icon = Icons.Default.RestartAlt,
+                                        contentDescription = stringResource(R.string.reset_3d_view),
+                                        size = 38.dp
+                                    )
                                 }
                             }
 
@@ -655,10 +722,12 @@ fun ScratchStudioScreen(
                                 )
                             }
                         }
+                        }
                     }
 
                     // Bottom Overlay Column (Rotate Strip + Blocked Banner + Collapsible 3ds Max Dock)
                     // Overlaid above the fixed-size SurfaceView so collapsing/expanding never resizes the SurfaceView buffer.
+                    if (!isCleanViewMode) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -909,6 +978,7 @@ fun ScratchStudioScreen(
                                 }
                             }
                         }
+                    }
                     }
 
                 MaterialLibrarySideDrawer(

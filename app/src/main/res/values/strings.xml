@@ -379,12 +379,12 @@
     <string name="viewer_grid_short">Grid</string>
     <string name="viewer_grid_spacing">Grid Cell Spacing</string>
     <string name="viewer_axes_toggle">Show Origin Axes (X / Y / Z)</string>
-    <string name="viewer_dimensions_toggle">Markings on Wood (On / Off)</string>
-    <string name="viewer_marking_scope_toggle">Show All Items Dimensions</string>
-    <string name="viewer_marking_all_desc">ON: Show markings on all items</string>
-    <string name="viewer_marking_selected_desc">OFF: Show markings on selected item only</string>
-    <string name="marking_scope_all">Show All Items</string>
-    <string name="marking_scope_selected">Show Selected</string>
+    <string name="viewer_dimensions_toggle">CAD Dimensions (AutoCAD Style)</string>
+    <string name="viewer_marking_scope_toggle">Show Part Callouts on All Items</string>
+    <string name="viewer_marking_all_desc">ON: Overall CAD lines + leader callouts on parts</string>
+    <string name="viewer_marking_selected_desc">OFF: Clean CAD dimension lines on selection / overall box</string>
+    <string name="marking_scope_all">Overall + All Parts</string>
+    <string name="marking_scope_selected">Selected / Overall Only</string>
     <string name="inspect_total_length">Total Length</string>
     <string name="inspect_chool_length">Chool Length</string>
     <string name="inspect_chool_none">None (0)</string>
@@ -398,6 +398,17 @@
     <string name="viewer_snap_label">Magnetic Snap (Free Design)</string>
     <string name="move_step_label">Step</string>
     <string name="move_nudge_hint">Drag 3D arrows or tap precision arrows below</string>
+    <string name="active_tool_badge">Active: %1$s</string>
+    <string name="clean_view_show_tools">Show Tools</string>
+    <string name="tooltip_duplicate_select_first">Duplicate (select a part first)</string>
+    <string name="tooltip_orbit_cam">Orbit Camera (1-finger rotate)</string>
+    <string name="tooltip_pan">Pan Camera (Hand move)</string>
+    <string name="tooltip_multi_select">Multi-Select / Box Marquee</string>
+    <string name="tooltip_universal_gizmo">All-in-One Gizmo (Move, Scale, Rotate)</string>
+    <string name="tooltip_move">Move Part (X / Y / Z arrows)</string>
+    <string name="tooltip_scale">Scale Edges (Drag box handles)</string>
+    <string name="tooltip_rotate">Rotate 3D (X / Y / Z rings)</string>
+    <string name="tooltip_camera_views">Camera View Angles</string>
 
     <!-- Camera Views, In-Viewer Transform HUD, Editable Dimensions, Chool & Colors -->
     <string name="view_perspective">Persp</string>
