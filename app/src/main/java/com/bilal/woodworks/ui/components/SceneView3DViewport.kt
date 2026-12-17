@@ -13,8 +13,11 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,13 +67,19 @@ import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.calc.MarqueeFrustum
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.calc.SpatialBvh
+import com.bilal.woodworks.domain.calc.ViewCubeBasis
+import com.bilal.woodworks.domain.calc.ViewCubeCameraPose
+import com.bilal.woodworks.domain.calc.ViewCubeMath
 import com.bilal.woodworks.domain.model.DesignModel
+import com.bilal.woodworks.domain.model.JoineryConnectMode
+import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.model.MaterialFinishCatalog
 import com.bilal.woodworks.domain.model.PartRole
 import com.bilal.woodworks.domain.model.ProductSpec
 import com.bilal.woodworks.domain.model.RotationDeg
 import com.bilal.woodworks.domain.model.StudioArrayAxis
+import com.bilal.woodworks.domain.model.Vector3Mm
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.domain.units.UnitConverter
@@ -125,6 +134,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private enum class ResizeEdgeFace(val label: String, val axis: Float3, val color: Color) {
     LEFT("Left -X", Float3(-1f, 0f, 0f), Color(0xFFEF4444)),
@@ -238,8 +249,9 @@ private class WoodCraftCameraManipulator(
 
     var target = Float3(0f, initialCenterY, 0f)
     var distance = (initialMaxDimM * 1.85f).coerceIn(0.35f, 16f)
-    var yawRad = 0.65f
-    var pitchRad = 0.34f
+    var yawRad = ViewCubeMath.HOME_YAW_RAD
+    var pitchRad = ViewCubeMath.HOME_PITCH_RAD
+    var rollRad = ViewCubeMath.HOME_ROLL_RAD
     var minDist = 0.20f
     var maxDist = 20f
     var sensitivity = 1.0f
@@ -255,43 +267,52 @@ private class WoodCraftCameraManipulator(
 
     fun resetToPreset(preset: CameraPreset, maxDimM: Float, centerY: Float) {
         target = Float3(0f, centerY, 0f)
-        maxDist = (maxDimM * 7f).coerceAtLeast(12f)
+        maxDist = (maxDimM * 14f).coerceAtLeast(20f)
         distance = if (preset == CameraPreset.PERSPECTIVE) {
             (maxDimM * 1.42f).coerceIn(0.30f, maxDist)
         } else {
-            (maxDimM * 1.85f).coerceIn(0.35f, maxDist)
+            (maxDimM * 2.30f).coerceIn(0.40f, maxDist)
         }
+        rollRad = 0f
         when (preset) {
             CameraPreset.ISOMETRIC -> {
-                yawRad = 0.65f
-                pitchRad = 0.34f
+                yawRad = ViewCubeMath.HOME_YAW_RAD
+                pitchRad = ViewCubeMath.HOME_PITCH_RAD
             }
             CameraPreset.PERSPECTIVE -> {
                 yawRad = 0.72f
                 pitchRad = 0.24f
             }
             CameraPreset.TOP -> {
-                yawRad = 0.002f
-                pitchRad = 1.40f
+                yawRad = 0f
+                pitchRad = ViewCubeMath.TOP_PITCH_RAD
             }
             CameraPreset.LEFT -> {
                 yawRad = (-PI / 2.0).toFloat()
-                pitchRad = 0.04f
+                pitchRad = 0f
             }
             CameraPreset.RIGHT -> {
                 yawRad = (PI / 2.0).toFloat()
-                pitchRad = 0.04f
+                pitchRad = 0f
             }
             CameraPreset.BOTTOM -> {
-                yawRad = 0.002f
-                pitchRad = -1.34f
+                yawRad = 0f
+                pitchRad = ViewCubeMath.BOTTOM_PITCH_RAD
             }
             CameraPreset.FRONT -> {
                 yawRad = 0f
-                pitchRad = 0.04f
+                pitchRad = 0f
+            }
+            CameraPreset.BACK -> {
+                yawRad = PI.toFloat()
+                pitchRad = 0f
             }
         }
     }
+
+    fun basis(): ViewCubeBasis = ViewCubeMath.computeCameraBasis(yawRad, pitchRad, rollRad)
+
+    fun currentPose(): ViewCubeCameraPose = ViewCubeCameraPose(yawRad, pitchRad, rollRad)
 
     fun focusOnBox(center: Float3, partMaxDimM: Float) {
         target = center
@@ -310,10 +331,9 @@ private class WoodCraftCameraManipulator(
     }
 
     fun panByScreenDelta(dxPx: Float, dyPx: Float) {
-        val eye = currentEye()
-        val forward = normalize(target - eye)
-        val right = normalize(cross(forward, Float3(0f, 1f, 0f)))
-        val camUp = normalize(cross(right, forward))
+        val b = basis()
+        val right = Float3(b.right.x, b.right.y, b.right.z)
+        val camUp = Float3(b.up.x, b.up.y, b.up.z)
         val h = viewportH.coerceAtLeast(240).toFloat()
         val metersPerPx = ((distance * 0.95f) / h) * sensitivity
         target = Float3(
@@ -339,14 +359,14 @@ private class WoodCraftCameraManipulator(
 
     fun orbitByScreenDelta(dxPx: Float, dyPx: Float) {
         val step = 0.0065f * sensitivity
-        yawRad -= dxPx * step
-        pitchRad = (pitchRad + dyPx * step).coerceIn(-1.38f, 1.44f)
+        yawRad = ViewCubeMath.wrapAnglePi(yawRad - dxPx * step)
+        pitchRad = (pitchRad + dyPx * step).coerceIn(ViewCubeMath.BOTTOM_PITCH_RAD, ViewCubeMath.TOP_PITCH_RAD)
     }
 
     fun orbitAroundPivot(dxPx: Float, dyPx: Float, pivot: Float3) {
         val step = 0.0065f * sensitivity
         val dYaw = -dxPx * step
-        val nextPitch = (pitchRad + dyPx * step).coerceIn(-1.38f, 1.44f)
+        val nextPitch = (pitchRad + dyPx * step).coerceIn(ViewCubeMath.BOTTOM_PITCH_RAD, ViewCubeMath.TOP_PITCH_RAD)
         val dPitch = nextPitch - pitchRad
 
         val eye = currentEye()
@@ -366,7 +386,7 @@ private class WoodCraftCameraManipulator(
             -pt.x * sinY + pt.z * cosY
         )
 
-        val newYaw = yawRad + dYaw
+        val newYaw = ViewCubeMath.wrapAnglePi(yawRad + dYaw)
         val rightAxis = Float3(cos(newYaw), 0f, -sin(newYaw))
         val peFinal = rotateAroundAxis(peYaw, rightAxis, -dPitch)
         val ptFinal = rotateAroundAxis(ptYaw, rightAxis, -dPitch)
@@ -393,7 +413,8 @@ private class WoodCraftCameraManipulator(
     }
 
     override fun getTransform(): Mat4 {
-        return lookAt(currentEye(), target, Float3(0f, 1f, 0f))
+        val b = basis()
+        return lookAt(currentEye(), target, Float3(b.up.x, b.up.y, b.up.z))
     }
 
     override fun grabBegin(x: Int, y: Int, strafe: Boolean) = Unit
@@ -438,6 +459,8 @@ fun SceneView3DViewport(
     isFullScreen: Boolean = false,
     onToggleFullScreen: (() -> Unit)? = null,
     isWireframeMode: Boolean = false,
+    joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
+    defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
     isTransformGizmoMode: Boolean = false,
     isEdgeEditMode: Boolean = false,
     isMovePartMode: Boolean = false,
@@ -452,6 +475,7 @@ fun SceneView3DViewport(
     lightingBrightness: Float = 1.0f,
     cameraSensitivity: Float = 1.0f,
     liveReadoutBottomOffset: Dp = 64.dp,
+    viewCubeTopPadding: Dp = 90.dp,
     focusPartTrigger: Int = 0,
     resetCameraTrigger: Int = 0,
     onMarqueeSelected: (partIds: Set<String>, additive: Boolean) -> Unit = { _, _ -> },
@@ -598,10 +622,103 @@ fun SceneView3DViewport(
     }
 
     var projectedTick by remember { mutableLongStateOf(0L) }
+    var usePerspectiveFov by remember(cameraPreset) {
+        mutableStateOf(cameraPreset == CameraPreset.PERSPECTIVE)
+    }
+    var activeFovDeg by remember(cameraPreset) {
+        mutableDoubleStateOf(if (cameraPreset == CameraPreset.PERSPECTIVE) 52.0 else 22.0)
+    }
+    var viewportSize by remember { mutableStateOf(IntSize(1, 1)) }
+    val snapScope = rememberCoroutineScope()
+    var snapAnimJob by remember { mutableStateOf<Job?>(null) }
+    var fovAnimJob by remember { mutableStateOf<Job?>(null) }
+
+    fun applyProjectionFov(fovDeg: Double, vpW: Int, vpH: Int) {
+        if (vpW <= 10 || vpH <= 10) return
+        val aspect = vpW.toDouble() / vpH.toDouble()
+        runCatching {
+            cameraNode.setProjection(
+                fovDeg,
+                aspect,
+                0.03,
+                80.0,
+                com.google.android.filament.Camera.Fov.VERTICAL
+            )
+        }
+    }
+
+    fun toggleFovSmoothly(nextPersp: Boolean) {
+        fovAnimJob?.cancel()
+        usePerspectiveFov = nextPersp
+        val startFov = activeFovDeg
+        val targetFov = if (nextPersp) 52.0 else 22.0
+        val startDist = cameraManipulator.distance
+        val startHalfTan = tan(Math.toRadians(startFov * 0.5))
+        fovAnimJob = snapScope.launch {
+            val anim = Animatable(0f)
+            anim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            ) {
+                val curFov = startFov + (targetFov - startFov) * value.toDouble()
+                activeFovDeg = curFov
+                val curHalfTan = tan(Math.toRadians(curFov * 0.5)).coerceAtLeast(1e-3)
+                cameraManipulator.distance = (startDist * (startHalfTan / curHalfTan).toFloat())
+                    .coerceIn(cameraManipulator.minDist, cameraManipulator.maxDist)
+                cameraNode.transform = cameraManipulator.getTransform()
+                applyProjectionFov(curFov, viewportSize.width, viewportSize.height)
+                projectedTick++
+            }
+        }
+    }
+
+    fun snapCameraSmooth(
+        targetPose: ViewCubeCameraPose,
+        resetTargetAndDist: Boolean = false
+    ) {
+        snapAnimJob?.cancel()
+        val startYaw = cameraManipulator.yawRad
+        val startPitch = cameraManipulator.pitchRad
+        val startRoll = cameraManipulator.rollRad
+        val startTarget = cameraManipulator.target
+        val startDist = cameraManipulator.distance
+        val goalTarget = Float3(0f, centerY, 0f)
+        val goalDist = if (usePerspectiveFov) {
+            (maxDimM * 1.42f).coerceIn(0.30f, cameraManipulator.maxDist)
+        } else {
+            (maxDimM * 2.30f).coerceIn(0.40f, cameraManipulator.maxDist)
+        }
+        snapAnimJob = snapScope.launch {
+            val anim = Animatable(0f)
+            anim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            ) {
+                val t = value
+                cameraManipulator.yawRad = ViewCubeMath.lerpAngle(startYaw, targetPose.yawRad, t)
+                cameraManipulator.pitchRad = startPitch + (targetPose.pitchRad - startPitch) * t
+                cameraManipulator.rollRad = ViewCubeMath.lerpAngle(startRoll, targetPose.rollRad, t)
+                if (resetTargetAndDist) {
+                    cameraManipulator.target = Float3(
+                        startTarget.x + (goalTarget.x - startTarget.x) * t,
+                        startTarget.y + (goalTarget.y - startTarget.y) * t,
+                        startTarget.z + (goalTarget.z - startTarget.z) * t
+                    )
+                    cameraManipulator.distance = startDist + (goalDist - startDist) * t
+                }
+                cameraNode.transform = cameraManipulator.getTransform()
+                projectedTick++
+            }
+        }
+    }
 
     // Sync camera presets & manual Reset View trigger
     LaunchedEffect(cameraPreset, resetCameraTrigger, design.id) {
+        snapAnimJob?.cancel()
+        fovAnimJob?.cancel()
         cameraManipulator.resetToPreset(cameraPreset, maxDimM, centerY)
+        activeFovDeg = if (cameraPreset == CameraPreset.PERSPECTIVE) 52.0 else 22.0
+        applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height)
         cameraNode.transform = cameraManipulator.getTransform()
         projectedTick++
     }
@@ -703,6 +820,12 @@ fun SceneView3DViewport(
     val choolMortiseMat = remember(materialLoader) {
         materialLoader.createColorInstance(color = Color(0xFFD97706), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
     }
+    val choolHalfLapMat = remember(materialLoader) {
+        materialLoader.createColorInstance(color = Color(0xFF10B981), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
+    }
+    val choolDovetailMat = remember(materialLoader) {
+        materialLoader.createColorInstance(color = Color(0xFF8B5CF6), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
+    }
     val choolDadoMat = remember(materialLoader) {
         materialLoader.createColorInstance(color = Color(0xFF0EA5E9), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
     }
@@ -752,7 +875,9 @@ fun SceneView3DViewport(
     var mortiseBindings by remember { mutableStateOf<List<MortiseNodeBinding>>(emptyList()) }
     var hardwareBindings by remember { mutableStateOf<List<HardwareNodeBinding>>(emptyList()) }
     var leafBoundsState by remember { mutableStateOf<Map<String, Pair<Float, Float>>>(emptyMap()) }
-    val choolJoints = remember(design) { FrameJoineryEngine.extractFrameJoints(design) }
+    val choolJoints = remember(design, joineryConnectMode, defaultJoineryTemplate) {
+        FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
+    }
 
     DisposableEffect(engine, materialLoader) {
         onDispose {
@@ -827,7 +952,7 @@ fun SceneView3DViewport(
 
     // Rebuild 3D geometry nodes only when design, materials, wireframe toggle, or joinery change (NOT on selection changes)
     LaunchedEffect(design, rates, isWireframeMode, choolJoints) {
-        val oldNodes = partNodesMap.keys.toList() + extraPartNodes.toList()
+        val oldNodes = (partNodesMap.keys + extraPartNodes).distinct()
         partNodesMap.clear()
         extraPartNodes.clear()
         if (oldNodes.isNotEmpty()) {
@@ -855,6 +980,8 @@ fun SceneView3DViewport(
 
         val nodesToAdd = ArrayList<Node>(design.parts.size + choolJoints.size * 4)
         val newBindings = ArrayList<PartNodeBinding>(design.parts.size)
+        val pendingMortiseCavities = ArrayList<Pair<String, MortiseNodeBinding>>(choolJoints.size)
+        val carvedMortisePartIds = HashSet<String>(choolJoints.size)
         design.parts.forEach { part ->
             val (boxW, boxH, boxD) = resolveBoxDimensionsM(part)
             val factoryHex = MaterialColorCatalog.factoryDefaultHex(part.materialId, part.materialCategory)
@@ -967,11 +1094,49 @@ fun SceneView3DViewport(
                     )
                 }
                 activePartMaterials.add(matInstance)
-                CubeNode(
-                    engine = engine,
-                    size = Size(bodyW, bodyH, bodyD),
-                    materialInstance = matInstance
-                )
+                val incomingMortiseJoints = choolJoints.filter { it.mortisePartId == part.id }
+                val tilt = part.tiltRotationDeg
+                val canCarveMortise = incomingMortiseJoints.isNotEmpty() &&
+                    abs(tilt.rx) <= 0.5 && abs(tilt.ry) <= 0.5 && abs(tilt.rz) <= 0.5
+                if (canCarveMortise) {
+                    carvedMortisePartIds.add(part.id)
+                    val carved = buildCarvedMortiseGeometries(
+                        engine = engine,
+                        bodyW = bodyW,
+                        bodyH = bodyH,
+                        bodyD = bodyD,
+                        bodyCenterMm = shouldered.bodyCenterMm,
+                        incomingJoints = incomingMortiseJoints
+                    )
+                    if (carved.cavityGeometry != null) {
+                        val cavityNode = GeometryNode(
+                            engine = engine,
+                            geometry = carved.cavityGeometry,
+                            materialInstance = mortisePocketMat
+                        )
+                        val cavityMb = MortiseNodeBinding(
+                            node = cavityNode,
+                            rimNode = null,
+                            joint = incomingMortiseJoints.first(),
+                            mortisePart = part,
+                            localOffsetM = bodyLocalOffsetM,
+                            alwaysShowInSolid = true
+                        )
+                        extraPartNodes.add(cavityNode)
+                        pendingMortiseCavities.add(part.id to cavityMb)
+                    }
+                    GeometryNode(
+                        engine = engine,
+                        geometry = carved.outerGeometry,
+                        materialInstance = matInstance
+                    )
+                } else {
+                    CubeNode(
+                        engine = engine,
+                        size = Size(bodyW, bodyH, bodyD),
+                        materialInstance = matInstance
+                    )
+                }
             }
 
             val binding = PartNodeBinding(
@@ -1002,7 +1167,13 @@ fun SceneView3DViewport(
         // Build 3D Chool tenon nodes & receiving Mortise/Dado pocket nodes anchored to their parent PartNodeBindings
         val bindingByPartId = newBindings.associateBy { it.part.id }
         val newChoolBindings = ArrayList<ChoolNodeBinding>(choolJoints.size)
-        val newMortiseBindings = ArrayList<MortiseNodeBinding>(choolJoints.size)
+        val newMortiseBindings = ArrayList<MortiseNodeBinding>(choolJoints.size * 2)
+        pendingMortiseCavities.forEach { (mortisePartId, cavityMb) ->
+            val parentBinding = bindingByPartId[mortisePartId] ?: return@forEach
+            applyMortiseTransform(cavityMb, parentBinding, showPocket = true)
+            newMortiseBindings.add(cavityMb)
+            nodesToAdd.add(cavityMb.node)
+        }
         choolJoints.forEach { joint ->
             val parentBinding = bindingByPartId[joint.tenonPartId] ?: return@forEach
             val tenonPart = parentBinding.part
@@ -1019,8 +1190,17 @@ fun SceneView3DViewport(
             var shoulderNode: Node? = null
             var outlineNode: Node? = null
             if (isWireframeMode) {
-                val lineMat = if (joint.jointType == ChoolJointType.MORTISE_TENON) choolMortiseMat else choolDadoMat
-                val boxGeom = buildDashedChoolBoxGeometry(engine, sx, sy, sz)
+                val lineMat = when (joint.jointType) {
+                    ChoolJointType.MORTISE_TENON -> choolMortiseMat
+                    ChoolJointType.HALF_LAP -> choolHalfLapMat
+                    ChoolJointType.DOVETAIL -> choolDovetailMat
+                    ChoolJointType.DADO_HOUSING -> choolDadoMat
+                }
+                val boxGeom = if (joint.jointType == ChoolJointType.DOVETAIL) {
+                    buildDashedDovetailBoxGeometry(engine, sx, sy, sz, joint.cutAxis, joint.directionSign)
+                } else {
+                    buildDashedChoolBoxGeometry(engine, sx, sy, sz)
+                }
                 tenonNode = GeometryNode(
                     engine = engine,
                     geometry = boxGeom,
@@ -1063,13 +1243,25 @@ fun SceneView3DViewport(
                     reflectance = 0.15f
                 )
                 activePartMaterials.add(matInstance)
-                tenonNode = CubeNode(
-                    engine = engine,
-                    size = Size(sx, sy, sz),
-                    materialInstance = matInstance
-                )
+                tenonNode = if (joint.jointType == ChoolJointType.DOVETAIL) {
+                    GeometryNode(
+                        engine = engine,
+                        geometry = buildDovetailWedgeGeometry(engine, sx, sy, sz, joint.cutAxis, joint.directionSign),
+                        materialInstance = matInstance
+                    )
+                } else {
+                    CubeNode(
+                        engine = engine,
+                        size = Size(sx, sy, sz),
+                        materialInstance = matInstance
+                    )
+                }
                 partNodesMap[tenonNode] = tenonPart.id
-                val tenonEdgeGeom = buildWireframeBoxGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f)
+                val tenonEdgeGeom = if (joint.jointType == ChoolJointType.DOVETAIL) {
+                    buildDovetailWireframeGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f, joint.cutAxis, joint.directionSign)
+                } else {
+                    buildWireframeBoxGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f)
+                }
                 outlineNode = GeometryNode(
                     engine = engine,
                     geometry = tenonEdgeGeom,
@@ -1133,23 +1325,52 @@ fun SceneView3DViewport(
                     }
                 }
 
-                val mortiseNode: Node
-                var rimNode: Node? = null
+                val mb: MortiseNodeBinding
                 if (isWireframeMode) {
                     val pocketWireGeom = buildDashedChoolBoxGeometry(engine, msx, msy, msz)
-                    mortiseNode = GeometryNode(
+                    val mortiseNode = GeometryNode(
                         engine = engine,
                         geometry = pocketWireGeom,
-                        materialInstance = if (joint.jointType == ChoolJointType.MORTISE_TENON) choolMortiseMat else choolDadoMat
+                        materialInstance = when (joint.jointType) {
+                            ChoolJointType.MORTISE_TENON -> choolMortiseMat
+                            ChoolJointType.HALF_LAP -> choolHalfLapMat
+                            ChoolJointType.DOVETAIL -> choolDovetailMat
+                            ChoolJointType.DADO_HOUSING -> choolDadoMat
+                        }
                     )
+                    mb = MortiseNodeBinding(
+                        node = mortiseNode,
+                        rimNode = null,
+                        joint = joint,
+                        mortisePart = mortisePart,
+                        localOffsetM = mortiseLocalOffsetM
+                    )
+                    extraPartNodes.add(mortiseNode)
+                    nodesToAdd.add(mortiseNode)
+                } else if (mortisePart.id in carvedMortisePartIds) {
+                    val rimGeom = buildWireframeBoxGeometry(engine, msx + 0.0006f, msy + 0.0006f, msz + 0.0006f)
+                    val rimNode = GeometryNode(
+                        engine = engine,
+                        geometry = rimGeom,
+                        materialInstance = mortiseRimMat
+                    )
+                    mb = MortiseNodeBinding(
+                        node = rimNode,
+                        rimNode = rimNode,
+                        joint = joint,
+                        mortisePart = mortisePart,
+                        localOffsetM = mortiseLocalOffsetM
+                    )
+                    extraPartNodes.add(rimNode)
+                    nodesToAdd.add(rimNode)
                 } else {
-                    mortiseNode = CubeNode(
+                    val mortiseNode = CubeNode(
                         engine = engine,
                         size = Size(msx, msy, msz),
                         materialInstance = mortisePocketMat
                     )
                     val rimGeom = buildWireframeBoxGeometry(engine, msx + 0.0004f, msy + 0.0004f, msz + 0.0004f)
-                    rimNode = GeometryNode(
+                    val rimNode = GeometryNode(
                         engine = engine,
                         geometry = rimGeom,
                         materialInstance = mortiseRimMat
@@ -1157,23 +1378,23 @@ fun SceneView3DViewport(
                         extraPartNodes.add(rm)
                         nodesToAdd.add(rm)
                     }
+                    mb = MortiseNodeBinding(
+                        node = mortiseNode,
+                        rimNode = rimNode,
+                        joint = joint,
+                        mortisePart = mortisePart,
+                        localOffsetM = mortiseLocalOffsetM
+                    )
+                    extraPartNodes.add(mortiseNode)
+                    nodesToAdd.add(mortiseNode)
                 }
 
-                val mb = MortiseNodeBinding(
-                    node = mortiseNode,
-                    rimNode = rimNode,
-                    joint = joint,
-                    mortisePart = mortisePart,
-                    localOffsetM = mortiseLocalOffsetM
-                )
                 applyMortiseTransform(
                     binding = mb,
                     parentBinding = mortiseBinding,
                     showPocket = isWireframeMode || explodedFactor > 0.015f
                 )
-                extraPartNodes.add(mortiseNode)
                 newMortiseBindings.add(mb)
-                nodesToAdd.add(mortiseNode)
             }
         }
 
@@ -1266,6 +1487,8 @@ fun SceneView3DViewport(
                 val mat = when {
                     isSelJoint -> choolSelectedMat
                     cb.joint.jointType == ChoolJointType.MORTISE_TENON -> choolMortiseMat
+                    cb.joint.jointType == ChoolJointType.HALF_LAP -> choolHalfLapMat
+                    cb.joint.jointType == ChoolJointType.DOVETAIL -> choolDovetailMat
                     else -> choolDadoMat
                 }
                 (cb.node as? RenderableNode)?.materialInstance = mat
@@ -1279,6 +1502,8 @@ fun SceneView3DViewport(
                 val mat = when {
                     isSelJoint -> choolSelectedMat
                     mb.joint.jointType == ChoolJointType.MORTISE_TENON -> choolMortiseMat
+                    mb.joint.jointType == ChoolJointType.HALF_LAP -> choolHalfLapMat
+                    mb.joint.jointType == ChoolJointType.DOVETAIL -> choolDovetailMat
                     else -> choolDadoMat
                 }
                 (mb.node as? RenderableNode)?.materialInstance = mat
@@ -1326,7 +1551,11 @@ fun SceneView3DViewport(
         }
         val showPocket = isWireframeMode || explodedFactor > 0.015f
         mortiseBindings.forEach { mb ->
-            applyMortiseTransform(mb, byId[mb.mortisePart.id], showPocket = showPocket)
+            applyMortiseTransform(
+                binding = mb,
+                parentBinding = byId[mb.mortisePart.id],
+                showPocket = showPocket || (mb.alwaysShowInSolid && !isWireframeMode)
+            )
         }
         hardwareBindings.forEach { hb ->
             applyHardwareTransform(hb, byId[hb.attachment.partId])
@@ -1424,7 +1653,6 @@ fun SceneView3DViewport(
         }
     }
 
-    var viewportSize by remember { mutableStateOf(IntSize(1, 1)) }
     var activeDragFace by remember { mutableStateOf<ResizeEdgeFace?>(null) }
     var previewBox by remember(baseEditBox, isEdgeEditMode, isTransformGizmoMode) { mutableStateOf(baseEditBox) }
     var activeMoveHandle by remember(effectiveSelectedIds, isMovePartMode) { mutableStateOf<MoveAxisHandle?>(null) }
@@ -1440,21 +1668,9 @@ fun SceneView3DViewport(
     val marqueeStartState = remember(isMultiSelectMode) { mutableStateOf<Offset?>(null) }
     val marqueeEndState = remember(isMultiSelectMode) { mutableStateOf<Offset?>(null) }
 
-    // Update Perspective vs Orthographic-like narrow CAD FOV whenever cameraPreset or viewport size changes
-    LaunchedEffect(cameraPreset, viewportSize.width, viewportSize.height) {
-        if (viewportSize.width > 10 && viewportSize.height > 10) {
-            val fovDeg = if (cameraPreset == CameraPreset.PERSPECTIVE) 52.0 else 28.0
-            val aspect = viewportSize.width.toDouble() / viewportSize.height.toDouble()
-            runCatching {
-                cameraNode.setProjection(
-                    fovDeg,
-                    aspect,
-                    0.03,
-                    60.0,
-                    com.google.android.filament.Camera.Fov.VERTICAL
-                )
-            }
-        }
+    // Keep projection updated when viewport dimensions resize
+    LaunchedEffect(viewportSize.width, viewportSize.height) {
+        applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height)
     }
 
     val currentChoolBindings by rememberUpdatedState(choolBindings)
@@ -1563,7 +1779,12 @@ fun SceneView3DViewport(
         }
         val showPocket = wireframe || explodedFac > 0.015f
         mBindings.forEach { mb ->
-            applyMortiseTransform(mb, byId[mb.mortisePart.id], showPocket = showPocket, parentScale = liveScaleByPartId[mb.mortisePart.id] ?: Scale(1f, 1f, 1f))
+            applyMortiseTransform(
+                binding = mb,
+                parentBinding = byId[mb.mortisePart.id],
+                showPocket = showPocket || (mb.alwaysShowInSolid && !wireframe),
+                parentScale = liveScaleByPartId[mb.mortisePart.id] ?: Scale(1f, 1f, 1f)
+            )
         }
         hBindings.forEach { hb ->
             applyHardwareTransform(hb, byId[hb.attachment.partId], parentScale = liveScaleByPartId[hb.attachment.partId] ?: Scale(1f, 1f, 1f))
@@ -1647,8 +1868,7 @@ fun SceneView3DViewport(
     val currentViewportSize by rememberUpdatedState(viewportSize)
     val currentPartBindings by rememberUpdatedState(partBindings)
     val currentPartBvh by rememberUpdatedState(partBvh)
-    val currentCameraPreset by rememberUpdatedState(cameraPreset)
-    val currentMaxDimM by rememberUpdatedState(maxDimM)
+    val currentActiveFovDeg by rememberUpdatedState(activeFovDeg)
     val currentCenterY by rememberUpdatedState(centerY)
 
     val touchState = remember { ViewportTouchState() }
@@ -2335,9 +2555,7 @@ fun SceneView3DViewport(
                                         cameraManipulator.zoomByScaleFactor(scale)
                                     }
                                     cameraNode.transform = cameraManipulator.getTransform()
-                                    if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
-                                        projectedTick++
-                                    }
+                                    projectedTick++
                                     touchState.prevMidX = midX
                                     touchState.prevMidY = midY
                                     touchState.prevSpan = span
@@ -2362,6 +2580,7 @@ fun SceneView3DViewport(
                                             true
                                         } else {
                                             touchState.mode = ActiveViewportTouchMode.CAMERA_ORBIT_OR_PAN
+                                            snapAnimJob?.cancel()
                                             val dx = event.x - touchState.prevX
                                             val dy = event.y - touchState.prevY
                                             if (currentIsPanMode) {
@@ -2383,9 +2602,7 @@ fun SceneView3DViewport(
                                                 }
                                             }
                                             cameraNode.transform = cameraManipulator.getTransform()
-                                            if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
-                                                projectedTick++
-                                            }
+                                            projectedTick++
                                             touchState.prevX = event.x
                                             touchState.prevY = event.y
                                             true
@@ -2394,6 +2611,7 @@ fun SceneView3DViewport(
                                         false
                                     }
                                 } else if (touchState.mode == ActiveViewportTouchMode.CAMERA_ORBIT_OR_PAN) {
+                                    snapAnimJob?.cancel()
                                     val dx = event.x - touchState.prevX
                                     val dy = event.y - touchState.prevY
                                     if (currentIsPanMode) {
@@ -2415,9 +2633,7 @@ fun SceneView3DViewport(
                                         }
                                     }
                                     cameraNode.transform = cameraManipulator.getTransform()
-                                    if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
-                                        projectedTick++
-                                    }
+                                    projectedTick++
                                     touchState.prevX = event.x
                                     touchState.prevY = event.y
                                     true
@@ -2637,7 +2853,7 @@ fun SceneView3DViewport(
                     if (touchState.mode == ActiveViewportTouchMode.NONE && !touchState.twoFingerUsed) {
                         val targetId = pickPartByRay(
                             cameraManipulator = cameraManipulator,
-                            cameraPreset = currentCameraPreset,
+                            fovDeg = currentActiveFovDeg,
                             vpW = currentViewportSize.width.toFloat(),
                             vpH = currentViewportSize.height.toFloat(),
                             screenX = motionEvent.x,
@@ -2656,7 +2872,7 @@ fun SceneView3DViewport(
                     if (!touchState.longPressTriggered) {
                         val tappedId = pickPartByRay(
                             cameraManipulator = cameraManipulator,
-                            cameraPreset = currentCameraPreset,
+                            fovDeg = currentActiveFovDeg,
                             vpW = currentViewportSize.width.toFloat(),
                             vpH = currentViewportSize.height.toFloat(),
                             screenX = motionEvent.x,
@@ -2674,7 +2890,7 @@ fun SceneView3DViewport(
                 onDoubleTap = { motionEvent, _ ->
                     val targetId = pickPartByRay(
                         cameraManipulator = cameraManipulator,
-                        cameraPreset = currentCameraPreset,
+                        fovDeg = currentActiveFovDeg,
                         vpW = currentViewportSize.width.toFloat(),
                         vpH = currentViewportSize.height.toFloat(),
                         screenX = motionEvent.x,
@@ -2693,9 +2909,14 @@ fun SceneView3DViewport(
                             projectedTick++
                         }
                     } else {
-                        cameraManipulator.resetToPreset(currentCameraPreset, currentMaxDimM, currentCenterY)
-                        cameraNode.transform = cameraManipulator.getTransform()
-                        projectedTick++
+                        snapCameraSmooth(
+                            targetPose = ViewCubeCameraPose(
+                                ViewCubeMath.HOME_YAW_RAD,
+                                ViewCubeMath.HOME_PITCH_RAD,
+                                ViewCubeMath.HOME_ROLL_RAD
+                            ),
+                            resetTargetAndDist = true
+                        )
                     }
                 }
             )
@@ -3256,6 +3477,9 @@ fun SceneView3DViewport(
             val choolMeasurer = rememberTextMeasurer()
             val choolFrameTick = projectedTick
             val choolBadgeLabelPrefix = stringResource(R.string.chool_wireframe_badge)
+            val halfLapBadgeLabel = stringResource(R.string.joinery_template_half_lap)
+            val dovetailBadgeLabel = stringResource(R.string.joinery_template_dovetail)
+            val dadoBadgeLabel = stringResource(R.string.joinery_template_dado)
 
             fun projectChoolPt(worldPos: Float3): Offset? {
                 return try {
@@ -3284,6 +3508,8 @@ fun SceneView3DViewport(
                     val lineColor = when {
                         isSelectedJoint -> Color(0xFFEA580C)
                         joint.jointType == ChoolJointType.MORTISE_TENON -> Color(0xFFD97706)
+                        joint.jointType == ChoolJointType.HALF_LAP -> Color(0xFF10B981)
+                        joint.jointType == ChoolJointType.DOVETAIL -> Color(0xFF8B5CF6)
                         else -> Color(0xFF0EA5E9)
                     }
 
@@ -3298,7 +3524,13 @@ fun SceneView3DViewport(
                         val dTxt = UnitConverter.format(joint.tenonDepthMm, unitSystem)
                         val wTxt = UnitConverter.format(joint.tenonWidthMm, unitSystem)
                         val tTxt = UnitConverter.format(joint.tenonThicknessMm, unitSystem)
-                        val badgeText = "$choolBadgeLabelPrefix $dTxt×$wTxt×$tTxt"
+                        val typePrefix = when (joint.jointType) {
+                            ChoolJointType.MORTISE_TENON -> choolBadgeLabelPrefix
+                            ChoolJointType.HALF_LAP -> halfLapBadgeLabel
+                            ChoolJointType.DOVETAIL -> dovetailBadgeLabel
+                            ChoolJointType.DADO_HOUSING -> dadoBadgeLabel
+                        }
+                        val badgeText = "$typePrefix $dTxt×$wTxt×$tTxt"
                         val measured = choolMeasurer.measure(
                             text = AnnotatedString(badgeText),
                             style = TextStyle(
@@ -3335,6 +3567,46 @@ fun SceneView3DViewport(
                     }
                 }
             }
+        }
+
+        // Interactive 3D ViewCube HUD synced in real-time with cameraManipulator
+        if (viewportSize.width > 10 && viewportSize.height > 10) {
+            @Suppress("UNUSED_VARIABLE")
+            val tickRead = projectedTick
+            val isCompactViewCube = with(density) { viewportSize.height.toDp() < 360.dp }
+            ViewCubeOverlay(
+                yawRad = cameraManipulator.yawRad,
+                pitchRad = cameraManipulator.pitchRad,
+                rollRad = cameraManipulator.rollRad,
+                isPerspectiveFov = usePerspectiveFov,
+                viewportTheme = viewportTheme,
+                compactMode = isCompactViewCube,
+                onSnapPose = { targetPose ->
+                    snapCameraSmooth(targetPose, resetTargetAndDist = false)
+                },
+                onResetHome = {
+                    snapCameraSmooth(
+                        targetPose = ViewCubeCameraPose(
+                            ViewCubeMath.HOME_YAW_RAD,
+                            ViewCubeMath.HOME_PITCH_RAD,
+                            ViewCubeMath.HOME_ROLL_RAD
+                        ),
+                        resetTargetAndDist = true
+                    )
+                },
+                onOrbitDelta = { dx, dy ->
+                    snapAnimJob?.cancel()
+                    cameraManipulator.orbitByScreenDelta(dx, dy)
+                    cameraNode.transform = cameraManipulator.getTransform()
+                    projectedTick++
+                },
+                onTogglePerspectiveFov = {
+                    toggleFovSmoothly(!usePerspectiveFov)
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = viewCubeTopPadding, end = 6.dp)
+            )
         }
 
         overlayContent()
@@ -3473,7 +3745,8 @@ private class MortiseNodeBinding(
     val rimNode: Node? = null,
     val joint: FrameChoolJoint,
     val mortisePart: WoodPart,
-    val localOffsetM: Float3
+    val localOffsetM: Float3,
+    val alwaysShowInSolid: Boolean = false
 )
 
 private fun addDashedSegment3D(
@@ -3617,6 +3890,143 @@ private fun buildWireframeBoxGeometry(
         .build(engine)
 }
 
+private fun dovetailCorners(
+    widthM: Float,
+    heightM: Float,
+    depthM: Float,
+    axis: ChoolCutAxis,
+    directionSign: Float,
+    neckScale: Float = 0.62f
+): Array<Float3> {
+    val hx = (widthM * 0.5f).coerceAtLeast(0.002f)
+    val hy = (heightM * 0.5f).coerceAtLeast(0.002f)
+    val hz = (depthM * 0.5f).coerceAtLeast(0.002f)
+    // Shoulder plane is at -directionSign * cutHalf, tip is at +directionSign * cutHalf
+    val isShoulderFirst = directionSign > 0f
+    val sStart = if (isShoulderFirst) neckScale else 1f
+    val sEnd = if (isShoulderFirst) 1f else neckScale
+    return when (axis) {
+        ChoolCutAxis.X -> arrayOf(
+            Float3(-hx, -hy * sStart, -hz), Float3(-hx, hy * sStart, -hz),
+            Float3(-hx, hy * sStart, hz), Float3(-hx, -hy * sStart, hz),
+            Float3(hx, -hy * sEnd, -hz), Float3(hx, hy * sEnd, -hz),
+            Float3(hx, hy * sEnd, hz), Float3(hx, -hy * sEnd, hz)
+        )
+        ChoolCutAxis.Y -> arrayOf(
+            Float3(-hx * sStart, -hy, -hz), Float3(hx * sStart, -hy, -hz),
+            Float3(hx * sStart, -hy, hz), Float3(-hx * sStart, -hy, hz),
+            Float3(-hx * sEnd, hy, -hz), Float3(hx * sEnd, hy, -hz),
+            Float3(hx * sEnd, hy, hz), Float3(-hx * sEnd, hy, hz)
+        )
+        ChoolCutAxis.Z -> arrayOf(
+            Float3(-hx * sStart, -hy, -hz), Float3(hx * sStart, -hy, -hz),
+            Float3(hx * sStart, hy, -hz), Float3(-hx * sStart, hy, -hz),
+            Float3(-hx * sEnd, -hy, hz), Float3(hx * sEnd, -hy, hz),
+            Float3(hx * sEnd, hy, hz), Float3(-hx * sEnd, hy, hz)
+        )
+    }
+}
+
+private fun buildDashedDovetailBoxGeometry(
+    engine: Engine,
+    widthM: Float,
+    heightM: Float,
+    depthM: Float,
+    axis: ChoolCutAxis,
+    directionSign: Float
+): Geometry {
+    val c = dovetailCorners(widthM, heightM, depthM, axis, directionSign)
+    val pairs = arrayOf(
+        0 to 1, 1 to 2, 2 to 3, 3 to 0,
+        4 to 5, 5 to 6, 6 to 7, 7 to 4,
+        0 to 4, 1 to 5, 2 to 6, 3 to 7
+    )
+    val vertices = ArrayList<Geometry.Vertex>(96)
+    val indices = ArrayList<Int>(96)
+    pairs.forEach { (i, j) ->
+        addDashedSegment3D(vertices, indices, c[i], c[j])
+    }
+    return Geometry.Builder(RenderableManager.PrimitiveType.LINES)
+        .vertices(vertices)
+        .indices(indices)
+        .build(engine)
+}
+
+private fun buildDovetailWireframeGeometry(
+    engine: Engine,
+    widthM: Float,
+    heightM: Float,
+    depthM: Float,
+    axis: ChoolCutAxis,
+    directionSign: Float
+): Geometry {
+    val c = dovetailCorners(widthM, heightM, depthM, axis, directionSign)
+    val vertices = c.map { Geometry.Vertex(position = it) }
+    val indices = listOf(
+        0, 1, 1, 2, 2, 3, 3, 0,
+        4, 5, 5, 6, 6, 7, 7, 4,
+        0, 4, 1, 5, 2, 6, 3, 7
+    )
+    return Geometry.Builder(RenderableManager.PrimitiveType.LINES)
+        .vertices(vertices)
+        .indices(indices)
+        .build(engine)
+}
+
+private fun buildDovetailWedgeGeometry(
+    engine: Engine,
+    widthM: Float,
+    heightM: Float,
+    depthM: Float,
+    axis: ChoolCutAxis,
+    directionSign: Float
+): Geometry {
+    val c = dovetailCorners(widthM, heightM, depthM, axis, directionSign)
+    val vertices = ArrayList<Geometry.Vertex>(24)
+    val indices = ArrayList<Int>(36)
+    val uv = Float2(0.5f, 0.5f)
+    val bodyCenter = Float3(0f, 0f, 0f)
+
+    fun addOutwardQuad(a: Float3, b: Float3, cPt: Float3, d: Float3) {
+        val e1 = b - a
+        val e2 = d - a
+        val cx = e1.y * e2.z - e1.z * e2.y
+        val cy = e1.z * e2.x - e1.x * e2.z
+        val cz = e1.x * e2.y - e1.y * e2.x
+        val quadCenter = (a + b + cPt + d) * 0.25f
+        val toOut = quadCenter - bodyCenter
+        val dot = cx * toOut.x + cy * toOut.y + cz * toOut.z
+        val flip = dot < 0f
+        val len = kotlin.math.sqrt(cx * cx + cy * cy + cz * cz).coerceAtLeast(1e-6f)
+        val n = if (flip) Float3(-cx / len, -cy / len, -cz / len) else Float3(cx / len, cy / len, cz / len)
+        val base = vertices.size
+        vertices.add(Geometry.Vertex(position = a, normal = n, uvCoordinate = uv))
+        vertices.add(Geometry.Vertex(position = b, normal = n, uvCoordinate = uv))
+        vertices.add(Geometry.Vertex(position = cPt, normal = n, uvCoordinate = uv))
+        vertices.add(Geometry.Vertex(position = d, normal = n, uvCoordinate = uv))
+        if (flip) {
+            indices.add(base); indices.add(base + 3); indices.add(base + 2)
+            indices.add(base); indices.add(base + 2); indices.add(base + 1)
+        } else {
+            indices.add(base); indices.add(base + 1); indices.add(base + 2)
+            indices.add(base); indices.add(base + 2); indices.add(base + 3)
+        }
+    }
+
+    // Caps + 4 side faces of prism
+    addOutwardQuad(c[0], c[1], c[2], c[3])
+    addOutwardQuad(c[4], c[5], c[6], c[7])
+    addOutwardQuad(c[0], c[1], c[5], c[4])
+    addOutwardQuad(c[1], c[2], c[6], c[5])
+    addOutwardQuad(c[2], c[3], c[7], c[6])
+    addOutwardQuad(c[3], c[0], c[4], c[7])
+
+    return Geometry.Builder(RenderableManager.PrimitiveType.TRIANGLES)
+        .vertices(vertices)
+        .indices(indices)
+        .build(engine)
+}
+
 private fun buildThickSelectionOutlineGeometry(
     engine: Engine,
     widthM: Float,
@@ -3678,6 +4088,245 @@ private fun buildThickSelectionOutlineGeometry(
         .vertices(vertices)
         .indices(indices)
         .build(engine)
+}
+
+private data class CarvedMortiseResult(
+    val outerGeometry: Geometry,
+    val cavityGeometry: Geometry?
+)
+
+private fun buildCarvedMortiseGeometries(
+    engine: Engine,
+    bodyW: Float,
+    bodyH: Float,
+    bodyD: Float,
+    bodyCenterMm: Vector3Mm,
+    incomingJoints: List<FrameChoolJoint>
+): CarvedMortiseResult {
+    data class FaceHole(val u0: Float, val u1: Float, val v0: Float, val v1: Float, val depthM: Float)
+    data class Rect2D(val u0: Float, val u1: Float, val v0: Float, val v1: Float)
+    data class FaceSpec(
+        val uDir: Float3,
+        val vDir: Float3,
+        val nDir: Float3,
+        val halfU: Float,
+        val halfV: Float,
+        val faceOffset: Float,
+        val inwardLimit: Float
+    )
+
+    val hx = (bodyW * 0.5f).coerceAtLeast(0.0025f)
+    val hy = (bodyH * 0.5f).coerceAtLeast(0.0025f)
+    val hz = (bodyD * 0.5f).coerceAtLeast(0.0025f)
+
+    // Face indices: 0=+Z, 1=-Z, 2=+X, 3=-X, 4=+Y, 5=-Y
+    val faces = arrayOf(
+        FaceSpec(Float3(1f, 0f, 0f), Float3(0f, 1f, 0f), Float3(0f, 0f, 1f), hx, hy, hz, bodyD),
+        FaceSpec(Float3(-1f, 0f, 0f), Float3(0f, 1f, 0f), Float3(0f, 0f, -1f), hx, hy, hz, bodyD),
+        FaceSpec(Float3(0f, 0f, -1f), Float3(0f, 1f, 0f), Float3(1f, 0f, 0f), hz, hy, hx, bodyW),
+        FaceSpec(Float3(0f, 0f, 1f), Float3(0f, 1f, 0f), Float3(-1f, 0f, 0f), hz, hy, hx, bodyW),
+        FaceSpec(Float3(1f, 0f, 0f), Float3(0f, 0f, -1f), Float3(0f, 1f, 0f), hx, hz, hy, bodyH),
+        FaceSpec(Float3(1f, 0f, 0f), Float3(0f, 0f, 1f), Float3(0f, -1f, 0f), hx, hz, hy, bodyH)
+    )
+
+    val holesByFace = Array(6) { mutableListOf<FaceHole>() }
+    val clr = 0.0005f // 0.5mm clearance around tenon inside carved mortise pocket
+
+    incomingJoints.forEach { joint ->
+        val rcx = ((joint.centerMm.x - bodyCenterMm.x) / 1000.0).toFloat()
+        val rcy = ((joint.centerMm.y - bodyCenterMm.y) / 1000.0).toFloat()
+        val rcz = ((joint.centerMm.z - bodyCenterMm.z) / 1000.0).toFloat()
+        val hsx = ((joint.sizeMm.x / 1000.0).toFloat() * 0.5f).coerceAtLeast(0.002f)
+        val hsy = ((joint.sizeMm.y / 1000.0).toFloat() * 0.5f).coerceAtLeast(0.002f)
+        val hsz = ((joint.sizeMm.z / 1000.0).toFloat() * 0.5f).coerceAtLeast(0.002f)
+
+        val faceIdx: Int
+        val uCenter: Float
+        val vCenter: Float
+        val hu: Float
+        val hv: Float
+        when (joint.cutAxis) {
+            ChoolCutAxis.Z -> {
+                faceIdx = if (joint.directionSign > 0f) 1 else 0
+                uCenter = if (faceIdx == 0) rcx else -rcx
+                vCenter = rcy
+                hu = hsx + clr
+                hv = hsy + clr
+            }
+            ChoolCutAxis.X -> {
+                faceIdx = if (joint.directionSign > 0f) 3 else 2
+                uCenter = if (faceIdx == 2) -rcz else rcz
+                vCenter = rcy
+                hu = hsz + clr
+                hv = hsy + clr
+            }
+            ChoolCutAxis.Y -> {
+                faceIdx = if (joint.directionSign > 0f) 5 else 4
+                uCenter = rcx
+                vCenter = if (faceIdx == 4) -rcz else rcz
+                hu = hsx + clr
+                hv = hsz + clr
+            }
+        }
+        val spec = faces[faceIdx]
+        val borderMargin = 0.0004f
+        val maxU = (spec.halfU - borderMargin).coerceAtLeast(0.001f)
+        val maxV = (spec.halfV - borderMargin).coerceAtLeast(0.001f)
+        val u0 = (uCenter - hu).coerceIn(-maxU, maxU)
+        val u1 = (uCenter + hu).coerceIn(-maxU, maxU)
+        val v0 = (vCenter - hv).coerceIn(-maxV, maxV)
+        val v1 = (vCenter + hv).coerceIn(-maxV, maxV)
+        val maxDepth = (spec.inwardLimit - 0.002f).coerceAtLeast(0.004f)
+        val depthM = ((joint.tenonDepthMm / 1000.0).toFloat() + 0.001f).coerceIn(0.004f, maxDepth)
+        if (u1 - u0 > 0.002f && v1 - v0 > 0.002f) {
+            holesByFace[faceIdx].add(FaceHole(u0, u1, v0, v1, depthM))
+        }
+    }
+
+    val outerVerts = ArrayList<Geometry.Vertex>(96)
+    val outerIdx = ArrayList<Int>(144)
+    val cavityVerts = ArrayList<Geometry.Vertex>(96)
+    val cavityIdx = ArrayList<Int>(144)
+
+    fun emitQuad(
+        verts: MutableList<Geometry.Vertex>,
+        idxs: MutableList<Int>,
+        center: Float3,
+        right: Float3,
+        up: Float3,
+        normal: Float3,
+        uv00: Float2,
+        uv01: Float2,
+        uv11: Float2,
+        uv10: Float2
+    ) {
+        val base = verts.size
+        verts.add(Geometry.Vertex(position = center - right - up, normal = normal, uvCoordinate = uv00))
+        verts.add(Geometry.Vertex(position = center - right + up, normal = normal, uvCoordinate = uv01))
+        verts.add(Geometry.Vertex(position = center + right + up, normal = normal, uvCoordinate = uv11))
+        verts.add(Geometry.Vertex(position = center + right - up, normal = normal, uvCoordinate = uv10))
+        idxs.add(base + 3); idxs.add(base + 1); idxs.add(base + 0)
+        idxs.add(base + 3); idxs.add(base + 2); idxs.add(base + 1)
+    }
+
+    for (f in 0 until 6) {
+        val spec = faces[f]
+        val holes = holesByFace[f]
+        var rects = listOf(Rect2D(-spec.halfU, spec.halfU, -spec.halfV, spec.halfV))
+        val eps = 0.0002f
+        holes.forEach { hole ->
+            val next = ArrayList<Rect2D>(rects.size + 4)
+            rects.forEach { r ->
+                if (hole.u1 <= r.u0 + eps || hole.u0 >= r.u1 - eps || hole.v1 <= r.v0 + eps || hole.v0 >= r.v1 - eps) {
+                    next.add(r)
+                } else {
+                    val cu0 = max(r.u0, hole.u0)
+                    val cu1 = min(r.u1, hole.u1)
+                    val cv0 = max(r.v0, hole.v0)
+                    val cv1 = min(r.v1, hole.v1)
+                    if (cu0 - r.u0 > 0.0003f) next.add(Rect2D(r.u0, cu0, r.v0, r.v1))
+                    if (r.u1 - cu1 > 0.0003f) next.add(Rect2D(cu1, r.u1, r.v0, r.v1))
+                    if (cu1 - cu0 > 0.0003f && cv0 - r.v0 > 0.0003f) next.add(Rect2D(cu0, cu1, r.v0, cv0))
+                    if (cu1 - cu0 > 0.0003f && r.v1 - cv1 > 0.0003f) next.add(Rect2D(cu0, cu1, cv1, r.v1))
+                }
+            }
+            rects = next
+        }
+
+        val invW = 1f / (2f * spec.halfU).coerceAtLeast(1e-4f)
+        val invH = 1f / (2f * spec.halfV).coerceAtLeast(1e-4f)
+        rects.forEach { r ->
+            val uMid = (r.u0 + r.u1) * 0.5f
+            val vMid = (r.v0 + r.v1) * 0.5f
+            val hu = (r.u1 - r.u0) * 0.5f
+            val hv = (r.v1 - r.v0) * 0.5f
+            val center = spec.uDir * uMid + spec.vDir * vMid + spec.nDir * spec.faceOffset
+            val tx0 = ((r.u0 + spec.halfU) * invW).coerceIn(0f, 1f)
+            val tx1 = ((r.u1 + spec.halfU) * invW).coerceIn(0f, 1f)
+            val ty0 = ((r.v0 + spec.halfV) * invH).coerceIn(0f, 1f)
+            val ty1 = ((r.v1 + spec.halfV) * invH).coerceIn(0f, 1f)
+            emitQuad(
+                outerVerts, outerIdx,
+                center = center,
+                right = spec.uDir * hu,
+                up = spec.vDir * hv,
+                normal = spec.nDir,
+                uv00 = Float2(tx0, ty0),
+                uv01 = Float2(tx0, ty1),
+                uv11 = Float2(tx1, ty1),
+                uv10 = Float2(tx1, ty0)
+            )
+        }
+
+        val flatUv = Float2(0.5f, 0.5f)
+        holes.forEach { hole ->
+            val uMid = (hole.u0 + hole.u1) * 0.5f
+            val vMid = (hole.v0 + hole.v1) * 0.5f
+            val hu = (hole.u1 - hole.u0) * 0.5f
+            val hv = (hole.v1 - hole.v0) * 0.5f
+            val halfD = hole.depthM * 0.5f
+            val midDepth = spec.faceOffset - halfD
+
+            // Pocket floor (facing +nDir out of hole)
+            emitQuad(
+                cavityVerts, cavityIdx,
+                center = spec.uDir * uMid + spec.vDir * vMid + spec.nDir * (spec.faceOffset - hole.depthM),
+                right = spec.uDir * hu,
+                up = spec.vDir * hv,
+                normal = spec.nDir,
+                uv00 = flatUv, uv01 = flatUv, uv11 = flatUv, uv10 = flatUv
+            )
+            // Left wall (u = u0, normal = +uDir; vDir x nDir == +uDir)
+            emitQuad(
+                cavityVerts, cavityIdx,
+                center = spec.uDir * hole.u0 + spec.vDir * vMid + spec.nDir * midDepth,
+                right = spec.vDir * hv,
+                up = spec.nDir * halfD,
+                normal = spec.uDir,
+                uv00 = flatUv, uv01 = flatUv, uv11 = flatUv, uv10 = flatUv
+            )
+            // Right wall (u = u1, normal = -uDir; nDir x vDir == -uDir)
+            emitQuad(
+                cavityVerts, cavityIdx,
+                center = spec.uDir * hole.u1 + spec.vDir * vMid + spec.nDir * midDepth,
+                right = spec.nDir * halfD,
+                up = spec.vDir * hv,
+                normal = -spec.uDir,
+                uv00 = flatUv, uv01 = flatUv, uv11 = flatUv, uv10 = flatUv
+            )
+            // Bottom wall (v = v0, normal = +vDir; nDir x uDir == +vDir)
+            emitQuad(
+                cavityVerts, cavityIdx,
+                center = spec.uDir * uMid + spec.vDir * hole.v0 + spec.nDir * midDepth,
+                right = spec.nDir * halfD,
+                up = spec.uDir * hu,
+                normal = spec.vDir,
+                uv00 = flatUv, uv01 = flatUv, uv11 = flatUv, uv10 = flatUv
+            )
+            // Top wall (v = v1, normal = -vDir; uDir x nDir == -vDir)
+            emitQuad(
+                cavityVerts, cavityIdx,
+                center = spec.uDir * uMid + spec.vDir * hole.v1 + spec.nDir * midDepth,
+                right = spec.uDir * hu,
+                up = spec.nDir * halfD,
+                normal = -spec.vDir,
+                uv00 = flatUv, uv01 = flatUv, uv11 = flatUv, uv10 = flatUv
+            )
+        }
+    }
+
+    val outerGeometry = Geometry.Builder(RenderableManager.PrimitiveType.TRIANGLES)
+        .vertices(outerVerts)
+        .indices(outerIdx)
+        .build(engine)
+    val cavityGeometry = if (cavityVerts.isNotEmpty()) {
+        Geometry.Builder(RenderableManager.PrimitiveType.TRIANGLES)
+            .vertices(cavityVerts)
+            .indices(cavityIdx)
+            .build(engine)
+    } else null
+
+    return CarvedMortiseResult(outerGeometry = outerGeometry, cavityGeometry = cavityGeometry)
 }
 
 private fun buildFloorGridGeometry(
@@ -3901,7 +4550,7 @@ private fun obbOverlapsScreenRectFallback(
 
 private fun pickPartByRay(
     cameraManipulator: WoodCraftCameraManipulator,
-    cameraPreset: CameraPreset,
+    fovDeg: Double,
     vpW: Float,
     vpH: Float,
     screenX: Float,
@@ -3911,20 +4560,11 @@ private fun pickPartByRay(
 ): String? {
     if (bindings.isEmpty() || vpW <= 10f || vpH <= 10f) return null
     val eye = cameraManipulator.eyeWorldPos()
-    val toTarget = cameraManipulator.target - eye
-    val toTargetLen = sqrt(toTarget.x * toTarget.x + toTarget.y * toTarget.y + toTarget.z * toTarget.z)
-    if (toTargetLen < 1e-5f) return null
-    val forward = Float3(toTarget.x / toTargetLen, toTarget.y / toTargetLen, toTarget.z / toTargetLen)
-    val rawRight = cross(forward, Float3(0f, 1f, 0f))
-    val rightLen = sqrt(rawRight.x * rawRight.x + rawRight.y * rawRight.y + rawRight.z * rawRight.z)
-    val right = if (rightLen < 1e-4f) {
-        Float3(1f, 0f, 0f)
-    } else {
-        Float3(rawRight.x / rightLen, rawRight.y / rightLen, rawRight.z / rightLen)
-    }
-    val camUp = normalize(cross(right, forward))
+    val b = cameraManipulator.basis()
+    val forward = Float3(-b.forwardToEye.x, -b.forwardToEye.y, -b.forwardToEye.z)
+    val right = Float3(b.right.x, b.right.y, b.right.z)
+    val camUp = Float3(b.up.x, b.up.y, b.up.z)
 
-    val fovDeg = if (cameraPreset == CameraPreset.PERSPECTIVE) 52.0 else 28.0
     val halfH = tan(Math.toRadians(fovDeg * 0.5)).toFloat()
     val halfW = halfH * (vpW / vpH)
     val ndcX = (screenX / vpW) * 2f - 1f

@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.bilal.woodworks.domain.model.JoineryConnectMode
+import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -43,7 +45,9 @@ data class AppSettings(
     val viewerShowAllDimensions: Boolean = true,
     val viewerTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
     val viewerLightingBrightness: Float = 1.0f,
-    val viewerCameraSensitivity: Float = 1.0f
+    val viewerCameraSensitivity: Float = 1.0f,
+    val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
+    val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -66,6 +70,8 @@ class SettingsDataStore(private val context: Context) {
         val VIEWER_THEME = stringPreferencesKey("viewer_theme")
         val VIEWER_LIGHTING_BRIGHTNESS = floatPreferencesKey("viewer_lighting_brightness")
         val VIEWER_CAMERA_SENSITIVITY = floatPreferencesKey("viewer_camera_sensitivity")
+        val JOINERY_CONNECT_MODE = stringPreferencesKey("joinery_connect_mode")
+        val DEFAULT_JOINERY_TEMPLATE = stringPreferencesKey("default_joinery_template")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -90,7 +96,13 @@ class SettingsDataStore(private val context: Context) {
             viewerTheme = prefs[Keys.VIEWER_THEME]?.let { runCatching { ViewportTheme.valueOf(it) }.getOrNull() }
                 ?: ViewportTheme.WARM_STUDIO,
             viewerLightingBrightness = (prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] ?: 1.0f).coerceIn(0.6f, 1.5f),
-            viewerCameraSensitivity = (prefs[Keys.VIEWER_CAMERA_SENSITIVITY] ?: 1.0f).coerceIn(0.5f, 1.8f)
+            viewerCameraSensitivity = (prefs[Keys.VIEWER_CAMERA_SENSITIVITY] ?: 1.0f).coerceIn(0.5f, 1.8f),
+            joineryConnectMode = prefs[Keys.JOINERY_CONNECT_MODE]?.let {
+                runCatching { JoineryConnectMode.valueOf(it) }.getOrNull()
+            } ?: JoineryConnectMode.AUTO_SMART,
+            defaultJoineryTemplate = prefs[Keys.DEFAULT_JOINERY_TEMPLATE]?.let {
+                runCatching { JoineryPresetTemplate.valueOf(it) }.getOrNull()
+            } ?: JoineryPresetTemplate.AUTO_SMART
         )
     }
 
@@ -130,6 +142,14 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun setJoineryConnectMode(mode: JoineryConnectMode) {
+        context.dataStore.edit { it[Keys.JOINERY_CONNECT_MODE] = mode.name }
+    }
+
+    suspend fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
+        context.dataStore.edit { it[Keys.DEFAULT_JOINERY_TEMPLATE] = template.name }
+    }
+
     suspend fun updateShopProfile(
         shopName: String,
         shopPhone: String,
@@ -167,6 +187,8 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.VIEWER_THEME] = settings.viewerTheme.name
             prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] = settings.viewerLightingBrightness
             prefs[Keys.VIEWER_CAMERA_SENSITIVITY] = settings.viewerCameraSensitivity
+            prefs[Keys.JOINERY_CONNECT_MODE] = settings.joineryConnectMode.name
+            prefs[Keys.DEFAULT_JOINERY_TEMPLATE] = settings.defaultJoineryTemplate.name
         }
     }
 }

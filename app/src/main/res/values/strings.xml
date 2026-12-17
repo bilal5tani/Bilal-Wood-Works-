@@ -469,7 +469,7 @@
     <string name="cat_pvc_trim">PVC &amp; Gola</string>
     <string name="cat_glass_jali">Glass / Jali</string>
     <string name="cat_blocks_hw">Blocks &amp; HW</string>
-    <string name="empty_scratch_hint">Blank Studio Canvas — pick any material or shape tool below to start building</string>
+    <string name="empty_scratch_hint">Blank Studio Canvas — tap + to pick wood, sheets, or parts</string>
     <string name="select_part_to_modify">Tap any part in 3D or switch to Create to add materials</string>
     <string name="open_in_scratch_studio">3D Studio</string>
     <string name="rotate_part_hint">Use 90° flips, 5°/10° steppers, or slider below while orbiting in 3D</string>
@@ -626,4 +626,59 @@
     <string name="cut_grain_status_horizontal">Grain: Horizontal (Across Width)</string>
     <string name="cut_grain_status_auto">Grain: Auto (Free 90°)</string>
     <string name="cut_grain_sheet_axis_legend">Sheet grain runs lengthwise (8 ft horizontal)</string>
+
+    <!-- Chool (Tenon) & Hole (Mortise) Joinery Setup & Modes -->
+    <string name="joinery_connect_mode_label">Chool Joinery Mode</string>
+    <string name="joinery_mode_auto_smart">Auto Smart Connect</string>
+    <string name="joinery_mode_auto_smart_desc">Automatically cut Chool &amp; Hole when wood pieces meet</string>
+    <string name="joinery_mode_manual">Manual (Ask on Attach)</string>
+    <string name="joinery_mode_manual_desc">Ask which piece gets Chool and which gets Hole</string>
+    <string name="joinery_auto_connect_all_btn">Apply Preset to Touching Parts</string>
+    <string name="joinery_preset_template_label">Preset Joint Template</string>
+    <string name="joinery_template_auto_smart">Auto Smart</string>
+    <string name="joinery_template_mortise_tenon">Mortise &amp; Tenon</string>
+    <string name="joinery_template_half_lap">Half-Lap</string>
+    <string name="joinery_template_dovetail">Dovetail</string>
+    <string name="joinery_template_dado">Dado Housing</string>
+    <string name="joinery_template_auto_smart_desc">Auto picks Mortise &amp; Tenon for solid wood and Dado for boards</string>
+    <string name="joinery_template_mortise_tenon_desc">Stepped Chool tenon locked inside carved mortise pocket</string>
+    <string name="joinery_template_half_lap_desc">50%% stepped overlapping lap joint for flush frame corners</string>
+    <string name="joinery_template_dovetail_desc">Flared interlocking dovetail wedge resists pulling apart</string>
+    <string name="joinery_template_dado_desc">Groove &amp; tongue housing cut for sheet panels and shelves</string>
+    <string name="chool_setup_dialog_title">Smart Connect Joint Setup</string>
+    <string name="chool_setup_dialog_subtitle">Select preset joint template and which piece carries the male vs pocket side:</string>
+    <string name="chool_option_tenon_on_to_hole_in">%1$s → Pocket in %2$s</string>
+    <string name="chool_option_plain_butt">Plain Butt Joint (No Joint Cut)</string>
+    <string name="chool_inspector_section_title">Smart Joinery Setup</string>
+    <string name="chool_swap_btn">Swap ↔</string>
+    <string name="chool_setup_btn">Setup</string>
+    <string name="chool_peek_open_btn">Peek Joint</string>
+    <string name="chool_peek_close_btn">Fit Back</string>
+    <string name="chool_pair_active_badge">%1$s (%2$s → %3$s)</string>
+    <string name="chool_pair_butt_badge">Plain Butt: %1$s + %2$s</string>
+    <string name="chool_pair_unassigned_badge">Touching %1$s (No joint yet)</string>
+    <string name="chool_no_touching_hint">Move or attach this wood piece against another piece to cut a joint</string>
+
+    <!-- ViewCube Camera HUD -->
+    <string name="view_back">Back</string>
+    <string name="viewcube_face_top">TOP</string>
+    <string name="viewcube_face_bottom">BOT</string>
+    <string name="viewcube_face_front">FRONT</string>
+    <string name="viewcube_face_back">BACK</string>
+    <string name="viewcube_face_left">LEFT</string>
+    <string name="viewcube_face_right">RIGHT</string>
+    <string name="viewcube_home_desc">Reset to Home 3D View</string>
+    <string name="viewcube_mode_ortho">3D Ortho</string>
+    <string name="viewcube_mode_persp">Persp</string>
+    <string name="viewcube_toggle_fov_desc">Toggle Perspective or Orthographic 3D projection</string>
+
+    <!-- Viewport Declutter, Up-Arrow Handle, + Wood Sheet & Tray Indicators -->
+    <string name="menu_more_actions">More actions</string>
+    <string name="open_modifier_sheet_desc">Open modifier sheet</string>
+    <string name="open_modifier_handle_label">Modify</string>
+    <string name="add_wood_sheet_desc">Add wood or sheet</string>
+    <string name="close_wood_sheet_desc">Close wood picker</string>
+    <string name="studio_workspace_mode_label">Studio Workspace Mode</string>
+    <string name="scroll_tray_left">Scroll tools left</string>
+    <string name="scroll_tray_right">Scroll tools right</string>
 </resources>

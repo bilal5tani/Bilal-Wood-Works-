@@ -565,6 +565,36 @@ enum class CarpenterJoinSide {
 }
 
 @Serializable
+enum class JoineryConnectMode {
+    AUTO_SMART,
+    MANUAL
+}
+
+@Serializable
+enum class JoineryPresetTemplate {
+    AUTO_SMART,
+    MORTISE_TENON,
+    HALF_LAP,
+    DOVETAIL,
+    DADO_HOUSING
+}
+
+@Serializable
+enum class ChoolJointOverrideMode {
+    CHOOL_AND_HOLE,
+    PLAIN_BUTT
+}
+
+@Serializable
+data class ChoolJointAssignment(
+    val id: String,
+    val tenonPartId: String,
+    val mortisePartId: String,
+    val mode: ChoolJointOverrideMode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
+    val template: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
+)
+
+@Serializable
 data class DesignModel(
     val id: String,
     val title: String,
@@ -581,6 +611,7 @@ data class DesignModel(
     val partColorOverrides: Map<String, Long> = emptyMap(),
     val partFinishOverrides: Map<String, String> = emptyMap(),
     val hardwareAttachments: List<PartHardwareAttachment> = emptyList(),
+    val choolJointAssignments: List<ChoolJointAssignment> = emptyList(),
     val isAiEstimate: Boolean = false,
     val completedCutKeys: Set<String> = emptySet(),
     val autoRotateCutting: Boolean = false

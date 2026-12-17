@@ -71,6 +71,14 @@ class MainViewModel(
         viewModelScope.launch { settingsStore.setDefaultUnit(unit) }
     }
 
+    fun setJoineryConnectMode(mode: JoineryConnectMode) {
+        viewModelScope.launch { settingsStore.setJoineryConnectMode(mode) }
+    }
+
+    fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
+        viewModelScope.launch { settingsStore.setDefaultJoineryTemplate(template) }
+    }
+
     fun updateShopProfile(
         name: String,
         phone: String,
@@ -276,7 +284,8 @@ enum class CameraPreset {
     LEFT,
     RIGHT,
     BOTTOM,
-    FRONT
+    FRONT,
+    BACK
 }
 
 data class EditorUiState(
@@ -320,7 +329,10 @@ data class EditorUiState(
     val viewerCameraSensitivity: Float = 1.0f,
     val solidWoodStockLengthFt: Int = 0,
     val isSimpleCarpenterMode: Boolean = true,
-    val tapeStepMm: Double = 25.4
+    val tapeStepMm: Double = 25.4,
+    val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
+    val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    val pendingChoolAttachPair: TouchJoinCandidate? = null
 )
 
 class EditorViewModel(
@@ -356,7 +368,10 @@ class EditorViewModel(
                         viewerShowAxes = s.viewerShowAxes,
                         viewerTheme = s.viewerTheme,
                         viewerLightingBrightness = s.viewerLightingBrightness,
-                        viewerCameraSensitivity = s.viewerCameraSensitivity
+                        viewerCameraSensitivity = s.viewerCameraSensitivity,
+                        joineryConnectMode = s.joineryConnectMode,
+                        defaultJoineryTemplate = s.defaultJoineryTemplate,
+                        pendingChoolAttachPair = if (s.joineryConnectMode == JoineryConnectMode.AUTO_SMART) null else it.pendingChoolAttachPair
                     )
                 }
             }
@@ -1041,7 +1056,11 @@ class EditorViewModel(
         val current = _state.value.design ?: return
         val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
         else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
-        handleOutcome(FreeDesignEngine.movePartTo(targetDesign, partId, xMm, yMm, zMm, shopRules.value))
+        val outcome = FreeDesignEngine.movePartTo(targetDesign, partId, xMm, yMm, zMm, shopRules.value)
+        handleOutcome(outcome)
+        if (outcome is ResizeOutcome.Success) {
+            maybePromptAttachChool(outcome.updatedDesign, partId)
+        }
     }
 
     fun updateFreePartGeometry(
@@ -1081,12 +1100,20 @@ class EditorViewModel(
 
     fun nudgeFreePart(partId: String, dxMm: Double = 0.0, dyMm: Double = 0.0, dzMm: Double = 0.0) {
         val current = _state.value.design ?: return
-        handleOutcome(FreeDesignEngine.nudgePartPosition(current, partId, dxMm, dyMm, dzMm, shopRules.value))
+        val outcome = FreeDesignEngine.nudgePartPosition(current, partId, dxMm, dyMm, dzMm, shopRules.value)
+        handleOutcome(outcome)
+        if (outcome is ResizeOutcome.Success) {
+            maybePromptAttachChool(outcome.updatedDesign, partId)
+        }
     }
 
     fun snapFreePart(partId: String, target: SnapTarget) {
         val current = _state.value.design ?: return
-        handleOutcome(FreeDesignEngine.snapPart(current, partId, target, shopRules.value))
+        val outcome = FreeDesignEngine.snapPart(current, partId, target, shopRules.value)
+        handleOutcome(outcome)
+        if (outcome is ResizeOutcome.Success && target != SnapTarget.FLOOR) {
+            maybePromptAttachChool(outcome.updatedDesign, partId)
+        }
     }
 
     fun duplicateFreePart(partId: String) {
@@ -1265,7 +1292,10 @@ class EditorViewModel(
         )
         handleOutcome(outcome)
         if (outcome is ResizeOutcome.Success && addedId != null) {
-            _state.update { it.copy(selectedPartId = addedId) }
+            _state.update { it.copy(selectedPartId = addedId, selectedPartIds = setOf(addedId)) }
+            if (joinSide != CarpenterJoinSide.ON_FLOOR) {
+                maybePromptAttachChool(outcome.updatedDesign, addedId)
+            }
         }
     }
 
@@ -1277,15 +1307,126 @@ class EditorViewModel(
         val current = _state.value.design ?: return
         val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
         else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
-        handleOutcome(
-            FreeDesignEngine.joinPartToAnchor(
-                design = targetDesign,
-                partId = partId,
-                anchorPartId = anchorPartId,
-                joinSide = joinSide,
-                rules = shopRules.value
-            )
+        val outcome = FreeDesignEngine.joinPartToAnchor(
+            design = targetDesign,
+            partId = partId,
+            anchorPartId = anchorPartId,
+            joinSide = joinSide,
+            rules = shopRules.value
         )
+        handleOutcome(outcome)
+        if (outcome is ResizeOutcome.Success && joinSide != CarpenterJoinSide.ON_FLOOR) {
+            maybePromptAttachChool(outcome.updatedDesign, partId)
+        }
+    }
+
+    fun setJoineryConnectMode(mode: JoineryConnectMode) {
+        _state.update {
+            it.copy(
+                joineryConnectMode = mode,
+                pendingChoolAttachPair = if (mode == JoineryConnectMode.AUTO_SMART) null else it.pendingChoolAttachPair
+            )
+        }
+        viewModelScope.launch { repository.setJoineryConnectMode(mode) }
+    }
+
+    fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
+        _state.update { it.copy(defaultJoineryTemplate = template) }
+        viewModelScope.launch { repository.setDefaultJoineryTemplate(template) }
+    }
+
+    fun toggleChoolPeek() {
+        _state.update {
+            it.copy(explodedFactor = if (it.explodedFactor < 0.05f) 0.22f else 0f)
+        }
+    }
+
+    fun assignChoolJoint(
+        tenonPartId: String,
+        mortisePartId: String,
+        mode: ChoolJointOverrideMode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
+        template: JoineryPresetTemplate = _state.value.defaultJoineryTemplate
+    ) {
+        val current = _state.value.design ?: return
+        if (tenonPartId == mortisePartId) return
+        val canonKey = FrameJoineryEngine.canonicalPairKey(tenonPartId, mortisePartId)
+        val filtered = current.choolJointAssignments.filterNot {
+            FrameJoineryEngine.canonicalPairKey(it.tenonPartId, it.mortisePartId) == canonKey
+        }
+        val entry = ChoolJointAssignment(
+            id = "assign_$canonKey",
+            tenonPartId = tenonPartId,
+            mortisePartId = mortisePartId,
+            mode = mode,
+            template = template
+        )
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            current.copy(choolJointAssignments = filtered + entry)
+        )
+        applyMutation(rebuilt)
+        _state.update { it.copy(pendingChoolAttachPair = null) }
+    }
+
+    fun swapChoolJoint(tenonPartId: String, mortisePartId: String) {
+        val current = _state.value.design
+        val canonKey = FrameJoineryEngine.canonicalPairKey(tenonPartId, mortisePartId)
+        val existingTemplate = current?.choolJointAssignments?.firstOrNull {
+            FrameJoineryEngine.canonicalPairKey(it.tenonPartId, it.mortisePartId) == canonKey
+        }?.template ?: _state.value.defaultJoineryTemplate
+        assignChoolJoint(
+            tenonPartId = mortisePartId,
+            mortisePartId = tenonPartId,
+            mode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
+            template = existingTemplate
+        )
+    }
+
+    fun autoConnectAllTouchingChools() {
+        val current = _state.value.design ?: return
+        val activeTemplate = _state.value.defaultJoineryTemplate
+        val existingByPair = current.choolJointAssignments.associateBy {
+            FrameJoineryEngine.canonicalPairKey(it.tenonPartId, it.mortisePartId)
+        }.toMutableMap()
+        val candidates = FrameJoineryEngine.findAttachedJoinCandidates(current)
+        candidates.forEach { c ->
+            val key = FrameJoineryEngine.canonicalPairKey(c.partA.id, c.partB.id)
+            val prev = existingByPair[key]
+            if (prev == null) {
+                existingByPair[key] = ChoolJointAssignment(
+                    id = "assign_$key",
+                    tenonPartId = c.suggestedTenonPartId,
+                    mortisePartId = c.suggestedMortisePartId,
+                    mode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
+                    template = activeTemplate
+                )
+            } else if (prev.mode != ChoolJointOverrideMode.PLAIN_BUTT) {
+                existingByPair[key] = prev.copy(template = activeTemplate)
+            }
+        }
+        val rebuilt = DesignTemplateGenerator.rebuildDesign(
+            current.copy(choolJointAssignments = existingByPair.values.toList())
+        )
+        applyMutation(rebuilt)
+        _state.update { it.copy(pendingChoolAttachPair = null) }
+    }
+
+    fun dismissPendingChoolAttach() {
+        _state.update { it.copy(pendingChoolAttachPair = null) }
+    }
+
+    fun openChoolAttachPromptForCandidate(candidate: TouchJoinCandidate) {
+        _state.update { it.copy(pendingChoolAttachPair = candidate) }
+    }
+
+    private fun maybePromptAttachChool(updatedDesign: DesignModel, focusPartId: String) {
+        if (_state.value.joineryConnectMode != JoineryConnectMode.MANUAL) return
+        if (updatedDesign.spec !is ProductSpec.CustomSpec) return
+        val unassigned = FrameJoineryEngine.findAttachedJoinCandidates(updatedDesign, focusPartId)
+            .filter { it.existingAssignment == null }
+        val next = unassigned.firstOrNull { it.involvesSolidWood } ?: unassigned.firstOrNull()
+        if (next != null) {
+            _state.update { it.copy(pendingChoolAttachPair = next) }
+        }
     }
 
     fun addEvenShelvesInside(count: Int) {

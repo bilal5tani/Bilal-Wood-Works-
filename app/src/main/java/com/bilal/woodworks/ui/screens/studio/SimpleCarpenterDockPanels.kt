@@ -31,6 +31,7 @@ import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.components.EdgeBandingSelectorCard
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.components.MaterialColorSelectorBlock
+import com.bilal.woodworks.ui.components.SelectedPartChoolJoineryCard
 import com.bilal.woodworks.ui.components.UnitDimensionInput
 import com.bilal.woodworks.ui.components.UnitSelectorRow
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
@@ -304,6 +305,19 @@ fun SimpleCarpenterJoinTab(
                     Text(stringResource(labelRes), maxLines = 1, softWrap = false)
                 }
             }
+        }
+
+        uiState.design?.let { currentDesign ->
+            SelectedPartChoolJoineryCard(
+                design = currentDesign,
+                selectedPart = selectedPart,
+                joineryConnectMode = uiState.joineryConnectMode,
+                isPeekActive = uiState.explodedFactor > 0.05f,
+                onTogglePeek = { viewModel.toggleChoolPeek() },
+                onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
+                onSetPlainButt = { idA, idB -> viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT) },
+                onOpenSetupDialog = { cand -> viewModel.openChoolAttachPromptForCandidate(cand) }
+            )
         }
 
         HorizontalDivider()

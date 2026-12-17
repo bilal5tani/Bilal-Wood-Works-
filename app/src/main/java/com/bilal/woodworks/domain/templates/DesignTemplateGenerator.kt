@@ -155,6 +155,11 @@ object DesignTemplateGenerator {
         }
         val validPartIds = finalParts.mapTo(HashSet()) { it.id }
         val validAttachments = design.hardwareAttachments.filter { it.partId in validPartIds && it.quantity > 0 }
+        val validChoolAssignments = design.choolJointAssignments.filter {
+            it.tenonPartId in validPartIds &&
+                it.mortisePartId in validPartIds &&
+                it.tenonPartId != it.mortisePartId
+        }
         val hardware = HardwareCalculator.calculateHardware(
             spec = design.spec,
             parts = finalParts,
@@ -164,7 +169,8 @@ object DesignTemplateGenerator {
         return design.copy(
             parts = finalParts,
             hardwareItems = hardware,
-            hardwareAttachments = validAttachments
+            hardwareAttachments = validAttachments,
+            choolJointAssignments = validChoolAssignments
         )
     }
 

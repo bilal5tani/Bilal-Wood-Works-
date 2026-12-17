@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.ViewportTheme
+import com.bilal.woodworks.domain.model.JoineryConnectMode
+import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.ProductSpec
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
@@ -38,7 +40,11 @@ fun ViewerSettingsBottomSheet(
     onSetCameraSensitivity: (Float) -> Unit,
     onToggleSnapEnabled: (Boolean) -> Unit,
     onSetSnapGridMm: (Double) -> Unit,
-    onResetView: () -> Unit
+    onResetView: () -> Unit,
+    onSetJoineryConnectMode: (JoineryConnectMode) -> Unit = {},
+    onSetDefaultJoineryTemplate: (JoineryPresetTemplate) -> Unit = {},
+    onAutoConnectTouchingChools: (() -> Unit)? = null,
+    onSetSimpleCarpenterMode: ((Boolean) -> Unit)? = null
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -89,6 +95,43 @@ fun ViewerSettingsBottomSheet(
                 compactPills = true,
                 modifier = Modifier.testTag("viewer_settings_unit_selector")
             )
+
+            if (onSetSimpleCarpenterMode != null) {
+                HorizontalDivider()
+                Text(
+                    text = stringResource(R.string.studio_workspace_mode_label),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_studio_mode_toggle"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = uiState.isSimpleCarpenterMode,
+                        onClick = { onSetSimpleCarpenterMode(true) },
+                        leadingIcon = if (uiState.isSimpleCarpenterMode) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        label = { Text(stringResource(R.string.mode_simple_carpenter), maxLines = 1, softWrap = false) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_mode_simple")
+                    )
+                    FilterChip(
+                        selected = !uiState.isSimpleCarpenterMode,
+                        onClick = { onSetSimpleCarpenterMode(false) },
+                        leadingIcon = if (!uiState.isSimpleCarpenterMode) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        label = { Text(stringResource(R.string.mode_pro_3d), maxLines = 1, softWrap = false) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_mode_pro")
+                    )
+                }
+            }
 
             HorizontalDivider()
 
@@ -239,6 +282,17 @@ fun ViewerSettingsBottomSheet(
                     )
                 }
             }
+
+            HorizontalDivider()
+
+            // Smart Connect Mode & Preset Joint Templates
+            JoineryConnectModeSelector(
+                selectedMode = uiState.joineryConnectMode,
+                onSelectMode = onSetJoineryConnectMode,
+                selectedTemplate = uiState.defaultJoineryTemplate,
+                onSelectTemplate = onSetDefaultJoineryTemplate,
+                onAutoConnectAllTouching = onAutoConnectTouchingChools
+            )
 
             HorizontalDivider()
 

@@ -8,6 +8,8 @@ import com.bilal.woodworks.data.local.prefs.ViewportTheme
 import com.bilal.woodworks.domain.calc.CostBreakdown
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.DesignModel
+import com.bilal.woodworks.domain.model.JoineryConnectMode
+import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.ShopRule
 import com.bilal.woodworks.domain.units.UnitSystem
 import kotlinx.coroutines.flow.Flow
@@ -69,6 +71,14 @@ class WoodCraftRepository(
 
     suspend fun setDefaultUnit(unit: UnitSystem) {
         settingsStore.setDefaultUnit(unit)
+    }
+
+    suspend fun setJoineryConnectMode(mode: JoineryConnectMode) {
+        settingsStore.setJoineryConnectMode(mode)
+    }
+
+    suspend fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
+        settingsStore.setDefaultJoineryTemplate(template)
     }
 
     suspend fun updateViewerSettings(

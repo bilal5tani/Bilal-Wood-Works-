@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -22,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -35,8 +37,8 @@ import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
-import com.bilal.woodworks.ui.viewmodel.CameraPreset
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -229,26 +231,22 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     isFullScreen: Boolean,
     showFullScreenToggle: Boolean,
     showFullscreenUndoRedo: Boolean,
+    showSettingsButton: Boolean = true,
     isModifierSheetOpen: Boolean,
     onToggleModifierSheet: () -> Unit,
     onSelectOrbitTool: () -> Unit,
     onTogglePanMode: () -> Unit,
     onToggleMultiSelectMode: () -> Unit,
     onToggleTransformGizmoMode: () -> Unit,
-    onToggleMovePartMode: () -> Unit,
-    onToggleEdgeEditMode: () -> Unit,
-    onToggleRotatePartMode: () -> Unit,
     onToggleWireframeMode: () -> Unit,
     onToggleDoorsOpen: () -> Unit,
     onToggleGrid: () -> Unit,
     onToggleDimensions: () -> Unit,
-    onSelectCameraPreset: (CameraPreset) -> Unit,
     isMaterialDrawerOpen: Boolean,
     onToggleMaterialDrawer: () -> Unit,
     isHardwareDrawerOpen: Boolean,
     onToggleHardwareDrawer: () -> Unit,
     onZoomSelectedPart: () -> Unit,
-    onResetView: () -> Unit,
     onCaptureSnapshot: () -> Unit,
     onExplodedChange: (Float) -> Unit,
     onDuplicateSelection: () -> Unit,
@@ -267,8 +265,10 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     }
     val hasSelection = effectiveSelectedIds.isNotEmpty()
     val isGroupMulti = effectiveSelectedIds.size > 1
-    var isCameraViewsExpanded by remember { mutableStateOf(false) }
     var isExplodedSliderExpanded by remember { mutableStateOf(false) }
+    val trayScrollState = rememberScrollState()
+    val trayScope = rememberCoroutineScope()
+    val traySurfaceColor = MaterialTheme.colorScheme.surface
 
     val isOrbitActive = !uiState.isTransformGizmoMode &&
         !uiState.isMovePartMode &&
@@ -282,9 +282,9 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
             .align(Alignment.TopCenter)
             .fillMaxWidth()
     ) {
-        // 1. TOP EMBEDDED TOOLS TRAY (contains all tools)
+        // 1. TOP EMBEDDED TOOLS TRAY (contains all tools + scroll edge fade arrows)
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            color = traySurfaceColor.copy(alpha = 0.94f),
             shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
             tonalElevation = 5.dp,
             shadowElevation = 3.dp,
@@ -293,72 +293,49 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                 .fillMaxWidth()
                 .testTag("viewer_top_tools_tray")
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ViewerTooltipIconToggleButton(
-                    checked = isOrbitActive,
-                    onCheckedChange = { onSelectOrbitTool() },
-                    icon = Icons.Default.Cached,
-                    contentDescription = stringResource(R.string.tool_orbit_cam),
-                    tooltipText = stringResource(R.string.tooltip_orbit_cam),
-                    testTagName = "tray_orbit_btn"
-                )
-                ViewerTooltipIconToggleButton(
-                    checked = uiState.isPanMode,
-                    onCheckedChange = { onTogglePanMode() },
-                    icon = Icons.Default.PanTool,
-                    contentDescription = stringResource(R.string.tool_pan),
-                    tooltipText = stringResource(R.string.tooltip_pan),
-                    testTagName = "top_pan_btn"
-                )
-                ViewerTooltipIconToggleButton(
-                    checked = uiState.isMultiSelectMode,
-                    onCheckedChange = { onToggleMultiSelectMode() },
-                    icon = Icons.Default.SelectAll,
-                    contentDescription = stringResource(R.string.tool_multi_select),
-                    tooltipText = stringResource(R.string.tooltip_multi_select),
-                    testTagName = "viewer_multiselect_btn"
-                )
-                ViewerTooltipIconToggleButton(
-                    checked = uiState.isTransformGizmoMode,
-                    onCheckedChange = { onToggleTransformGizmoMode() },
-                    icon = Icons.Default.Transform,
-                    contentDescription = stringResource(R.string.tool_universal_gizmo),
-                    tooltipText = stringResource(R.string.tooltip_universal_gizmo),
-                    testTagName = "viewer_universal_gizmo_btn"
-                )
-                ViewerTooltipIconToggleButton(
-                    checked = uiState.isMovePartMode,
-                    onCheckedChange = { onToggleMovePartMode() },
-                    icon = Icons.Default.ControlCamera,
-                    contentDescription = stringResource(R.string.tool_move),
-                    tooltipText = stringResource(R.string.tooltip_move),
-                    testTagName = "toggle_move_part_btn"
-                )
-                ViewerTooltipIconToggleButton(
-                    checked = uiState.isEdgeEditMode,
-                    onCheckedChange = { onToggleEdgeEditMode() },
-                    icon = Icons.Default.OpenInFull,
-                    contentDescription = stringResource(R.string.tool_scale),
-                    tooltipText = stringResource(R.string.tooltip_scale),
-                    testTagName = "toggle_edge_edit_btn"
-                )
-                ViewerTooltipIconToggleButton(
-                    checked = uiState.isRotatePartMode,
-                    onCheckedChange = { onToggleRotatePartMode() },
-                    icon = Icons.Default.RotateRight,
-                    contentDescription = stringResource(R.string.tool_rotate),
-                    tooltipText = stringResource(R.string.tooltip_rotate),
-                    testTagName = "tray_rotate_part_btn"
-                )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(trayScrollState)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ViewerTooltipIconToggleButton(
+                        checked = isOrbitActive,
+                        onCheckedChange = { onSelectOrbitTool() },
+                        icon = Icons.Default.Cached,
+                        contentDescription = stringResource(R.string.tool_orbit_cam),
+                        tooltipText = stringResource(R.string.tooltip_orbit_cam),
+                        testTagName = "tray_orbit_btn"
+                    )
+                    ViewerTooltipIconToggleButton(
+                        checked = uiState.isPanMode,
+                        onCheckedChange = { onTogglePanMode() },
+                        icon = Icons.Default.PanTool,
+                        contentDescription = stringResource(R.string.tool_pan),
+                        tooltipText = stringResource(R.string.tooltip_pan),
+                        testTagName = "top_pan_btn"
+                    )
+                    ViewerTooltipIconToggleButton(
+                        checked = uiState.isMultiSelectMode,
+                        onCheckedChange = { onToggleMultiSelectMode() },
+                        icon = Icons.Default.SelectAll,
+                        contentDescription = stringResource(R.string.tool_multi_select),
+                        tooltipText = stringResource(R.string.tooltip_multi_select),
+                        testTagName = "viewer_multiselect_btn"
+                    )
+                    ViewerTooltipIconToggleButton(
+                        checked = uiState.isTransformGizmoMode,
+                        onCheckedChange = { onToggleTransformGizmoMode() },
+                        icon = Icons.Default.Transform,
+                        contentDescription = stringResource(R.string.tool_universal_gizmo),
+                        tooltipText = stringResource(R.string.tooltip_universal_gizmo),
+                        testTagName = "viewer_universal_gizmo_btn"
+                    )
 
-                VerticalDivider(modifier = Modifier.height(22.dp).padding(horizontal = 2.dp))
+                    VerticalDivider(modifier = Modifier.height(22.dp).padding(horizontal = 2.dp))
 
                 ViewerTooltipIconToggleButton(
                     checked = uiState.isWireframeMode,
@@ -397,14 +374,6 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     testTagName = "tray_dimensions_toggle_btn"
                 )
                 ViewerTooltipIconToggleButton(
-                    checked = isCameraViewsExpanded,
-                    onCheckedChange = { isCameraViewsExpanded = it },
-                    icon = Icons.Default.Videocam,
-                    contentDescription = stringResource(R.string.tooltip_camera_views),
-                    tooltipText = stringResource(R.string.tooltip_camera_views),
-                    testTagName = "tray_camera_views_btn"
-                )
-                ViewerTooltipIconToggleButton(
                     checked = isMaterialDrawerOpen,
                     onCheckedChange = { onToggleMaterialDrawer() },
                     icon = Icons.Default.Texture,
@@ -429,25 +398,88 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     )
                 }
                 ViewerTooltipIconButton(
-                    onClick = onResetView,
-                    icon = Icons.Default.RestartAlt,
-                    contentDescription = stringResource(R.string.reset_3d_view),
-                    testTagName = "reset_camera_btn"
-                )
-                ViewerTooltipIconButton(
                     onClick = onCaptureSnapshot,
                     icon = Icons.Default.CameraAlt,
                     contentDescription = stringResource(R.string.capture_snapshot),
                     testTagName = "tray_snapshot_btn"
                 )
-                if (isFullScreen) {
-                    ViewerTooltipIconToggleButton(
-                        checked = isExplodedSliderExpanded,
-                        onCheckedChange = { isExplodedSliderExpanded = it },
-                        icon = Icons.Default.Layers,
-                        contentDescription = stringResource(R.string.exploded_view),
-                        testTagName = "tray_exploded_btn"
-                    )
+                    if (isFullScreen) {
+                        ViewerTooltipIconToggleButton(
+                            checked = isExplodedSliderExpanded,
+                            onCheckedChange = { isExplodedSliderExpanded = it },
+                            icon = Icons.Default.Layers,
+                            contentDescription = stringResource(R.string.exploded_view),
+                            testTagName = "tray_exploded_btn"
+                        )
+                    }
+                }
+
+                if (trayScrollState.canScrollBackward) {
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .minimumInteractiveComponentSize()
+                            .clickable {
+                                trayScope.launch {
+                                    trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
+                                }
+                            }
+                            .testTag("tray_scroll_left_indicator")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.CenterStart,
+                            modifier = Modifier
+                                .width(26.dp)
+                                .height(46.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(traySurfaceColor.copy(alpha = 0.96f), Color.Transparent)
+                                    )
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ChevronLeft,
+                                contentDescription = stringResource(R.string.scroll_tray_left),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (trayScrollState.canScrollForward) {
+                    Box(
+                        contentAlignment = Alignment.CenterEnd,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .minimumInteractiveComponentSize()
+                            .clickable {
+                                trayScope.launch {
+                                    trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
+                                }
+                            }
+                            .testTag("tray_scroll_right_indicator")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.CenterEnd,
+                            modifier = Modifier
+                                .width(26.dp)
+                                .height(46.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(Color.Transparent, traySurfaceColor.copy(alpha = 0.96f))
+                                    )
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = stringResource(R.string.scroll_tray_right),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -585,10 +617,10 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
 
                 // Chool Inspection summary pill when single Chool part is selected
                 if (!isGroupMulti && selectedPart != null) {
-                    val breakdown = remember(design, selectedPart.id) {
+                    val breakdown = remember(design, selectedPart.id, uiState.joineryConnectMode, uiState.defaultJoineryTemplate) {
                         FrameJoineryEngine.computePartBreakdown(
                             part = selectedPart,
-                            joints = FrameJoineryEngine.extractFrameJoints(design)
+                            joints = FrameJoineryEngine.extractFrameJoints(design, uiState.joineryConnectMode, uiState.defaultJoineryTemplate)
                         )
                     }
                     if (breakdown.totalChoolLengthMm > 0.5) {
@@ -618,81 +650,81 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
 
             Spacer(Modifier.width(6.dp))
 
-            // Right: Excluded Action Buttons (Duplicate, Delete, Modifier Sheet Toggle, Fullscreen, Settings, Undo/Redo)
+            // Right: Excluded Action Buttons (Duplicate, Delete, Modifier Sheet Toggle shown ONLY on selection + optional Fullscreen/Settings)
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
-                    shape = RoundedCornerShape(12.dp),
-                    tonalElevation = 4.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
-                    modifier = Modifier.testTag("viewer_excluded_actions_pill")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (hasSelection || showFullScreenToggle || showSettingsButton) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
+                        shape = RoundedCornerShape(12.dp),
+                        tonalElevation = 4.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                        modifier = Modifier.testTag("viewer_excluded_actions_pill")
                     ) {
-                        val dupLabel = stringResource(
-                            when {
-                                !hasSelection -> R.string.tooltip_duplicate_select_first
-                                isGroupMulti -> R.string.group_duplicate
-                                else -> R.string.action_duplicate
+                        Row(
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (hasSelection) {
+                                val dupLabel = stringResource(
+                                    if (isGroupMulti) R.string.group_duplicate else R.string.action_duplicate
+                                )
+                                ViewerTooltipIconButton(
+                                    onClick = onDuplicateSelection,
+                                    icon = Icons.Default.ContentCopy,
+                                    contentDescription = dupLabel,
+                                    tooltipText = dupLabel,
+                                    enabled = true,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    testTagName = "viewer_duplicate_part_btn"
+                                )
+                                val hasUnlocked = design.parts.any { it.id in effectiveSelectedIds && !it.isLocked }
+                                val deleteLabel = stringResource(if (isGroupMulti) R.string.group_delete else R.string.action_delete)
+                                ViewerTooltipIconButton(
+                                    onClick = onDeleteSelection,
+                                    icon = Icons.Default.Delete,
+                                    contentDescription = deleteLabel,
+                                    tooltipText = deleteLabel,
+                                    enabled = hasUnlocked,
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    testTagName = "viewer_delete_part_btn"
+                                )
+                                ViewerTooltipIconToggleButton(
+                                    checked = isModifierSheetOpen,
+                                    onCheckedChange = { onToggleModifierSheet() },
+                                    icon = Icons.Default.Tune,
+                                    contentDescription = stringResource(R.string.modifier_open_btn),
+                                    tooltipText = stringResource(R.string.tooltip_modifier_sheet),
+                                    testTagName = "viewer_toggle_modifier_btn"
+                                )
                             }
-                        )
-                        ViewerTooltipIconButton(
-                            onClick = onDuplicateSelection,
-                            icon = Icons.Default.ContentCopy,
-                            contentDescription = dupLabel,
-                            tooltipText = dupLabel,
-                            enabled = hasSelection,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            testTagName = "viewer_duplicate_part_btn"
-                        )
-                        if (hasSelection) {
-                            val hasUnlocked = design.parts.any { it.id in effectiveSelectedIds && !it.isLocked }
-                            val deleteLabel = stringResource(if (isGroupMulti) R.string.group_delete else R.string.action_delete)
-                            ViewerTooltipIconButton(
-                                onClick = onDeleteSelection,
-                                icon = Icons.Default.Delete,
-                                contentDescription = deleteLabel,
-                                tooltipText = deleteLabel,
-                                enabled = hasUnlocked,
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                testTagName = "viewer_delete_part_btn"
-                            )
+                            if (showFullScreenToggle) {
+                                ViewerTooltipIconToggleButton(
+                                    checked = isFullScreen,
+                                    onCheckedChange = { onToggleFullScreen() },
+                                    icon = if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                    contentDescription = stringResource(
+                                        if (isFullScreen) R.string.exit_fullscreen else R.string.toggle_fullscreen
+                                    ),
+                                    tooltipText = stringResource(R.string.tooltip_fullscreen),
+                                    testTagName = "viewport_fullscreen_toggle"
+                                )
+                            }
+                            if (showSettingsButton) {
+                                ViewerTooltipIconButton(
+                                    onClick = onOpenViewerSettings,
+                                    icon = Icons.Default.Settings,
+                                    contentDescription = stringResource(R.string.viewer_settings_btn),
+                                    tooltipText = stringResource(R.string.tooltip_settings),
+                                    testTagName = "viewer_settings_btn"
+                                )
+                            }
                         }
-                        ViewerTooltipIconToggleButton(
-                            checked = isModifierSheetOpen,
-                            onCheckedChange = { onToggleModifierSheet() },
-                            icon = Icons.Default.Tune,
-                            contentDescription = stringResource(R.string.modifier_open_btn),
-                            tooltipText = stringResource(R.string.tooltip_modifier_sheet),
-                            testTagName = "viewer_toggle_modifier_btn"
-                        )
-                        if (showFullScreenToggle) {
-                            ViewerTooltipIconToggleButton(
-                                checked = isFullScreen,
-                                onCheckedChange = { onToggleFullScreen() },
-                                icon = if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                contentDescription = stringResource(
-                                    if (isFullScreen) R.string.exit_fullscreen else R.string.toggle_fullscreen
-                                ),
-                                tooltipText = stringResource(R.string.tooltip_fullscreen),
-                                testTagName = "viewport_fullscreen_toggle"
-                            )
-                        }
-                        ViewerTooltipIconButton(
-                            onClick = onOpenViewerSettings,
-                            icon = Icons.Default.Settings,
-                            contentDescription = stringResource(R.string.viewer_settings_btn),
-                            tooltipText = stringResource(R.string.tooltip_settings),
-                            testTagName = "viewer_settings_btn"
-                        )
                     }
                 }
 
@@ -732,51 +764,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
             }
         }
 
-        // 3. COLLAPSIBLE CAMERA VIEW PRESETS BAR (when Camera Views toggled open)
-        AnimatedVisibility(
-            visible = isCameraViewsExpanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                shape = RoundedCornerShape(10.dp),
-                tonalElevation = 4.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    CameraPreset.entries.forEach { preset ->
-                        val label = when (preset) {
-                            CameraPreset.ISOMETRIC -> stringResource(R.string.view_3d)
-                            CameraPreset.PERSPECTIVE -> stringResource(R.string.view_perspective)
-                            CameraPreset.TOP -> stringResource(R.string.view_top)
-                            CameraPreset.LEFT -> stringResource(R.string.view_left)
-                            CameraPreset.RIGHT -> stringResource(R.string.view_right)
-                            CameraPreset.BOTTOM -> stringResource(R.string.view_bottom)
-                            CameraPreset.FRONT -> stringResource(R.string.view_front)
-                        }
-                        FilterChip(
-                            selected = uiState.cameraPreset == preset,
-                            onClick = { onSelectCameraPreset(preset) },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                            modifier = Modifier
-                                .height(32.dp)
-                                .testTag("camera_view_${preset.name.lowercase()}")
-                        )
-                    }
-                }
-            }
-        }
-
-        // 4. COLLAPSIBLE EXPLODED SLIDER (Fullscreen)
+        // 3. COLLAPSIBLE EXPLODED SLIDER (Fullscreen)
         AnimatedVisibility(
             visible = isFullScreen && isExplodedSliderExpanded,
             enter = fadeIn() + expandVertically(),
@@ -936,6 +924,60 @@ internal fun MovePrecisionPadBlock(
                     Text(stringResource(R.string.snap_to_floor), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                 }
             }
+        }
+    }
+}
+
+/**
+ * Compact upward chevron ("^") pill anchored at bottom-center when one or more parts are selected,
+ * replacing auto-opening bottom sheets so the user expands the Modifier Sheet on demand.
+ */
+@Composable
+fun BoxScope.SelectionModifierUpArrowPill(
+    selectedCount: Int,
+    partName: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val label = when {
+        selectedCount > 1 -> stringResource(R.string.multi_selected_count, selectedCount)
+        !partName.isNullOrBlank() -> partName
+        else -> stringResource(R.string.open_modifier_handle_label)
+    }
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+        modifier = modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 12.dp)
+            .defaultMinSize(minWidth = 84.dp, minHeight = 48.dp)
+            .testTag("modifier_sheet_up_arrow")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.open_modifier_sheet_desc),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 150.dp)
+            )
         }
     }
 }

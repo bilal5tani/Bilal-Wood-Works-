@@ -21,6 +21,8 @@ import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.model.EdgeBandingSpec
+import com.bilal.woodworks.domain.model.JoineryConnectMode
+import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
@@ -40,6 +42,8 @@ fun EditDimensionsBottomSheet(
     onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
     currencySymbol: String = "Rs",
     onUpdateEdgeBanding: ((partId: String, EdgeBandingSpec) -> Unit)? = null,
+    joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
+    defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
     onDismiss: () -> Unit
 ) {
     var unit by remember(activeUnit) { mutableStateOf(activeUnit) }
@@ -83,10 +87,10 @@ fun EditDimensionsBottomSheet(
                 var thkMm by remember(selectedPart.id, selectedPart.thicknessMm) { mutableDoubleStateOf(selectedPart.thicknessMm) }
                 var qty by remember(selectedPart.id, selectedPart.quantity) { mutableIntStateOf(selectedPart.quantity) }
 
-                val partBreakdown = remember(design, selectedPart.id) {
+                val partBreakdown = remember(design, selectedPart.id, joineryConnectMode, defaultJoineryTemplate) {
                     FrameJoineryEngine.computePartBreakdown(
                         part = selectedPart,
-                        joints = FrameJoineryEngine.extractFrameJoints(design)
+                        joints = FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
                     )
                 }
                 if (partBreakdown.totalChoolLengthMm > 0.5) {

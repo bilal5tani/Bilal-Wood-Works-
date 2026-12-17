@@ -2,6 +2,7 @@ package com.bilal.woodworks.ui.screens.studio
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,6 +37,7 @@ import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.MaterialRateEntity
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
+import com.bilal.woodworks.domain.model.ChoolJointOverrideMode
 import com.bilal.woodworks.domain.model.FreePrimitiveType
 import com.bilal.woodworks.domain.model.PartRole
 import com.bilal.woodworks.domain.model.ProductSpec
@@ -43,9 +45,11 @@ import com.bilal.woodworks.domain.model.SnapTarget
 import com.bilal.woodworks.domain.model.StudioArrayAxis
 import com.bilal.woodworks.domain.model.Vector3Mm
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
+import com.bilal.woodworks.ui.components.ChoolJoinAssignmentDialog
 import com.bilal.woodworks.ui.components.HardwareJoinerySideDrawer
 import com.bilal.woodworks.ui.components.MaterialLibrarySideDrawer
 import com.bilal.woodworks.ui.components.SceneView3DViewport
+import com.bilal.woodworks.ui.components.SelectionModifierUpArrowPill
 import com.bilal.woodworks.ui.components.TopEmbeddedToolsTrayAndActions
 import com.bilal.woodworks.ui.components.ViewerModifierBottomSheet
 import com.bilal.woodworks.ui.components.ViewerSettingsBottomSheet
@@ -83,10 +87,11 @@ fun ScratchStudioScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var activeTab by remember { mutableStateOf(StudioDockTab.CREATE) }
-    var isDockExpanded by remember { mutableStateOf(true) }
+    var showWoodCreateSheet by remember { mutableStateOf(false) }
     var showToolModifierSheet by remember { mutableStateOf(false) }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
     var showViewerSettingsSheet by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
     var showMaterialLibraryDrawer by remember { mutableStateOf(false) }
     var showHardwareDrawer by remember { mutableStateOf(false) }
     var isAdditiveMarquee by remember { mutableStateOf(false) }
@@ -95,11 +100,11 @@ fun ScratchStudioScreen(
 
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
 
-    BackHandler(enabled = showToolModifierSheet || !isDockExpanded) {
+    BackHandler(enabled = showToolModifierSheet || showWoodCreateSheet) {
         if (showToolModifierSheet) {
             showToolModifierSheet = false
         } else {
-            isDockExpanded = true
+            showWoodCreateSheet = false
         }
     }
 
@@ -176,34 +181,49 @@ fun ScratchStudioScreen(
                             Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo), modifier = Modifier.size(20.dp))
                         }
                     }
-                    ViewerTooltipWrapper(tooltipText = stringResource(R.string.cutting_layout_btn)) {
-                        IconButton(
-                            onClick = onOpenCuttingLayout,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .testTag("studio_cutting_btn")
-                        ) {
-                            Icon(Icons.Default.ContentCut, contentDescription = stringResource(R.string.cutting_layout_btn), modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    ViewerTooltipWrapper(tooltipText = stringResource(R.string.quotation_btn)) {
-                        IconButton(
-                            onClick = onOpenQuotation,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .testTag("studio_quotation_btn")
-                        ) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = stringResource(R.string.quotation_btn), modifier = Modifier.size(20.dp))
-                        }
-                    }
                     ViewerTooltipWrapper(tooltipText = stringResource(R.string.viewer_settings_btn)) {
                         IconButton(
                             onClick = { showViewerSettingsSheet = true },
-                            modifier = Modifier
-                                .size(42.dp)
-                                .testTag("studio_settings_btn")
+                            modifier = Modifier.testTag("studio_settings_btn")
                         ) {
-                            Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.viewer_settings_btn), modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.viewer_settings_btn), modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Box {
+                        ViewerTooltipWrapper(tooltipText = stringResource(R.string.menu_more_actions)) {
+                            IconButton(
+                                onClick = { showMoreMenu = true },
+                                modifier = Modifier.testTag("studio_more_menu_btn")
+                            ) {
+                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu_more_actions), modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = { showMoreMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.cutting_layout_btn)) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.ContentCut, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onOpenCuttingLayout()
+                                },
+                                modifier = Modifier.testTag("studio_menu_cutting_item")
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.quotation_btn)) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onOpenQuotation()
+                                },
+                                modifier = Modifier.testTag("studio_menu_quotation_item")
+                            )
                         }
                     }
                 }
@@ -241,8 +261,18 @@ fun ScratchStudioScreen(
                 }
                 val density = LocalDensity.current
                 var bottomOverlayHeightDp by remember { mutableStateOf(296.dp) }
+                val hasAnySelection = effectiveSelectedIds.isNotEmpty()
+                val dynamicViewCubeTopPadding by animateDpAsState(
+                    targetValue = if (hasAnySelection) 120.dp else 64.dp,
+                    label = "studioViewCubeTopPad"
+                )
+                val effectiveReadoutBottomOffset = when {
+                    showToolModifierSheet || showWoodCreateSheet -> bottomOverlayHeightDp + 10.dp
+                    hasAnySelection -> 72.dp
+                    else -> 20.dp
+                }
 
-                // Constant-size 3D Workspace Box: bottom dock & rotate strip overlay without resizing SurfaceView
+                // Constant-size 3D Workspace Box: bottom dock & modifier sheet overlay without resizing SurfaceView
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -263,20 +293,15 @@ fun ScratchStudioScreen(
                         unitSystem = uiState.activeUnit,
                         onPartTapped = { partId ->
                             viewModel.selectPart(partId)
-                            if (uiState.isTransformGizmoMode || uiState.isMovePartMode || uiState.isEdgeEditMode || uiState.isRotatePartMode || uiState.isMultiSelectMode) {
-                                showToolModifierSheet = true
-                            }
                         },
                         onEmptySpaceTapped = {
                             viewModel.clearSelectionKeepTool()
                             showToolModifierSheet = false
                             showMaterialLibraryDrawer = false
                             showHardwareDrawer = false
-                            isDockExpanded = false
                         },
                         onPartLongPressed = { partId ->
                             viewModel.longPressSelectPart(partId)
-                            showToolModifierSheet = true
                         },
                         onSnapshotReady = { trigger -> snapshotTrigger = trigger },
                         onBitmapCaptured = { bmp ->
@@ -300,14 +325,14 @@ fun ScratchStudioScreen(
                         viewportTheme = uiState.viewerTheme,
                         lightingBrightness = uiState.viewerLightingBrightness,
                         cameraSensitivity = uiState.viewerCameraSensitivity,
-                        liveReadoutBottomOffset = bottomOverlayHeightDp + 10.dp,
+                        joineryConnectMode = uiState.joineryConnectMode,
+                        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        liveReadoutBottomOffset = effectiveReadoutBottomOffset,
+                        viewCubeTopPadding = dynamicViewCubeTopPadding,
                         focusPartTrigger = uiState.focusPartTrigger,
                         resetCameraTrigger = uiState.resetCameraTrigger,
                         onMarqueeSelected = { ids, additive ->
                             viewModel.selectPartsMarquee(ids, additive)
-                            if (ids.isNotEmpty()) {
-                                showToolModifierSheet = true
-                            }
                         },
                         onCommitEdgeResize = { partId, nw, nh, nd, ncx, ncy, ncz ->
                             viewModel.resizePartByEdgeDrag(partId, nw, nh, nd, ncx, ncy, ncz)
@@ -349,71 +374,29 @@ fun ScratchStudioScreen(
                             isFullScreen = true,
                             showFullScreenToggle = false,
                             showFullscreenUndoRedo = false,
+                            showSettingsButton = false,
                             isModifierSheetOpen = showToolModifierSheet,
-                            onToggleModifierSheet = { showToolModifierSheet = !showToolModifierSheet },
-                            onSelectOrbitTool = {
-                                viewModel.selectOrbitTool()
-                                showToolModifierSheet = true
+                            onToggleModifierSheet = {
+                                val next = !showToolModifierSheet
+                                showToolModifierSheet = next
+                                if (next) showWoodCreateSheet = false
                             },
-                            onTogglePanMode = {
-                                val was = uiState.isPanMode
-                                viewModel.togglePanMode()
-                                if (!was) showToolModifierSheet = true
-                            },
-                            onToggleMultiSelectMode = {
-                                val was = uiState.isMultiSelectMode
-                                viewModel.toggleMultiSelectMode()
-                                if (!was) showToolModifierSheet = true
-                            },
+                            onSelectOrbitTool = { viewModel.selectOrbitTool() },
+                            onTogglePanMode = { viewModel.togglePanMode() },
+                            onToggleMultiSelectMode = { viewModel.toggleMultiSelectMode() },
                             onToggleTransformGizmoMode = {
                                 if (design.parts.isEmpty()) {
                                     activeTab = StudioDockTab.CREATE
-                                    isDockExpanded = true
+                                    showWoodCreateSheet = true
                                     scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
                                 } else {
-                                    val was = uiState.isTransformGizmoMode
                                     viewModel.toggleTransformGizmoMode()
-                                    if (!was) showToolModifierSheet = true
-                                }
-                            },
-                            onToggleMovePartMode = {
-                                if (design.parts.isEmpty()) {
-                                    activeTab = StudioDockTab.CREATE
-                                    isDockExpanded = true
-                                    scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
-                                } else {
-                                    val was = uiState.isMovePartMode
-                                    viewModel.toggleMovePartMode()
-                                    if (!was) showToolModifierSheet = true
-                                }
-                            },
-                            onToggleEdgeEditMode = {
-                                if (design.parts.isEmpty()) {
-                                    activeTab = StudioDockTab.CREATE
-                                    isDockExpanded = true
-                                    scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
-                                } else {
-                                    val was = uiState.isEdgeEditMode
-                                    viewModel.toggleEdgeEditMode()
-                                    if (!was) showToolModifierSheet = true
-                                }
-                            },
-                            onToggleRotatePartMode = {
-                                if (design.parts.isEmpty()) {
-                                    activeTab = StudioDockTab.CREATE
-                                    isDockExpanded = true
-                                    scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
-                                } else {
-                                    val was = uiState.isRotatePartMode
-                                    viewModel.toggleRotatePartMode()
-                                    if (!was) showToolModifierSheet = true
                                 }
                             },
                             onToggleWireframeMode = { viewModel.toggleWireframeMode() },
                             onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
                             onToggleGrid = { viewModel.setViewerShowGrid(!uiState.viewerShowGrid) },
                             onToggleDimensions = { viewModel.toggleDimensions() },
-                            onSelectCameraPreset = { viewModel.setCameraPreset(it) },
                             isMaterialDrawerOpen = showMaterialLibraryDrawer,
                             onToggleMaterialDrawer = {
                                 val next = !showMaterialLibraryDrawer
@@ -427,7 +410,6 @@ fun ScratchStudioScreen(
                                 if (next) showMaterialLibraryDrawer = false
                             },
                             onZoomSelectedPart = { viewModel.requestZoomToSelectedPart() },
-                            onResetView = { viewModel.requestResetCameraView() },
                             onCaptureSnapshot = { snapshotTrigger?.invoke() },
                             onExplodedChange = { viewModel.setExplodedFactor(it) },
                             onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
@@ -442,19 +424,47 @@ fun ScratchStudioScreen(
                             onClearSelection = { viewModel.clearSelectionKeepTool() }
                         )
 
-                        if (design.parts.isEmpty() && (!uiState.isSimpleCarpenterMode || !isDockExpanded) && !showToolModifierSheet) {
+                        if (design.parts.isEmpty() && !showWoodCreateSheet && !showToolModifierSheet) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                                    .padding(start = 16.dp, end = 84.dp, bottom = 18.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.empty_scratch_hint),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+
+                        if (hasAnySelection && !showToolModifierSheet && !showWoodCreateSheet) {
+                            SelectionModifierUpArrowPill(
+                                selectedCount = effectiveSelectedIds.size,
+                                partName = selectedPart?.name,
+                                onClick = { showToolModifierSheet = true }
+                            )
+                        }
+
+                        if (!showWoodCreateSheet && !showToolModifierSheet) {
+                            FloatingActionButton(
+                                onClick = {
+                                    activeTab = StudioDockTab.CREATE
+                                    showWoodCreateSheet = true
+                                },
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 14.dp, bottom = 14.dp)
+                                    .testTag("studio_open_wood_sheet_fab")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = stringResource(R.string.add_wood_sheet_desc)
                                 )
                             }
                         }
@@ -560,7 +570,6 @@ fun ScratchStudioScreen(
                                 onClearSelection = { viewModel.clearSelectionKeepTool() },
                                 onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
                                 onDeleteSelection = { viewModel.deleteSelectedPart() },
-                                onSelectCameraPreset = { viewModel.setCameraPreset(it) },
                                 onOpenMaterialLibrary = {
                                     showMaterialLibraryDrawer = true
                                     showHardwareDrawer = false
@@ -569,159 +578,100 @@ fun ScratchStudioScreen(
                                     showHardwareDrawer = true
                                     showMaterialLibraryDrawer = false
                                 },
+                                onToggleChoolPeek = { viewModel.toggleChoolPeek() },
+                                onSwapChoolJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
+                                onSetPlainButtChool = { idA, idB -> viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT) },
+                                onOpenChoolSetupDialog = { cand -> viewModel.openChoolAttachPromptForCandidate(cand) },
                                 onClose = { showToolModifierSheet = false }
                             )
                         } else {
-                        // Bottom Collapsible Dock: Simple Carpenter Mode <-> Pro 3D Mode
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-                            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-                            tonalElevation = 6.dp,
-                            shadowElevation = 8.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                // Top Dock Strip: 1-Line Carpenter Coach Hint + Simple/Pro 3D Pill + Collapse Arrow
-                                Row(
+                            AnimatedVisibility(
+                                visible = showWoodCreateSheet,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                                    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                                    tonalElevation = 6.dp,
+                                    shadowElevation = 8.dp,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        .testTag("studio_wood_create_sheet")
                                 ) {
-                                    val coachText = when {
-                                        !uiState.isSimpleCarpenterMode -> stringResource(R.string.create_materials_title)
-                                        design.parts.isEmpty() -> stringResource(R.string.carpenter_hint_empty)
-                                        selectedPart != null -> stringResource(R.string.carpenter_hint_selected, selectedPart.name)
-                                        else -> stringResource(R.string.carpenter_hint_has_parts)
-                                    }
-                                    Text(
-                                        text = coachText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (uiState.isSimpleCarpenterMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (uiState.isSimpleCarpenterMode) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-                                        modifier = Modifier.testTag("studio_mode_toggle")
-                                    ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        // Top Sheet Header: 1-Line Coach Hint + X Close Button
                                         Row(
-                                            modifier = Modifier.padding(2.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Surface(
-                                                onClick = { viewModel.setSimpleCarpenterMode(true) },
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = if (uiState.isSimpleCarpenterMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 32.dp)
-                                                    .testTag("studio_mode_simple")
-                                            ) {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(R.string.mode_simple_carpenter),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (uiState.isSimpleCarpenterMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        softWrap = false
-                                                    )
-                                                }
+                                            val coachText = when {
+                                                !uiState.isSimpleCarpenterMode -> stringResource(R.string.create_materials_title)
+                                                design.parts.isEmpty() -> stringResource(R.string.carpenter_hint_empty)
+                                                selectedPart != null -> stringResource(R.string.carpenter_hint_selected, selectedPart.name)
+                                                else -> stringResource(R.string.carpenter_hint_has_parts)
                                             }
-                                            Surface(
-                                                onClick = { viewModel.setSimpleCarpenterMode(false) },
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = if (!uiState.isSimpleCarpenterMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 32.dp)
-                                                    .testTag("studio_mode_pro")
+                                            Text(
+                                                text = coachText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (uiState.isSimpleCarpenterMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = if (uiState.isSimpleCarpenterMode) FontWeight.SemiBold else FontWeight.Normal,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+
+                                            IconButton(
+                                                onClick = { showWoodCreateSheet = false },
+                                                modifier = Modifier.testTag("studio_close_wood_sheet_btn")
                                             ) {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(R.string.mode_pro_3d),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (!uiState.isSimpleCarpenterMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        softWrap = false
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    IconButton(
-                                        onClick = { isDockExpanded = !isDockExpanded },
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .testTag("studio_dock_collapse_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isDockExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-                                            contentDescription = stringResource(
-                                                if (isDockExpanded) R.string.viewer_hide_tray else R.string.viewer_show_tray
-                                            )
-                                        )
-                                    }
-                                }
-
-                                TabRow(
-                                    selectedTabIndex = activeTab.ordinal,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    divider = {}
-                                ) {
-                                    StudioDockTab.entries.forEach { tab ->
-                                        val label = when (tab) {
-                                            StudioDockTab.CREATE -> stringResource(
-                                                if (uiState.isSimpleCarpenterMode) R.string.tab_carpenter_cut else R.string.tab_create
-                                            )
-                                            StudioDockTab.MODIFY -> stringResource(
-                                                if (uiState.isSimpleCarpenterMode) R.string.tab_carpenter_join else R.string.tab_modify
-                                            )
-                                            StudioDockTab.PARTS -> "${stringResource(tab.labelRes)} (${design.parts.size})"
-                                        }
-                                        Tab(
-                                            selected = activeTab == tab,
-                                            onClick = {
-                                                activeTab = tab
-                                                isDockExpanded = true
-                                            },
-                                            text = {
-                                                Text(
-                                                    text = label,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    overflow = TextOverflow.Ellipsis
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = stringResource(R.string.close_wood_sheet_desc)
                                                 )
-                                            },
-                                            modifier = Modifier.testTag("studio_tab_${tab.name.lowercase()}")
-                                        )
-                                    }
-                                }
+                                            }
+                                        }
 
-                                AnimatedVisibility(
-                                    visible = isDockExpanded,
-                                    enter = fadeIn() + expandVertically(),
-                                    exit = fadeOut() + shrinkVertically()
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 210.dp, max = 300.dp)
-                                    ) {
-                                        when (activeTab) {
+                                        TabRow(
+                                            selectedTabIndex = activeTab.ordinal,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            divider = {}
+                                        ) {
+                                            StudioDockTab.entries.forEach { tab ->
+                                                val label = when (tab) {
+                                                    StudioDockTab.CREATE -> stringResource(
+                                                        if (uiState.isSimpleCarpenterMode) R.string.tab_carpenter_cut else R.string.tab_create
+                                                    )
+                                                    StudioDockTab.MODIFY -> stringResource(
+                                                        if (uiState.isSimpleCarpenterMode) R.string.tab_carpenter_join else R.string.tab_modify
+                                                    )
+                                                    StudioDockTab.PARTS -> "${stringResource(tab.labelRes)} (${design.parts.size})"
+                                                }
+                                                Tab(
+                                                    selected = activeTab == tab,
+                                                    onClick = { activeTab = tab },
+                                                    text = {
+                                                        Text(
+                                                            text = label,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    },
+                                                    modifier = Modifier.testTag("studio_tab_${tab.name.lowercase()}")
+                                                )
+                                            }
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 210.dp, max = 300.dp)
+                                        ) {
+                                            when (activeTab) {
                                             StudioDockTab.CREATE -> {
                                                 if (uiState.isSimpleCarpenterMode) {
                                                     SimpleCarpenterCreateTab(
@@ -789,11 +739,11 @@ fun ScratchStudioScreen(
                                                 onToggleLock = { id -> viewModel.toggleFreePartLock(id) },
                                                 onDeletePart = { id -> viewModel.removeFreePart(id) }
                                             )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
                         }
                     }
 
@@ -841,7 +791,10 @@ fun ScratchStudioScreen(
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = bottomOverlayHeightDp + 8.dp)
+                        .padding(
+                            bottom = if (showToolModifierSheet || showWoodCreateSheet) bottomOverlayHeightDp + 8.dp
+                            else 72.dp
+                        )
                 )
             }
         }
@@ -888,7 +841,25 @@ fun ScratchStudioScreen(
             onSetCameraSensitivity = { viewModel.setViewerCameraSensitivity(it) },
             onToggleSnapEnabled = { viewModel.updateFreeSnapConfig(snapEnabled = it) },
             onSetSnapGridMm = { viewModel.updateFreeSnapConfig(snapGridMm = it) },
-            onResetView = { viewModel.requestResetCameraView() }
+            onResetView = { viewModel.requestResetCameraView() },
+            onSetJoineryConnectMode = { viewModel.setJoineryConnectMode(it) },
+            onSetDefaultJoineryTemplate = { viewModel.setDefaultJoineryTemplate(it) },
+            onAutoConnectTouchingChools = { viewModel.autoConnectAllTouchingChools() },
+            onSetSimpleCarpenterMode = { viewModel.setSimpleCarpenterMode(it) }
+        )
+    }
+
+    uiState.pendingChoolAttachPair?.let { candidate ->
+        ChoolJoinAssignmentDialog(
+            candidate = candidate,
+            defaultTemplate = uiState.defaultJoineryTemplate,
+            onAssignTenonMortise = { tenonId, mortiseId, template ->
+                viewModel.assignChoolJoint(tenonId, mortiseId, ChoolJointOverrideMode.CHOOL_AND_HOLE, template)
+            },
+            onSetPlainButt = { idA, idB ->
+                viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT)
+            },
+            onDismiss = { viewModel.dismissPendingChoolAttach() }
         )
     }
 }

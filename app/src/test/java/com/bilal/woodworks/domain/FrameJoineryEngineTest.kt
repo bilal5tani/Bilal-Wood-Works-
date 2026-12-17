@@ -127,4 +127,230 @@ class FrameJoineryEngineTest {
         org.junit.Assert.assertEquals(0.0, legBreakdown.totalChoolLengthMm, 0.01)
         org.junit.Assert.assertEquals(legFL.lengthMm, legBreakdown.clearLengthMm, 0.01)
     }
+
+    @Test
+    fun twoEqualRoleSolidWoodTimbersFormDeterministicChoolAndHoleInAutoSmartMode() {
+        val base = com.bilal.woodworks.domain.templates.FreeDesignEngine.createDefaultCustomDesign(
+            starterMode = com.bilal.woodworks.domain.model.CustomStarterMode.BLANK,
+            isScratchStudio = true
+        )
+        val (postOutcome, postId) = com.bilal.woodworks.domain.templates.FreeDesignEngine.addPrimitiveCutAndJoin(
+            design = base,
+            primitive = com.bilal.woodworks.domain.model.FreePrimitiveType.LENGTH_TIMBER,
+            lengthMm = 900.0,
+            widthMm = 75.0,
+            thicknessMm = 75.0,
+            orientation = com.bilal.woodworks.domain.model.BoardOrientation.UPRIGHT_FRONT,
+            joinSide = com.bilal.woodworks.domain.model.CarpenterJoinSide.ON_FLOOR,
+            anchorPartId = null
+        )
+        val withPost = (postOutcome as com.bilal.woodworks.domain.model.ResizeOutcome.Success).updatedDesign
+        val post = withPost.parts.first { it.id == requireNotNull(postId) }
+        val (railOutcome, railId) = com.bilal.woodworks.domain.templates.FreeDesignEngine.addPrimitiveCutAndJoin(
+            design = withPost,
+            primitive = com.bilal.woodworks.domain.model.FreePrimitiveType.LENGTH_TIMBER,
+            lengthMm = 600.0,
+            widthMm = 75.0,
+            thicknessMm = 50.0,
+            orientation = com.bilal.woodworks.domain.model.BoardOrientation.FLAT_HORIZONTAL,
+            joinSide = com.bilal.woodworks.domain.model.CarpenterJoinSide.RIGHT_SIDE,
+            anchorPartId = post.id
+        )
+        val withRail = (railOutcome as com.bilal.woodworks.domain.model.ResizeOutcome.Success).updatedDesign
+        val rail = withRail.parts.first { it.id == requireNotNull(railId) }
+
+        val joints = FrameJoineryEngine.extractFrameJoints(
+            withRail,
+            com.bilal.woodworks.domain.model.JoineryConnectMode.AUTO_SMART
+        )
+        org.junit.Assert.assertEquals(1, joints.size)
+        val j = joints.first()
+        org.junit.Assert.assertEquals(ChoolJointType.MORTISE_TENON, j.jointType)
+        org.junit.Assert.assertEquals(rail.id, j.tenonPartId)
+        org.junit.Assert.assertEquals(post.id, j.mortisePartId)
+        assertTrue(j.tenonDepthMm >= 12.0 && j.tenonDepthMm <= post.widthMm * 0.8 + 0.1)
+    }
+
+    @Test
+    fun manualJoineryModeRespectsAssignmentsSwapsPlainButtAndPrunesStale() {
+        val base = com.bilal.woodworks.domain.templates.FreeDesignEngine.createDefaultCustomDesign(
+            starterMode = com.bilal.woodworks.domain.model.CustomStarterMode.BLANK,
+            isScratchStudio = true
+        )
+        val (postOutcome, postId) = com.bilal.woodworks.domain.templates.FreeDesignEngine.addPrimitiveCutAndJoin(
+            design = base,
+            primitive = com.bilal.woodworks.domain.model.FreePrimitiveType.LENGTH_TIMBER,
+            lengthMm = 900.0,
+            widthMm = 80.0,
+            thicknessMm = 80.0,
+            orientation = com.bilal.woodworks.domain.model.BoardOrientation.UPRIGHT_FRONT,
+            joinSide = com.bilal.woodworks.domain.model.CarpenterJoinSide.ON_FLOOR,
+            anchorPartId = null
+        )
+        val withPost = (postOutcome as com.bilal.woodworks.domain.model.ResizeOutcome.Success).updatedDesign
+        val post = withPost.parts.first { it.id == requireNotNull(postId) }
+        val (railOutcome, railId) = com.bilal.woodworks.domain.templates.FreeDesignEngine.addPrimitiveCutAndJoin(
+            design = withPost,
+            primitive = com.bilal.woodworks.domain.model.FreePrimitiveType.LENGTH_TIMBER,
+            lengthMm = 500.0,
+            widthMm = 80.0,
+            thicknessMm = 50.0,
+            orientation = com.bilal.woodworks.domain.model.BoardOrientation.FLAT_HORIZONTAL,
+            joinSide = com.bilal.woodworks.domain.model.CarpenterJoinSide.RIGHT_SIDE,
+            anchorPartId = post.id
+        )
+        val withRail = (railOutcome as com.bilal.woodworks.domain.model.ResizeOutcome.Success).updatedDesign
+        val rail = withRail.parts.first { it.id == requireNotNull(railId) }
+
+        // 1. Touching candidate detected; MANUAL mode produces 0 joints before user chooses
+        val candidates = FrameJoineryEngine.findAttachedJoinCandidates(withRail, focusPartId = rail.id)
+        org.junit.Assert.assertEquals(1, candidates.size)
+        val manualUnassigned = FrameJoineryEngine.extractFrameJoints(
+            withRail,
+            com.bilal.woodworks.domain.model.JoineryConnectMode.MANUAL
+        )
+        org.junit.Assert.assertTrue(manualUnassigned.isEmpty())
+
+        // 2. Assigning Chool on rail -> Hole in post produces the joint in MANUAL mode
+        val assignedForward = withRail.copy(
+            choolJointAssignments = listOf(
+                com.bilal.woodworks.domain.model.ChoolJointAssignment(
+                    id = "a1",
+                    tenonPartId = rail.id,
+                    mortisePartId = post.id,
+                    mode = com.bilal.woodworks.domain.model.ChoolJointOverrideMode.CHOOL_AND_HOLE
+                )
+            )
+        )
+        val forwardJoints = FrameJoineryEngine.extractFrameJoints(
+            assignedForward,
+            com.bilal.woodworks.domain.model.JoineryConnectMode.MANUAL
+        )
+        org.junit.Assert.assertEquals(1, forwardJoints.size)
+        org.junit.Assert.assertEquals(rail.id, forwardJoints.first().tenonPartId)
+        org.junit.Assert.assertEquals(post.id, forwardJoints.first().mortisePartId)
+
+        // 3. Swapping Chool to post -> Hole in rail reverses tenonPartId / mortisePartId cleanly
+        val assignedSwapped = withRail.copy(
+            choolJointAssignments = listOf(
+                com.bilal.woodworks.domain.model.ChoolJointAssignment(
+                    id = "a1",
+                    tenonPartId = post.id,
+                    mortisePartId = rail.id,
+                    mode = com.bilal.woodworks.domain.model.ChoolJointOverrideMode.CHOOL_AND_HOLE
+                )
+            )
+        )
+        val swappedJoints = FrameJoineryEngine.extractFrameJoints(
+            assignedSwapped,
+            com.bilal.woodworks.domain.model.JoineryConnectMode.MANUAL
+        )
+        org.junit.Assert.assertEquals(1, swappedJoints.size)
+        org.junit.Assert.assertEquals(post.id, swappedJoints.first().tenonPartId)
+        org.junit.Assert.assertEquals(rail.id, swappedJoints.first().mortisePartId)
+
+        // 4. Plain Butt suppresses Chool joint even in AUTO_SMART mode
+        val plainButt = withRail.copy(
+            choolJointAssignments = listOf(
+                com.bilal.woodworks.domain.model.ChoolJointAssignment(
+                    id = "a1",
+                    tenonPartId = rail.id,
+                    mortisePartId = post.id,
+                    mode = com.bilal.woodworks.domain.model.ChoolJointOverrideMode.PLAIN_BUTT
+                )
+            )
+        )
+        org.junit.Assert.assertTrue(
+            FrameJoineryEngine.extractFrameJoints(
+                plainButt,
+                com.bilal.woodworks.domain.model.JoineryConnectMode.AUTO_SMART
+            ).isEmpty()
+        )
+
+        // 5. Removing rail prunes stale choolJointAssignments on rebuildDesign
+        val customSpec = assignedForward.spec as com.bilal.woodworks.domain.model.ProductSpec.CustomSpec
+        val afterDelete = DesignTemplateGenerator.rebuildDesign(
+            assignedForward.copy(spec = customSpec.copy(customParts = listOf(post)))
+        )
+        org.junit.Assert.assertTrue(afterDelete.choolJointAssignments.isEmpty())
+    }
+
+    @Test
+    fun presetJoineryTemplatesProduceHalfLapAndDovetailGeometry() {
+        val base = com.bilal.woodworks.domain.templates.FreeDesignEngine.createDefaultCustomDesign(
+            starterMode = com.bilal.woodworks.domain.model.CustomStarterMode.BLANK,
+            isScratchStudio = true
+        )
+        val (postOutcome, postId) = com.bilal.woodworks.domain.templates.FreeDesignEngine.addPrimitiveCutAndJoin(
+            design = base,
+            primitive = com.bilal.woodworks.domain.model.FreePrimitiveType.LENGTH_TIMBER,
+            lengthMm = 900.0,
+            widthMm = 80.0,
+            thicknessMm = 60.0,
+            orientation = com.bilal.woodworks.domain.model.BoardOrientation.UPRIGHT_FRONT,
+            joinSide = com.bilal.woodworks.domain.model.CarpenterJoinSide.ON_FLOOR,
+            anchorPartId = null
+        )
+        val withPost = (postOutcome as com.bilal.woodworks.domain.model.ResizeOutcome.Success).updatedDesign
+        val post = withPost.parts.first { it.id == requireNotNull(postId) }
+        val (railOutcome, railId) = com.bilal.woodworks.domain.templates.FreeDesignEngine.addPrimitiveCutAndJoin(
+            design = withPost,
+            primitive = com.bilal.woodworks.domain.model.FreePrimitiveType.LENGTH_TIMBER,
+            lengthMm = 500.0,
+            widthMm = 80.0,
+            thicknessMm = 60.0,
+            orientation = com.bilal.woodworks.domain.model.BoardOrientation.FLAT_HORIZONTAL,
+            joinSide = com.bilal.woodworks.domain.model.CarpenterJoinSide.RIGHT_SIDE,
+            anchorPartId = post.id
+        )
+        val withRail = (railOutcome as com.bilal.woodworks.domain.model.ResizeOutcome.Success).updatedDesign
+        val rail = withRail.parts.first { it.id == requireNotNull(railId) }
+
+        // 1. Half-Lap template via defaultTemplate in AUTO_SMART mode
+        val halfLapJoints = FrameJoineryEngine.extractFrameJoints(
+            design = withRail,
+            connectMode = com.bilal.woodworks.domain.model.JoineryConnectMode.AUTO_SMART,
+            defaultTemplate = com.bilal.woodworks.domain.model.JoineryPresetTemplate.HALF_LAP
+        )
+        org.junit.Assert.assertEquals(1, halfLapJoints.size)
+        val hl = halfLapJoints.first()
+        org.junit.Assert.assertEquals(ChoolJointType.HALF_LAP, hl.jointType)
+        // Half-Lap uses 50% thickness and full cross-width overlap + stepped shoulder
+        org.junit.Assert.assertEquals(30.0, hl.sizeMm.z, 0.5)
+        org.junit.Assert.assertEquals(60.0, hl.sizeMm.y, 0.5)
+        assertTrue(hl.tenonDepthMm > post.widthMm * 0.5)
+        val hlShouldered = FrameJoineryEngine.computeShoulderedBodySpan(rail, halfLapJoints)
+        assertTrue(hlShouldered.bodySizeMm.x < rail.lengthMm - 0.1 || rail.positionMm.x > post.positionMm.x)
+
+        // 2. Dovetail template via explicit assignment in MANUAL mode
+        val dovetailDesign = withRail.copy(
+            choolJointAssignments = listOf(
+                com.bilal.woodworks.domain.model.ChoolJointAssignment(
+                    id = "dt1",
+                    tenonPartId = rail.id,
+                    mortisePartId = post.id,
+                    mode = com.bilal.woodworks.domain.model.ChoolJointOverrideMode.CHOOL_AND_HOLE,
+                    template = com.bilal.woodworks.domain.model.JoineryPresetTemplate.DOVETAIL
+                )
+            )
+        )
+        val dtJoints = FrameJoineryEngine.extractFrameJoints(
+            design = dovetailDesign,
+            connectMode = com.bilal.woodworks.domain.model.JoineryConnectMode.MANUAL,
+            defaultTemplate = com.bilal.woodworks.domain.model.JoineryPresetTemplate.AUTO_SMART
+        )
+        val mtJoints = FrameJoineryEngine.extractFrameJoints(
+            design = withRail,
+            connectMode = com.bilal.woodworks.domain.model.JoineryConnectMode.AUTO_SMART,
+            defaultTemplate = com.bilal.woodworks.domain.model.JoineryPresetTemplate.MORTISE_TENON
+        )
+        val mt = mtJoints.first()
+
+        org.junit.Assert.assertEquals(1, dtJoints.size)
+        val dt = dtJoints.first()
+        org.junit.Assert.assertEquals(ChoolJointType.DOVETAIL, dt.jointType)
+        assertTrue(dt.tenonWidthMm >= 45.0)
+        assertTrue(dt.tenonThicknessMm > mt.tenonThicknessMm)
+        assertTrue(dt.tenonDepthMm > mt.tenonDepthMm)
+    }
 }

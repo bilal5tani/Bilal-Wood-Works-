@@ -34,6 +34,7 @@ import com.bilal.woodworks.data.local.db.ShopRuleEntity
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.components.JoineryConnectModeSelector
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.components.MaterialColorSelectorBlock
 import com.bilal.woodworks.ui.components.UnitSelectorRow
@@ -184,6 +185,15 @@ fun SettingsScreen(
                         UnitSelectorRow(
                             selectedUnit = settings.defaultUnit,
                             onSelectUnit = { viewModel.setDefaultUnit(it) }
+                        )
+
+                        HorizontalDivider()
+
+                        JoineryConnectModeSelector(
+                            selectedMode = settings.joineryConnectMode,
+                            onSelectMode = { viewModel.setJoineryConnectMode(it) },
+                            selectedTemplate = settings.defaultJoineryTemplate,
+                            onSelectTemplate = { viewModel.setDefaultJoineryTemplate(it) }
                         )
                     }
                 }

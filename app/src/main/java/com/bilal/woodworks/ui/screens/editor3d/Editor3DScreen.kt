@@ -2,6 +2,7 @@ package com.bilal.woodworks.ui.screens.editor3d
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -30,6 +31,7 @@ import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.MaterialRateEntity
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
+import com.bilal.woodworks.domain.model.ChoolJointOverrideMode
 import com.bilal.woodworks.domain.model.CustomStarterMode
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.EdgeBandingCatalog
@@ -299,8 +301,18 @@ fun Editor3DScreen(
                     }
 
                     val isCustomDesign = design.spec is ProductSpec.CustomSpec
+                    val hasAnySelection = effectiveSelectedIds.isNotEmpty()
+                    val dynamicViewCubeTopPadding by animateDpAsState(
+                        targetValue = if (isFullScreen) {
+                            if (hasAnySelection) 176.dp else 120.dp
+                        } else {
+                            120.dp
+                        },
+                        label = "editorViewCubeTopPad"
+                    )
                     val readoutBottomOffset = when {
                         showToolModifierSheet && (isFullScreen || isExpanded) -> 310.dp
+                        hasAnySelection && !showToolModifierSheet -> 70.dp
                         isFullScreen -> 24.dp
                         else -> 16.dp
                     }
@@ -321,7 +333,6 @@ fun Editor3DScreen(
                         unitSystem = uiState.activeUnit,
                         onPartTapped = { partId ->
                             viewModel.selectPart(partId)
-                            showToolModifierSheet = true
                         },
                         onEmptySpaceTapped = {
                             viewModel.clearSelectionKeepTool()
@@ -331,7 +342,6 @@ fun Editor3DScreen(
                         },
                         onPartLongPressed = { partId ->
                             viewModel.longPressSelectPart(partId)
-                            showToolModifierSheet = true
                         },
                         onSnapshotReady = { trigger -> snapshotTrigger = trigger },
                         onBitmapCaptured = { bmp ->
@@ -356,14 +366,14 @@ fun Editor3DScreen(
                         viewportTheme = uiState.viewerTheme,
                         lightingBrightness = uiState.viewerLightingBrightness,
                         cameraSensitivity = uiState.viewerCameraSensitivity,
+                        joineryConnectMode = uiState.joineryConnectMode,
+                        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
                         liveReadoutBottomOffset = readoutBottomOffset,
+                        viewCubeTopPadding = dynamicViewCubeTopPadding,
                         focusPartTrigger = uiState.focusPartTrigger,
                         resetCameraTrigger = uiState.resetCameraTrigger,
                         onMarqueeSelected = { ids, additive ->
                             viewModel.selectPartsMarquee(ids, additive)
-                            if (ids.isNotEmpty()) {
-                                showToolModifierSheet = true
-                            }
                         },
                         onCommitEdgeResize = { partId, nw, nh, nd, ncx, ncy, ncz ->
                             viewModel.resizePartByEdgeDrag(partId, nw, nh, nd, ncx, ncy, ncz)
@@ -404,47 +414,17 @@ fun Editor3DScreen(
                             isFullScreen = isFullScreen,
                             showFullScreenToggle = true,
                             showFullscreenUndoRedo = true,
+                            showSettingsButton = true,
                             isModifierSheetOpen = showToolModifierSheet,
                             onToggleModifierSheet = { showToolModifierSheet = !showToolModifierSheet },
-                            onSelectOrbitTool = {
-                                viewModel.selectOrbitTool()
-                                showToolModifierSheet = true
-                            },
-                            onTogglePanMode = {
-                                val was = uiState.isPanMode
-                                viewModel.togglePanMode()
-                                if (!was) showToolModifierSheet = true
-                            },
-                            onToggleMultiSelectMode = {
-                                val was = uiState.isMultiSelectMode
-                                viewModel.toggleMultiSelectMode()
-                                if (!was) showToolModifierSheet = true
-                            },
-                            onToggleTransformGizmoMode = {
-                                val was = uiState.isTransformGizmoMode
-                                viewModel.toggleTransformGizmoMode()
-                                if (!was) showToolModifierSheet = true
-                            },
-                            onToggleMovePartMode = {
-                                val was = uiState.isMovePartMode
-                                viewModel.toggleMovePartMode()
-                                if (!was) showToolModifierSheet = true
-                            },
-                            onToggleEdgeEditMode = {
-                                val was = uiState.isEdgeEditMode
-                                viewModel.toggleEdgeEditMode()
-                                if (!was) showToolModifierSheet = true
-                            },
-                            onToggleRotatePartMode = {
-                                val was = uiState.isRotatePartMode
-                                viewModel.toggleRotatePartMode()
-                                if (!was) showToolModifierSheet = true
-                            },
+                            onSelectOrbitTool = { viewModel.selectOrbitTool() },
+                            onTogglePanMode = { viewModel.togglePanMode() },
+                            onToggleMultiSelectMode = { viewModel.toggleMultiSelectMode() },
+                            onToggleTransformGizmoMode = { viewModel.toggleTransformGizmoMode() },
                             onToggleWireframeMode = { viewModel.toggleWireframeMode() },
                             onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
                             onToggleGrid = { viewModel.setViewerShowGrid(!uiState.viewerShowGrid) },
                             onToggleDimensions = { viewModel.toggleDimensions() },
-                            onSelectCameraPreset = { viewModel.setCameraPreset(it) },
                             isMaterialDrawerOpen = showMaterialLibraryDrawer,
                             onToggleMaterialDrawer = {
                                 val next = !showMaterialLibraryDrawer
@@ -458,7 +438,6 @@ fun Editor3DScreen(
                                 if (next) showMaterialLibraryDrawer = false
                             },
                             onZoomSelectedPart = { viewModel.requestZoomToSelectedPart() },
-                            onResetView = { viewModel.requestResetCameraView() },
                             onCaptureSnapshot = { snapshotTrigger?.invoke() },
                             onExplodedChange = { viewModel.setExplodedFactor(it) },
                             onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
@@ -472,6 +451,14 @@ fun Editor3DScreen(
                             onSelectAllParts = { viewModel.selectAllParts() },
                             onClearSelection = { viewModel.clearSelectionKeepTool() }
                         )
+
+                        if (hasAnySelection && !showToolModifierSheet) {
+                            SelectionModifierUpArrowPill(
+                                selectedCount = effectiveSelectedIds.size,
+                                partName = selectedPart?.name,
+                                onClick = { showToolModifierSheet = true }
+                            )
+                        }
                     }
 
                     MaterialLibrarySideDrawer(
@@ -591,7 +578,6 @@ fun Editor3DScreen(
                             onClearSelection = { viewModel.clearSelectionKeepTool() },
                             onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
                             onDeleteSelection = { viewModel.deleteSelectedPart() },
-                            onSelectCameraPreset = { viewModel.setCameraPreset(it) },
                             onOpenMaterialLibrary = {
                                 showMaterialLibraryDrawer = true
                                 showHardwareDrawer = false
@@ -600,6 +586,10 @@ fun Editor3DScreen(
                                 showHardwareDrawer = true
                                 showMaterialLibraryDrawer = false
                             },
+                            onToggleChoolPeek = { viewModel.toggleChoolPeek() },
+                            onSwapChoolJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
+                            onSetPlainButtChool = { idA, idB -> viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT) },
+                            onOpenChoolSetupDialog = { cand -> viewModel.openChoolAttachPromptForCandidate(cand) },
                             onClose = { showToolModifierSheet = false }
                         )
                     }
@@ -737,7 +727,10 @@ fun Editor3DScreen(
             onSetCameraSensitivity = { viewModel.setViewerCameraSensitivity(it) },
             onToggleSnapEnabled = { viewModel.updateFreeSnapConfig(snapEnabled = it) },
             onSetSnapGridMm = { viewModel.updateFreeSnapConfig(snapGridMm = it) },
-            onResetView = { viewModel.requestResetCameraView() }
+            onResetView = { viewModel.requestResetCameraView() },
+            onSetJoineryConnectMode = { viewModel.setJoineryConnectMode(it) },
+            onSetDefaultJoineryTemplate = { viewModel.setDefaultJoineryTemplate(it) },
+            onAutoConnectTouchingChools = { viewModel.autoConnectAllTouchingChools() }
         )
     }
 
@@ -768,7 +761,23 @@ fun Editor3DScreen(
             onUpdateEdgeBanding = { partId, ebSpec ->
                 viewModel.updatePartOverride(partId = partId, edgeBanding = ebSpec)
             },
+            joineryConnectMode = uiState.joineryConnectMode,
+            defaultJoineryTemplate = uiState.defaultJoineryTemplate,
             onDismiss = { showEditDimensionsSheet = false }
+        )
+    }
+
+    uiState.pendingChoolAttachPair?.let { candidate ->
+        ChoolJoinAssignmentDialog(
+            candidate = candidate,
+            defaultTemplate = uiState.defaultJoineryTemplate,
+            onAssignTenonMortise = { tenonId, mortiseId, template ->
+                viewModel.assignChoolJoint(tenonId, mortiseId, ChoolJointOverrideMode.CHOOL_AND_HOLE, template)
+            },
+            onSetPlainButt = { idA, idB ->
+                viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT)
+            },
+            onDismiss = { viewModel.dismissPendingChoolAttach() }
         )
     }
 }
@@ -1210,6 +1219,20 @@ private fun ColumnScope.EditorControlsPane(
                         )
                     }
                 }
+
+                // Chool & Hole Joinery Setup & Swap for Selected Part
+                HorizontalDivider()
+                SelectedPartChoolJoineryCard(
+                    design = design,
+                    selectedPart = selectedPart,
+                    joineryConnectMode = uiState.joineryConnectMode,
+                    defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                    isPeekActive = uiState.explodedFactor > 0.05f,
+                    onTogglePeek = { viewModel.toggleChoolPeek() },
+                    onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
+                    onSetPlainButt = { idA, idB -> viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT) },
+                    onOpenSetupDialog = { cand -> viewModel.openChoolAttachPromptForCandidate(cand) }
+                )
 
                 // Phase 3 Free Design Live 3D Geometry Controls (move 3D, auto-adjust, nudge, snap, orient, duplicate, mirror, resize)
                 val customSpec = design.spec as? ProductSpec.CustomSpec

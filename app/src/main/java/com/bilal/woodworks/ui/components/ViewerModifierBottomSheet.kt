@@ -18,13 +18,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
+import com.bilal.woodworks.domain.calc.TouchJoinCandidate
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.EdgeBandingSpec
 import com.bilal.woodworks.domain.model.SnapTarget
 import com.bilal.woodworks.domain.model.StudioArrayAxis
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitSystem
-import com.bilal.woodworks.ui.viewmodel.CameraPreset
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 
 @Composable
@@ -59,9 +59,12 @@ fun ViewerModifierBottomSheet(
     onClearSelection: () -> Unit,
     onDuplicateSelection: () -> Unit,
     onDeleteSelection: () -> Unit,
-    onSelectCameraPreset: (CameraPreset) -> Unit,
     onOpenMaterialLibrary: () -> Unit,
     onOpenHardwareCatalog: () -> Unit,
+    onToggleChoolPeek: () -> Unit = {},
+    onSwapChoolJoint: (tenonPartId: String, mortisePartId: String) -> Unit = { _, _ -> },
+    onSetPlainButtChool: (partIdA: String, partIdB: String) -> Unit = { _, _ -> },
+    onOpenChoolSetupDialog: (TouchJoinCandidate) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -187,7 +190,14 @@ fun ViewerModifierBottomSheet(
                         onResetPartColor = onResetPartColor,
                         onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
                         onUpdateEdgeBanding = onUpdateEdgeBanding,
-                        onApplyEdgeBandingSelection = onApplyEdgeBandingSelection
+                        onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
+                        joineryConnectMode = uiState.joineryConnectMode,
+                        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        isChoolPeekActive = uiState.explodedFactor > 0.05f,
+                        onToggleChoolPeek = onToggleChoolPeek,
+                        onSwapChoolJoint = onSwapChoolJoint,
+                        onSetPlainButtChool = onSetPlainButtChool,
+                        onOpenChoolSetupDialog = onOpenChoolSetupDialog
                     )
                     uiState.isRotatePartMode -> RotateModifierContent(
                         selectedPart = selectedPart,
@@ -220,7 +230,14 @@ fun ViewerModifierBottomSheet(
                         onUpdateEdgeBanding = onUpdateEdgeBanding,
                         onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
                         onMirrorPartX = onMirrorPartX,
-                        onToggleLockPart = onToggleLockPart
+                        onToggleLockPart = onToggleLockPart,
+                        joineryConnectMode = uiState.joineryConnectMode,
+                        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        isChoolPeekActive = uiState.explodedFactor > 0.05f,
+                        onToggleChoolPeek = onToggleChoolPeek,
+                        onSwapChoolJoint = onSwapChoolJoint,
+                        onSetPlainButtChool = onSetPlainButtChool,
+                        onOpenChoolSetupDialog = onOpenChoolSetupDialog
                     )
                     uiState.isMultiSelectMode -> MultiSelectModifierContent(
                         partsCount = design.parts.size,
@@ -243,7 +260,6 @@ fun ViewerModifierBottomSheet(
                         currencySymbol = currencySymbol,
                         onApplyPartDimensions = onApplyPartDimensions,
                         onApplyOverallDimensions = onApplyOverallDimensions,
-                        onSelectCameraPreset = onSelectCameraPreset,
                         onSelectPartColor = onSelectPartColor,
                         onResetPartColor = onResetPartColor,
                         onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
@@ -252,7 +268,11 @@ fun ViewerModifierBottomSheet(
                         onMirrorPartX = onMirrorPartX,
                         onToggleLockPart = onToggleLockPart,
                         onOpenMaterialLibrary = onOpenMaterialLibrary,
-                        onOpenHardwareCatalog = onOpenHardwareCatalog
+                        onOpenHardwareCatalog = onOpenHardwareCatalog,
+                        onToggleChoolPeek = onToggleChoolPeek,
+                        onSwapChoolJoint = onSwapChoolJoint,
+                        onSetPlainButtChool = onSetPlainButtChool,
+                        onOpenChoolSetupDialog = onOpenChoolSetupDialog
                     )
                 }
             }
