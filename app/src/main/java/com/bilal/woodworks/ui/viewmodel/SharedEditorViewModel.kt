@@ -327,6 +327,7 @@ data class EditorUiState(
     val viewerTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
     val viewerLightingBrightness: Float = 1.0f,
     val viewerCameraSensitivity: Float = 1.0f,
+    val viewerSmartGuidesEnabled: Boolean = true,
     val solidWoodStockLengthFt: Int = 0,
     val isSimpleCarpenterMode: Boolean = true,
     val tapeStepMm: Double = 25.4,
@@ -369,6 +370,7 @@ class EditorViewModel(
                         viewerTheme = s.viewerTheme,
                         viewerLightingBrightness = s.viewerLightingBrightness,
                         viewerCameraSensitivity = s.viewerCameraSensitivity,
+                        viewerSmartGuidesEnabled = s.viewerSmartGuidesEnabled,
                         joineryConnectMode = s.joineryConnectMode,
                         defaultJoineryTemplate = s.defaultJoineryTemplate,
                         pendingChoolAttachPair = if (s.joineryConnectMode == JoineryConnectMode.AUTO_SMART) null else it.pendingChoolAttachPair
@@ -1185,6 +1187,33 @@ class EditorViewModel(
         )
     }
 
+    fun scaleSelectedPartsGroupToDims(
+        newWidthXMm: Double,
+        newHeightYMm: Double,
+        newDepthZMm: Double
+    ) {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.size <= 1) return
+        val groupParts = current.parts.filter { it.id in activeIds }
+        val (oldCenter, oldDims) = FreeDesignEngine.computeGroupBoundingBoxMm(groupParts) ?: return
+        val clampedW = newWidthXMm.coerceAtLeast(20.0)
+        val clampedH = newHeightYMm.coerceAtLeast(20.0)
+        val clampedD = newDepthZMm.coerceAtLeast(20.0)
+        val oldMinY = (oldCenter.y - oldDims.heightY * 0.5).coerceAtLeast(0.0)
+        val newCenter = Vector3Mm(
+            x = oldCenter.x,
+            y = oldMinY + clampedH * 0.5,
+            z = oldCenter.z
+        )
+        scaleSelectedPartsGroup(
+            oldCenterMm = oldCenter,
+            oldDimsMm = oldDims,
+            newCenterMm = newCenter,
+            newDimsMm = FreeDesignEngine.BoundingBoxMm(clampedW, clampedH, clampedD)
+        )
+    }
+
     fun mirrorFreePartX(partId: String) {
         val current = _state.value.design ?: return
         val (outcome, newId) = FreeDesignEngine.mirrorPartX(current, partId, shopRules.value)
@@ -1692,6 +1721,11 @@ class EditorViewModel(
         val clamped = sensitivity.coerceIn(0.5f, 1.8f)
         _state.update { it.copy(viewerCameraSensitivity = clamped) }
         viewModelScope.launch { repository.updateViewerSettings(cameraSensitivity = clamped) }
+    }
+
+    fun setViewerSmartGuidesEnabled(enabled: Boolean) {
+        _state.update { it.copy(viewerSmartGuidesEnabled = enabled) }
+        viewModelScope.launch { repository.updateViewerSettings(smartGuidesEnabled = enabled) }
     }
 
     fun setCameraPreset(preset: CameraPreset) {

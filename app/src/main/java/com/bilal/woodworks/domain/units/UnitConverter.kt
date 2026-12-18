@@ -143,4 +143,121 @@ object UnitConverter {
             rounded
         }
     }
+
+    /**
+     * Steps a single unit segment up or down by [deltaSteps], automatically carrying or
+     * borrowing across larger segments (e.g. 11" + 1 -> 1' 0", 0s - 0.5 -> 7.5s) while
+     * clamping to [minMm].
+     */
+    fun stepDimensionMm(
+        currentMm: Double,
+        unitSystem: UnitSystem,
+        segment: DimensionSegment,
+        deltaSteps: Int,
+        minMm: Double = 0.0
+    ): Double {
+        if (deltaSteps == 0) return currentMm.coerceAtLeast(minMm)
+        val safeMm = currentMm.coerceAtLeast(0.0)
+        return when (unitSystem) {
+            UnitSystem.FEET_INCHES_SUTAR -> {
+                val (ft, inc, sut) = fromMmToFeetInchSutar(safeMm)
+                when (segment) {
+                    DimensionSegment.FEET -> {
+                        val newFt = (ft + deltaSteps).coerceAtLeast(0)
+                        toMm(feet = newFt.toDouble(), inches = inc.toDouble(), sutar = sut)
+                            .coerceAtLeast(minMm)
+                    }
+                    DimensionSegment.INCHES -> {
+                        val newTotalInches = (ft * 12 + inc + deltaSteps).coerceAtLeast(0)
+                        toMm(feet = 0.0, inches = newTotalInches.toDouble(), sutar = sut)
+                            .coerceAtLeast(minMm)
+                    }
+                    DimensionSegment.SUTAR,
+                    DimensionSegment.MM,
+                    DimensionSegment.CM -> {
+                        val snappedHalfSutar = ((safeMm / MM_PER_SUTAR) * 2.0).roundToInt() / 2.0
+                        val newTotalSutar = (snappedHalfSutar + deltaSteps * 0.5).coerceAtLeast(0.0)
+                        toMm(sutar = newTotalSutar).coerceAtLeast(minMm)
+                    }
+                }
+            }
+            UnitSystem.INCHES_SUTAR -> {
+                val (inc, sut) = fromMmToInchesSutar(safeMm)
+                when (segment) {
+                    DimensionSegment.FEET,
+                    DimensionSegment.INCHES -> {
+                        val newInc = (inc + deltaSteps).coerceAtLeast(0)
+                        toMm(inches = newInc.toDouble(), sutar = sut).coerceAtLeast(minMm)
+                    }
+                    DimensionSegment.SUTAR,
+                    DimensionSegment.MM,
+                    DimensionSegment.CM -> {
+                        val snappedHalfSutar = ((safeMm / MM_PER_SUTAR) * 2.0).roundToInt() / 2.0
+                        val newTotalSutar = (snappedHalfSutar + deltaSteps * 0.5).coerceAtLeast(0.0)
+                        toMm(sutar = newTotalSutar).coerceAtLeast(minMm)
+                    }
+                }
+            }
+            UnitSystem.MM -> {
+                val baseMm = safeMm.roundToInt()
+                (baseMm + deltaSteps).toDouble().coerceAtLeast(minMm)
+            }
+            UnitSystem.CM -> {
+                val halfCm = (mmToCm(safeMm) * 2.0).roundToInt() / 2.0
+                val newCm = (halfCm + deltaSteps * 0.5).coerceAtLeast(mmToCm(minMm))
+                toMmFromCm(newCm).coerceAtLeast(minMm)
+            }
+        }
+    }
+
+    /**
+     * Filters raw text from a numeric dimension box without inserting "0" when empty.
+     * Strips redundant leading zeros like "04" -> "4" while preserving "0", "0.5", and ".5".
+     */
+    fun sanitizeNumericInput(
+        raw: String,
+        allowDecimal: Boolean,
+        allowNegative: Boolean = false
+    ): String {
+        val sb = StringBuilder(raw.length)
+        var seenDot = false
+        for (i in raw.indices) {
+            val ch = raw[i]
+            when {
+                ch in '0'..'9' -> sb.append(ch)
+                allowNegative && ch == '-' && sb.isEmpty() -> sb.append(ch)
+                allowDecimal && ch == '.' && !seenDot -> {
+                    sb.append(ch)
+                    seenDot = true
+                }
+            }
+        }
+        val filtered = sb.toString()
+        val hasMinus = filtered.startsWith("-")
+        val body = if (hasMinus) filtered.substring(1) else filtered
+        val normalizedBody = if (body.length >= 2 && body[0] == '0' && body[1] != '.') {
+            val trimmed = body.trimStart('0')
+            if (trimmed.isEmpty() || trimmed.startsWith('.')) "0$trimmed" else trimmed
+        } else {
+            body
+        }
+        return if (hasMinus) "-$normalizedBody" else normalizedBody
+    }
+
+    fun formatEditableDecimal(value: Double): String {
+        val roundedTenth = (value * 10.0).roundToInt() / 10.0
+        return if (abs(roundedTenth - roundedTenth.roundToInt()) < 0.05) {
+            roundedTenth.roundToInt().toString()
+        } else {
+            String.format("%.1f", roundedTenth)
+        }
+    }
+}
+
+enum class DimensionSegment {
+    FEET,
+    INCHES,
+    SUTAR,
+    MM,
+    CM
 }

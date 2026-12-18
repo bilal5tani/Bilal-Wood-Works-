@@ -24,6 +24,7 @@ import com.bilal.woodworks.domain.model.*
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.components.NumericStepperField
 import com.bilal.woodworks.ui.components.UnitDimensionInput
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
@@ -486,9 +487,9 @@ fun FreePartGeometryControls(
         }
 
         // Exact Manual X / Y / Z entry (mm)
-        var manualX by remember(part.id, part.positionMm.x) { mutableStateOf(part.positionMm.x.roundToInt().toString()) }
-        var manualY by remember(part.id, part.positionMm.y) { mutableStateOf(part.positionMm.y.roundToInt().toString()) }
-        var manualZ by remember(part.id, part.positionMm.z) { mutableStateOf(part.positionMm.z.roundToInt().toString()) }
+        var manualXMm by remember(part.id, part.positionMm.x) { mutableDoubleStateOf(part.positionMm.x) }
+        var manualYMm by remember(part.id, part.positionMm.y) { mutableDoubleStateOf(part.positionMm.y) }
+        var manualZMm by remember(part.id, part.positionMm.z) { mutableDoubleStateOf(part.positionMm.z) }
 
         Text(
             text = stringResource(R.string.manual_xyz_pos),
@@ -500,31 +501,34 @@ fun FreePartGeometryControls(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
-                value = manualX,
-                onValueChange = { manualX = it },
-                label = { Text("X mm", maxLines = 1) },
-                singleLine = true,
+            NumericStepperField(
+                prefixLabel = "X",
+                value = manualXMm,
+                onValueChange = { manualXMm = it },
                 enabled = !part.isLocked,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                stepAmount = 5.0,
+                resetKey = part.id to part.positionMm.x,
+                testTag = "free_move_x",
                 modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
-                value = manualY,
-                onValueChange = { manualY = it },
-                label = { Text("Y mm", maxLines = 1) },
-                singleLine = true,
+            NumericStepperField(
+                prefixLabel = "Y",
+                value = manualYMm,
+                onValueChange = { manualYMm = it },
                 enabled = !part.isLocked,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                stepAmount = 5.0,
+                resetKey = part.id to part.positionMm.y,
+                testTag = "free_move_y",
                 modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
-                value = manualZ,
-                onValueChange = { manualZ = it },
-                label = { Text("Z mm", maxLines = 1) },
-                singleLine = true,
+            NumericStepperField(
+                prefixLabel = "Z",
+                value = manualZMm,
+                onValueChange = { manualZMm = it },
                 enabled = !part.isLocked,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                stepAmount = 5.0,
+                resetKey = part.id to part.positionMm.z,
+                testTag = "free_move_z",
                 modifier = Modifier.weight(1f)
             )
         }
@@ -532,9 +536,9 @@ fun FreePartGeometryControls(
             onClick = {
                 viewModel.moveFreePartTo(
                     partId = part.id,
-                    xMm = manualX.toDoubleOrNull() ?: part.positionMm.x,
-                    yMm = manualY.toDoubleOrNull() ?: part.positionMm.y,
-                    zMm = manualZ.toDoubleOrNull() ?: part.positionMm.z
+                    xMm = manualXMm,
+                    yMm = manualYMm,
+                    zMm = manualZMm
                 )
             },
             enabled = !part.isLocked,

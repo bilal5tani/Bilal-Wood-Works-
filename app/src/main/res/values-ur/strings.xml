@@ -601,4 +601,17 @@
     <string name="studio_workspace_mode_label">اسٹوڈیو ورک اسپیس موڈ</string>
     <string name="scroll_tray_left">بائیں ٹولز دیکھیں</string>
     <string name="scroll_tray_right">دائیں ٹولز دیکھیں</string>
+    <string name="dim_step_increase">%1$s بڑھائیں</string>
+    <string name="dim_step_decrease">%1$s کم کریں</string>
+    <string name="dim_scrub_hint">ٹائپ کریں، تیر دبائیں یا اوپر/نیچے سلائیڈ کریں</string>
+
+    <!-- Smart Guides & Bounding Box Item Resizer -->
+    <string name="tool_resizer">آئٹم ری سائزر</string>
+    <string name="tooltip_resizer">آئٹم ری سائزر (کونے اور کنارے باکس)</string>
+    <string name="smart_guides_toggle">اسمارٹ گائیڈز (الائن اور برابر فاصلہ)</string>
+    <string name="smart_guides_desc">قریبی حصوں کے کناروں، مرکز اور برابر فاصلے پر اسنیپ کریں</string>
+    <string name="smart_guides_short">اسمارٹ گائیڈز</string>
+    <string name="resizer_uniform_lock">متناسب لاک</string>
+    <string name="group_resize_title">گروپ ری سائزر (%1$d حصے)</string>
+    <string name="group_resize_open_box">3D باکس ری سائزر</string>
 </resources>

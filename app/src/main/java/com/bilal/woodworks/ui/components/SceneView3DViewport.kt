@@ -26,7 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +69,10 @@ import com.bilal.woodworks.domain.calc.FrameChoolJoint
 import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.calc.MarqueeFrustum
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
+import com.bilal.woodworks.domain.calc.PartBoundsMm
+import com.bilal.woodworks.domain.calc.SmartGuideAxis
+import com.bilal.woodworks.domain.calc.SmartGuidesEngine
+import com.bilal.woodworks.domain.calc.SmartGuidesResult
 import com.bilal.woodworks.domain.calc.SpatialBvh
 import com.bilal.woodworks.domain.calc.ViewCubeBasis
 import com.bilal.woodworks.domain.calc.ViewCubeCameraPose
@@ -137,15 +144,6 @@ import kotlin.math.tan
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private enum class ResizeEdgeFace(val label: String, val axis: Float3, val color: Color) {
-    LEFT("Left -X", Float3(-1f, 0f, 0f), Color(0xFFEF4444)),
-    RIGHT("Right +X", Float3(1f, 0f, 0f), Color(0xFFEF4444)),
-    BOTTOM("Bottom -Y", Float3(0f, -1f, 0f), Color(0xFF16A34A)),
-    TOP("Top +Y", Float3(0f, 1f, 0f), Color(0xFF16A34A)),
-    BACK("Back -Z", Float3(0f, 0f, -1f), Color(0xFF2563EB)),
-    FRONT("Front +Z", Float3(0f, 0f, 1f), Color(0xFF2563EB))
-}
-
 private enum class MoveAxisHandle(val label: String, val axis: Float3?, val color: Color) {
     X("Move X", Float3(1f, 0f, 0f), Color(0xFFEF4444)),
     Y("Move Y", Float3(0f, 1f, 0f), Color(0xFF16A34A)),
@@ -180,9 +178,11 @@ private class ViewportTouchState {
     var dragTotalDx: Float = 0f
     var dragTotalDy: Float = 0f
     var startBox: BoxMeters? = null
-    var draggedEdgeFace: ResizeEdgeFace? = null
-    var edgeP0: Offset? = null
-    var edgeP1: Offset? = null
+    var draggedResizerHandle: BoundingBoxResizerHandle? = null
+    var resizerP0: Offset? = null
+    var resizerPxEnd: Offset? = null
+    var resizerPyEnd: Offset? = null
+    var resizerPzEnd: Offset? = null
 
     var draggedMoveHandle: MoveAxisHandle? = null
     var draggedUniversalHandle: UniversalGizmoHandle? = null
@@ -231,15 +231,6 @@ private data class BoxMeters(
         Float3(maxX, maxY, maxZ),
         Float3(minX, maxY, maxZ)
     )
-
-    fun faceCenter(face: ResizeEdgeFace): Float3 = when (face) {
-        ResizeEdgeFace.LEFT -> Float3(minX, centerY, centerZ)
-        ResizeEdgeFace.RIGHT -> Float3(maxX, centerY, centerZ)
-        ResizeEdgeFace.BOTTOM -> Float3(centerX, minY, centerZ)
-        ResizeEdgeFace.TOP -> Float3(centerX, maxY, centerZ)
-        ResizeEdgeFace.BACK -> Float3(centerX, centerY, minZ)
-        ResizeEdgeFace.FRONT -> Float3(centerX, centerY, maxZ)
-    }
 }
 
 private class WoodCraftCameraManipulator(
@@ -474,6 +465,7 @@ fun SceneView3DViewport(
     viewportTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
     lightingBrightness: Float = 1.0f,
     cameraSensitivity: Float = 1.0f,
+    smartGuidesEnabled: Boolean = true,
     liveReadoutBottomOffset: Dp = 64.dp,
     viewCubeTopPadding: Dp = 90.dp,
     focusPartTrigger: Int = 0,
@@ -1602,7 +1594,7 @@ fun SceneView3DViewport(
     val selectedPartForResize = remember(design, selectedPartsList, isCustomDesign) {
         if (isCustomDesign && selectedPartsList.size == 1) selectedPartsList.first() else null
     }
-    val singleTargetForBox = if (isTransformGizmoMode || isMovePartMode || isRotatePartMode) {
+    val singleTargetForBox = if (isTransformGizmoMode || isMovePartMode || isRotatePartMode || isEdgeEditMode) {
         selectedSinglePart
     } else {
         selectedPartForResize
@@ -1653,8 +1645,13 @@ fun SceneView3DViewport(
         }
     }
 
-    var activeDragFace by remember { mutableStateOf<ResizeEdgeFace?>(null) }
+    var activeResizerHandle by remember { mutableStateOf<BoundingBoxResizerHandle?>(null) }
+    var uniformResizerCorner by remember { mutableStateOf(true) }
     var previewBox by remember(baseEditBox, isEdgeEditMode, isTransformGizmoMode) { mutableStateOf(baseEditBox) }
+    var activeSmartGuides by remember(effectiveSelectedIds, isEdgeEditMode, isMovePartMode, isTransformGizmoMode) {
+        mutableStateOf<SmartGuidesResult?>(null)
+    }
+    var lastSmartGuideHapticSig by remember { mutableStateOf("") }
     var activeMoveHandle by remember(effectiveSelectedIds, isMovePartMode) { mutableStateOf<MoveAxisHandle?>(null) }
     var activeUniversalHandle by remember(effectiveSelectedIds, isTransformGizmoMode) { mutableStateOf<UniversalGizmoHandle?>(null) }
     var movePreviewOffsetM by remember(baseEditBox, isMovePartMode, isTransformGizmoMode) { mutableStateOf(Float3(0f, 0f, 0f)) }
@@ -1805,7 +1802,7 @@ fun SceneView3DViewport(
         groupRotatePreview,
         isEdgeEditMode,
         isTransformGizmoMode,
-        activeDragFace,
+        activeResizerHandle,
         activeUniversalHandle,
         previewBox,
         baseEditBox,
@@ -1815,7 +1812,7 @@ fun SceneView3DViewport(
         isWireframeMode,
         centerY
     ) {
-        val isScalingLive = (isEdgeEditMode && activeDragFace != null) ||
+        val isScalingLive = (isEdgeEditMode && activeResizerHandle != null) ||
             (isTransformGizmoMode && activeUniversalHandle?.isScale == true && selectedPartsList.isNotEmpty())
         applyLiveTransformsSnapshot(
             bindings = partBindings,
@@ -1849,6 +1846,12 @@ fun SceneView3DViewport(
     val moveHitRadiusPx = with(density) { 32.dp.toPx() }
     val rotRingHitRadiusPx = with(density) { 22.dp.toPx() }
 
+    val stationaryBoundsMm = remember(design.parts, effectiveSelectedIds) {
+        SmartGuidesEngine.buildStationaryBounds(design.parts, effectiveSelectedIds)
+    }
+    val currentStationaryBoundsMm by rememberUpdatedState(stationaryBoundsMm)
+    val currentSmartGuidesEnabled by rememberUpdatedState(smartGuidesEnabled)
+    val currentUniformResizerCorner by rememberUpdatedState(uniformResizerCorner)
     val currentIsTransformGizmoMode by rememberUpdatedState(isTransformGizmoMode)
     val currentIsEdgeEditMode by rememberUpdatedState(isEdgeEditMode)
     val currentIsMovePartMode by rememberUpdatedState(isMovePartMode)
@@ -1858,7 +1861,7 @@ fun SceneView3DViewport(
     val currentIsAdditiveMarquee by rememberUpdatedState(isAdditiveMarquee)
     val currentIsWireframeMode by rememberUpdatedState(isWireframeMode)
     val currentShowDimensions by rememberUpdatedState(showDimensions)
-    val currentSelectedPart by rememberUpdatedState(selectedPartForResize)
+    val currentSelectedPart by rememberUpdatedState(singleTargetForBox)
     val currentSelectedPartsList by rememberUpdatedState(selectedPartsList)
     val currentBaseEditBox by rememberUpdatedState(baseEditBox)
     val currentPreviewBox by rememberUpdatedState(previewBox)
@@ -2006,24 +2009,37 @@ fun SceneView3DViewport(
                         // 1. Check active Gizmo Handles first (3ds Max: grab handle = manipulate; grab elsewhere = orbit/pan/marquee/tap)
                         if (currentIsEdgeEditMode && selParts.isNotEmpty() && vpW > 10 && vpH > 10) {
                             val box = currentPreviewBox
-                            val nearest = ResizeEdgeFace.entries
-                                .mapNotNull { face ->
-                                    val pt = projectWorldToPx(box.faceCenter(face)) ?: return@mapNotNull null
-                                    Triple(face, pt, hypot(event.x - pt.x, event.y - pt.y))
-                                }
-                                .filter { it.third <= edgeHitRadiusPx }
-                                .minByOrNull { it.third }
-                            if (nearest != null) {
-                                val face = nearest.first
-                                val fCenter = box.faceCenter(face)
+                            val hitHandle = hitTestBoundingBoxResizer(
+                                touchX = event.x,
+                                touchY = event.y,
+                                minX = box.minX,
+                                maxX = box.maxX,
+                                minY = box.minY,
+                                maxY = box.maxY,
+                                minZ = box.minZ,
+                                maxZ = box.maxZ,
+                                cameraEye = cameraManipulator.eyeWorldPos(),
+                                hitRadiusPx = edgeHitRadiusPx,
+                                project = ::projectWorldToPx
+                            )
+                            if (hitHandle != null) {
+                                val hWorld = hitHandle.worldPosition(
+                                    box.minX, box.maxX,
+                                    box.minY, box.maxY,
+                                    box.minZ, box.maxZ
+                                )
                                 touchState.mode = ActiveViewportTouchMode.EDGE_GIZMO
-                                touchState.draggedEdgeFace = face
+                                touchState.draggedResizerHandle = hitHandle
                                 touchState.startBox = box
                                 touchState.dragTotalDx = 0f
                                 touchState.dragTotalDy = 0f
-                                touchState.edgeP0 = projectWorldToPx(fCenter)
-                                touchState.edgeP1 = projectWorldToPx(fCenter + face.axis * 0.25f)
-                                activeDragFace = face
+                                touchState.resizerP0 = projectWorldToPx(hWorld)
+                                touchState.resizerPxEnd = projectWorldToPx(hWorld + Float3(0.25f, 0f, 0f))
+                                touchState.resizerPyEnd = projectWorldToPx(hWorld + Float3(0f, 0.25f, 0f))
+                                touchState.resizerPzEnd = projectWorldToPx(hWorld + Float3(0f, 0f, 0.25f))
+                                activeResizerHandle = hitHandle
+                                activeSmartGuides = null
+                                lastSmartGuideHapticSig = ""
                                 return@Scene true
                             }
                         } else if (currentIsMovePartMode && selParts.isNotEmpty() && vpW > 10 && vpH > 10) {
@@ -2214,7 +2230,7 @@ fun SceneView3DViewport(
                     MotionEvent.ACTION_MOVE -> {
                         when {
                             touchState.mode == ActiveViewportTouchMode.EDGE_GIZMO -> {
-                                val face = touchState.draggedEdgeFace ?: return@Scene false
+                                val handle = touchState.draggedResizerHandle ?: return@Scene false
                                 val sBox = touchState.startBox ?: return@Scene false
                                 val dx = event.x - touchState.prevX
                                 val dy = event.y - touchState.prevY
@@ -2222,20 +2238,80 @@ fun SceneView3DViewport(
                                 touchState.prevY = event.y
                                 touchState.dragTotalDx += dx
                                 touchState.dragTotalDy += dy
-                                val p0 = touchState.edgeP0
-                                val p1 = touchState.edgeP1
-                                val stepWorld = 0.25f
-                                val worldDelta = if (p0 != null && p1 != null) {
-                                    val ax = p1.x - p0.x
-                                    val ay = p1.y - p0.y
-                                    val axLen = hypot(ax, ay)
-                                    if (axLen > 4f) {
-                                        val projPx = (touchState.dragTotalDx * (ax / axLen)) + (touchState.dragTotalDy * (ay / axLen))
-                                        (projPx / axLen) * stepWorld
-                                    } else 0f
-                                } else 0f
+                                val deltaM = computeBoundingBoxResizerDeltaM(
+                                    handle = handle,
+                                    totalDx = touchState.dragTotalDx,
+                                    totalDy = touchState.dragTotalDy,
+                                    p0 = touchState.resizerP0,
+                                    pxEnd = touchState.resizerPxEnd,
+                                    pyEnd = touchState.resizerPyEnd,
+                                    pzEnd = touchState.resizerPzEnd,
+                                    stepWorld = 0.25f,
+                                    uniformProportional = currentUniformResizerCorner
+                                )
                                 val minDimM = if (currentSelectedPartsList.isNotEmpty()) 0.02f else 0.15f
-                                val nextBox = applyEdgeResizeDelta(sBox, face, worldDelta, minDimM)
+                                val rawCoords = applyBoundingBoxResizerDeltaM(
+                                    startMinX = sBox.minX,
+                                    startMaxX = sBox.maxX,
+                                    startMinY = sBox.minY,
+                                    startMaxY = sBox.maxY,
+                                    startMinZ = sBox.minZ,
+                                    startMaxZ = sBox.maxZ,
+                                    handle = handle,
+                                    deltaM = deltaM,
+                                    minSizeM = minDimM,
+                                    uniformProportional = currentUniformResizerCorner
+                                )
+                                var nextBox = BoxMeters(
+                                    rawCoords[0], rawCoords[1],
+                                    rawCoords[2], rawCoords[3],
+                                    rawCoords[4], rawCoords[5]
+                                )
+                                if (currentSmartGuidesEnabled && currentStationaryBoundsMm.isNotEmpty()) {
+                                    val snapThresh = (cameraManipulator.distance * 10.0).coerceIn(8.0, 22.0)
+                                    val startMm = PartBoundsMm(
+                                        "start", "Selection",
+                                        sBox.minX * 1000.0, sBox.maxX * 1000.0,
+                                        sBox.minY * 1000.0, sBox.maxY * 1000.0,
+                                        sBox.minZ * 1000.0, sBox.maxZ * 1000.0
+                                    )
+                                    val rawMm = PartBoundsMm(
+                                        "raw", "Selection",
+                                        nextBox.minX * 1000.0, nextBox.maxX * 1000.0,
+                                        nextBox.minY * 1000.0, nextBox.maxY * 1000.0,
+                                        nextBox.minZ * 1000.0, nextBox.maxZ * 1000.0
+                                    )
+                                    val guideRes = SmartGuidesEngine.computeResizeSmartGuides(
+                                        stationaryParts = currentStationaryBoundsMm,
+                                        startBoxMm = startMm,
+                                        rawBoxMm = rawMm,
+                                        draggedMinX = handle.sx < 0,
+                                        draggedMaxX = handle.sx > 0,
+                                        draggedMinY = handle.sy < 0,
+                                        draggedMaxY = handle.sy > 0,
+                                        draggedMinZ = handle.sz < 0,
+                                        draggedMaxZ = handle.sz > 0,
+                                        minDimMm = minDimM * 1000.0,
+                                        uniformProportional = currentUniformResizerCorner && handle.kind == ResizerHandleKind.CORNER,
+                                        snapThresholdMm = snapThresh
+                                    )
+                                    nextBox = BoxMeters(
+                                        (guideRes.snappedBoxMm.minX / 1000.0).toFloat(),
+                                        (guideRes.snappedBoxMm.maxX / 1000.0).toFloat(),
+                                        (guideRes.snappedBoxMm.minY / 1000.0).toFloat(),
+                                        (guideRes.snappedBoxMm.maxY / 1000.0).toFloat(),
+                                        (guideRes.snappedBoxMm.minZ / 1000.0).toFloat(),
+                                        (guideRes.snappedBoxMm.maxZ / 1000.0).toFloat()
+                                    )
+                                    activeSmartGuides = guideRes
+                                    val sig = "${guideRes.alignments.size}:${guideRes.spacings.size}:${guideRes.alignments.firstOrNull()?.coordMm?.roundToInt()}"
+                                    if (guideRes.didSnap && sig != lastSmartGuideHapticSig && (guideRes.alignments.isNotEmpty() || guideRes.spacings.isNotEmpty())) {
+                                        lastSmartGuideHapticSig = sig
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                } else {
+                                    activeSmartGuides = null
+                                }
                                 previewBox = nextBox
                                 applyLiveTransformsSnapshot(
                                     bindings = currentPartBindings,
@@ -2317,11 +2393,49 @@ fun SceneView3DViewport(
                                         } else Float3(0f, 0f, 0f)
                                     }
                                 }
-                                val minCenterY = currentBaseEditBox.heightY * 0.5f
                                 val sOff = touchState.startMoveOffset
-                                val nextY = (currentBaseEditBox.centerY + sOff.y + worldDelta.y)
-                                    .coerceAtLeast(minCenterY) - currentBaseEditBox.centerY
-                                val nextOff = Float3(sOff.x + worldDelta.x, nextY, sOff.z + worldDelta.z)
+                                var nextOff = if (currentSmartGuidesEnabled && currentStationaryBoundsMm.isNotEmpty()) {
+                                    val b = currentBaseEditBox
+                                    val activeAxes = when (handle) {
+                                        MoveAxisHandle.X -> setOf(SmartGuideAxis.X)
+                                        MoveAxisHandle.Y -> setOf(SmartGuideAxis.Y)
+                                        MoveAxisHandle.Z -> setOf(SmartGuideAxis.Z)
+                                        MoveAxisHandle.FREE_XZ -> setOf(SmartGuideAxis.X, SmartGuideAxis.Z)
+                                    }
+                                    val snapThresh = (cameraManipulator.distance * 10.0).coerceIn(8.0, 22.0)
+                                    val startBoxMm = PartBoundsMm(
+                                        "move", "Selection",
+                                        b.minX * 1000.0, b.maxX * 1000.0,
+                                        b.minY * 1000.0, b.maxY * 1000.0,
+                                        b.minZ * 1000.0, b.maxZ * 1000.0
+                                    )
+                                    val guideRes = SmartGuidesEngine.computeMoveSmartGuides(
+                                        stationaryParts = currentStationaryBoundsMm,
+                                        movingStartBoxMm = startBoxMm,
+                                        rawDeltaXMm = (sOff.x + worldDelta.x) * 1000.0,
+                                        rawDeltaYMm = (sOff.y + worldDelta.y) * 1000.0,
+                                        rawDeltaZMm = (sOff.z + worldDelta.z) * 1000.0,
+                                        activeAxes = activeAxes,
+                                        snapThresholdMm = snapThresh
+                                    )
+                                    activeSmartGuides = guideRes
+                                    val sig = "${guideRes.alignments.size}:${guideRes.spacings.size}:${guideRes.alignments.firstOrNull()?.coordMm?.roundToInt()}"
+                                    if (guideRes.didSnap && sig != lastSmartGuideHapticSig && (guideRes.alignments.isNotEmpty() || guideRes.spacings.isNotEmpty())) {
+                                        lastSmartGuideHapticSig = sig
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    Float3(
+                                        (guideRes.snappedDeltaXMm / 1000.0).toFloat(),
+                                        (guideRes.snappedDeltaYMm / 1000.0).toFloat(),
+                                        (guideRes.snappedDeltaZMm / 1000.0).toFloat()
+                                    )
+                                } else {
+                                    activeSmartGuides = null
+                                    val minCenterY = currentBaseEditBox.heightY * 0.5f
+                                    val nextY = (currentBaseEditBox.centerY + sOff.y + worldDelta.y)
+                                        .coerceAtLeast(minCenterY) - currentBaseEditBox.centerY
+                                    Float3(sOff.x + worldDelta.x, nextY, sOff.z + worldDelta.z)
+                                }
                                 movePreviewOffsetM = nextOff
                                 applyLiveTransformsSnapshot(
                                     bindings = currentPartBindings,
@@ -2454,17 +2568,58 @@ fun SceneView3DViewport(
                                             }
                                             else -> Float3(0f, 0f, 0f)
                                         }
-                                        val minCenterY = currentBaseEditBox.heightY * 0.5f
                                         val sOff = touchState.startMoveOffset
-                                        val nextY = (currentBaseEditBox.centerY + sOff.y + worldDelta.y)
-                                            .coerceAtLeast(minCenterY) - currentBaseEditBox.centerY
-                                        nextOff = Float3(sOff.x + worldDelta.x, nextY, sOff.z + worldDelta.z)
+                                        nextOff = if (currentSmartGuidesEnabled && currentStationaryBoundsMm.isNotEmpty()) {
+                                            val b = currentBaseEditBox
+                                            val activeAxes = when (handle) {
+                                                UniversalGizmoHandle.MOVE_X -> setOf(SmartGuideAxis.X)
+                                                UniversalGizmoHandle.MOVE_Y -> setOf(SmartGuideAxis.Y)
+                                                UniversalGizmoHandle.MOVE_Z -> setOf(SmartGuideAxis.Z)
+                                                UniversalGizmoHandle.PLANE_XZ -> setOf(SmartGuideAxis.X, SmartGuideAxis.Z)
+                                                UniversalGizmoHandle.PLANE_XY -> setOf(SmartGuideAxis.X, SmartGuideAxis.Y)
+                                                UniversalGizmoHandle.PLANE_YZ -> setOf(SmartGuideAxis.Y, SmartGuideAxis.Z)
+                                                else -> emptySet()
+                                            }
+                                            val snapThresh = (cameraManipulator.distance * 10.0).coerceIn(8.0, 22.0)
+                                            val startBoxMm = PartBoundsMm(
+                                                "move", "Selection",
+                                                b.minX * 1000.0, b.maxX * 1000.0,
+                                                b.minY * 1000.0, b.maxY * 1000.0,
+                                                b.minZ * 1000.0, b.maxZ * 1000.0
+                                            )
+                                            val guideRes = SmartGuidesEngine.computeMoveSmartGuides(
+                                                stationaryParts = currentStationaryBoundsMm,
+                                                movingStartBoxMm = startBoxMm,
+                                                rawDeltaXMm = (sOff.x + worldDelta.x) * 1000.0,
+                                                rawDeltaYMm = (sOff.y + worldDelta.y) * 1000.0,
+                                                rawDeltaZMm = (sOff.z + worldDelta.z) * 1000.0,
+                                                activeAxes = activeAxes,
+                                                snapThresholdMm = snapThresh
+                                            )
+                                            activeSmartGuides = guideRes
+                                            val sig = "${guideRes.alignments.size}:${guideRes.spacings.size}:${guideRes.alignments.firstOrNull()?.coordMm?.roundToInt()}"
+                                            if (guideRes.didSnap && sig != lastSmartGuideHapticSig && (guideRes.alignments.isNotEmpty() || guideRes.spacings.isNotEmpty())) {
+                                                lastSmartGuideHapticSig = sig
+                                                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                            Float3(
+                                                (guideRes.snappedDeltaXMm / 1000.0).toFloat(),
+                                                (guideRes.snappedDeltaYMm / 1000.0).toFloat(),
+                                                (guideRes.snappedDeltaZMm / 1000.0).toFloat()
+                                            )
+                                        } else {
+                                            activeSmartGuides = null
+                                            val minCenterY = currentBaseEditBox.heightY * 0.5f
+                                            val nextY = (currentBaseEditBox.centerY + sOff.y + worldDelta.y)
+                                                .coerceAtLeast(minCenterY) - currentBaseEditBox.centerY
+                                            Float3(sOff.x + worldDelta.x, nextY, sOff.z + worldDelta.z)
+                                        }
                                         movePreviewOffsetM = nextOff
                                     }
                                     handle.isScale -> {
                                         val sBox = touchState.startBox ?: return@Scene false
                                         val minDimM = 0.02f
-                                        nextBox = when (handle) {
+                                        var candidateBox = when (handle) {
                                             UniversalGizmoHandle.SCALE_X -> {
                                                 val d = axisScreenDelta(pxEnd)
                                                 val nextW = (sBox.widthX + d * 2f).coerceAtLeast(minDimM)
@@ -2485,6 +2640,46 @@ fun SceneView3DViewport(
                                             }
                                             else -> sBox
                                         }
+                                        if (currentSmartGuidesEnabled && currentStationaryBoundsMm.isNotEmpty()) {
+                                            val snapThresh = (cameraManipulator.distance * 10.0).coerceIn(8.0, 22.0)
+                                            val startMm = PartBoundsMm(
+                                                "start", "Selection",
+                                                sBox.minX * 1000.0, sBox.maxX * 1000.0,
+                                                sBox.minY * 1000.0, sBox.maxY * 1000.0,
+                                                sBox.minZ * 1000.0, sBox.maxZ * 1000.0
+                                            )
+                                            val rawMm = PartBoundsMm(
+                                                "raw", "Selection",
+                                                candidateBox.minX * 1000.0, candidateBox.maxX * 1000.0,
+                                                candidateBox.minY * 1000.0, candidateBox.maxY * 1000.0,
+                                                candidateBox.minZ * 1000.0, candidateBox.maxZ * 1000.0
+                                            )
+                                            val guideRes = SmartGuidesEngine.computeResizeSmartGuides(
+                                                stationaryParts = currentStationaryBoundsMm,
+                                                startBoxMm = startMm,
+                                                rawBoxMm = rawMm,
+                                                draggedMinX = handle == UniversalGizmoHandle.SCALE_X,
+                                                draggedMaxX = handle == UniversalGizmoHandle.SCALE_X,
+                                                draggedMinY = false,
+                                                draggedMaxY = handle == UniversalGizmoHandle.SCALE_Y,
+                                                draggedMinZ = handle == UniversalGizmoHandle.SCALE_Z,
+                                                draggedMaxZ = handle == UniversalGizmoHandle.SCALE_Z,
+                                                minDimMm = minDimM * 1000.0,
+                                                snapThresholdMm = snapThresh
+                                            )
+                                            activeSmartGuides = guideRes
+                                            if (handle == UniversalGizmoHandle.SCALE_Y) {
+                                                candidateBox = BoxMeters(
+                                                    candidateBox.minX,
+                                                    candidateBox.maxX,
+                                                    (guideRes.snappedBoxMm.minY / 1000.0).toFloat(),
+                                                    (guideRes.snappedBoxMm.maxY / 1000.0).toFloat(),
+                                                    candidateBox.minZ,
+                                                    candidateBox.maxZ
+                                                )
+                                            }
+                                        }
+                                        nextBox = candidateBox
                                         previewBox = nextBox
                                     }
                                     handle.isRotate -> {
@@ -2683,34 +2878,38 @@ fun SceneView3DViewport(
                                 val committed = currentPreviewBox
                                 val baseBox = currentBaseEditBox
                                 val selParts = currentSelectedPartsList
-                                activeDragFace = null
-                                touchState.draggedEdgeFace = null
+                                activeResizerHandle = null
+                                activeSmartGuides = null
+                                lastSmartGuideHapticSig = ""
+                                touchState.draggedResizerHandle = null
                                 touchState.startBox = null
-                                if (selParts.size > 1) {
-                                    currentOnCommitGroupScale(
-                                        baseBox.centerX * 1000.0,
-                                        baseBox.centerY * 1000.0,
-                                        baseBox.centerZ * 1000.0,
-                                        baseBox.widthX * 1000.0,
-                                        baseBox.heightY * 1000.0,
-                                        baseBox.depthZ * 1000.0,
-                                        committed.centerX * 1000.0,
-                                        committed.centerY * 1000.0,
-                                        committed.centerZ * 1000.0,
-                                        committed.widthX * 1000.0,
-                                        committed.heightY * 1000.0,
-                                        committed.depthZ * 1000.0
-                                    )
-                                } else {
-                                    currentOnCommitEdgeResize(
-                                        currentSelectedPart?.id,
-                                        committed.widthX * 1000.0,
-                                        committed.heightY * 1000.0,
-                                        committed.depthZ * 1000.0,
-                                        committed.centerX * 1000.0,
-                                        committed.centerY * 1000.0,
-                                        committed.centerZ * 1000.0
-                                    )
+                                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                                    if (selParts.size > 1) {
+                                        currentOnCommitGroupScale(
+                                            baseBox.centerX * 1000.0,
+                                            baseBox.centerY * 1000.0,
+                                            baseBox.centerZ * 1000.0,
+                                            baseBox.widthX * 1000.0,
+                                            baseBox.heightY * 1000.0,
+                                            baseBox.depthZ * 1000.0,
+                                            committed.centerX * 1000.0,
+                                            committed.centerY * 1000.0,
+                                            committed.centerZ * 1000.0,
+                                            committed.widthX * 1000.0,
+                                            committed.heightY * 1000.0,
+                                            committed.depthZ * 1000.0
+                                        )
+                                    } else {
+                                        currentOnCommitEdgeResize(
+                                            currentSelectedPart?.id,
+                                            committed.widthX * 1000.0,
+                                            committed.heightY * 1000.0,
+                                            committed.depthZ * 1000.0,
+                                            committed.centerX * 1000.0,
+                                            committed.centerY * 1000.0,
+                                            committed.centerZ * 1000.0
+                                        )
+                                    }
                                 }
                                 true
                             }
@@ -2719,22 +2918,26 @@ fun SceneView3DViewport(
                                 val sel = currentSelectedPart
                                 val finalOffset = currentMoveOffset
                                 activeMoveHandle = null
+                                activeSmartGuides = null
+                                lastSmartGuideHapticSig = ""
                                 touchState.draggedMoveHandle = null
                                 movePreviewOffsetM = Float3(0f, 0f, 0f)
-                                if (selParts.size > 1) {
-                                    currentOnCommitGroupMove(
-                                        finalOffset.x * 1000.0,
-                                        finalOffset.y * 1000.0,
-                                        finalOffset.z * 1000.0
-                                    )
-                                } else if (sel != null) {
-                                    currentOnCommitPartMove(
-                                        sel.id,
-                                        sel.positionMm.x + finalOffset.x * 1000.0,
-                                        (sel.positionMm.y + finalOffset.y * 1000.0)
-                                            .coerceAtLeast(currentBaseEditBox.heightY * 500.0),
-                                        sel.positionMm.z + finalOffset.z * 1000.0
-                                    )
+                                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                                    if (selParts.size > 1) {
+                                        currentOnCommitGroupMove(
+                                            finalOffset.x * 1000.0,
+                                            finalOffset.y * 1000.0,
+                                            finalOffset.z * 1000.0
+                                        )
+                                    } else if (sel != null) {
+                                        currentOnCommitPartMove(
+                                            sel.id,
+                                            sel.positionMm.x + finalOffset.x * 1000.0,
+                                            (sel.positionMm.y + finalOffset.y * 1000.0)
+                                                .coerceAtLeast(currentBaseEditBox.heightY * 500.0),
+                                            sel.positionMm.z + finalOffset.z * 1000.0
+                                        )
+                                    }
                                 }
                                 true
                             }
@@ -2771,6 +2974,8 @@ fun SceneView3DViewport(
                                 val finalTilt = currentRotatePreviewTilt
                                 val finalGroupRot = currentGroupRotatePreview
                                 activeUniversalHandle = null
+                                activeSmartGuides = null
+                                lastSmartGuideHapticSig = ""
                                 touchState.draggedUniversalHandle = null
                                 touchState.startBox = null
                                 movePreviewOffsetM = Float3(0f, 0f, 0f)
@@ -2930,7 +3135,7 @@ fun SceneView3DViewport(
                 previewBox,
                 baseEditBox,
                 movePreviewOffsetM,
-                activeDragFace,
+                activeResizerHandle,
                 activeUniversalHandle,
                 isEdgeEditMode,
                 isMovePartMode,
@@ -2940,7 +3145,7 @@ fun SceneView3DViewport(
                 when {
                     selectedPartsList.isNotEmpty() -> {
                         val activeBox = when {
-                            (isEdgeEditMode && activeDragFace != null) ||
+                            (isEdgeEditMode && activeResizerHandle != null) ||
                                 (isTransformGizmoMode && activeUniversalHandle?.isScale == true) -> previewBox
                             abs(movePreviewOffsetM.x) > 0.0001f || abs(movePreviewOffsetM.y) > 0.0001f || abs(movePreviewOffsetM.z) > 0.0001f -> BoxMeters(
                                 minX = baseEditBox.minX + movePreviewOffsetM.x,
@@ -3018,88 +3223,80 @@ fun SceneView3DViewport(
             )
         }
 
-        // Desktop-style Window-Edge Resize Visual Overlay (pure visual; touches fall through cleanly to Scene)
+        // Bounding Box Item Resizer Overlay (26 Face/Edge/Corner handles for single & multi-select)
         if (isEdgeEditMode && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
-            val activeBox = if (activeDragFace != null) previewBox else baseEditBox
-            val vpW = viewportSize.width.toFloat()
-            val vpH = viewportSize.height.toFloat()
-
-            // Force periodic recompute tied to frame ticks so handles follow orbit/pan/zoom smoothly
+            val activeBox = if (activeResizerHandle != null) previewBox else baseEditBox
             val frameTick = projectedTick
-            val projectedCorners = remember(frameTick, activeBox, vpW, vpH) {
-                activeBox.corners().map { projectWorldToPx(it) }
-            }
-            val projectedFaces = remember(frameTick, activeBox, vpW, vpH) {
-                ResizeEdgeFace.entries.associateWith { face ->
-                    projectWorldToPx(activeBox.faceCenter(face))
-                }
-            }
 
             Box(modifier = Modifier.fillMaxSize()) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val edgePairs = listOf(
-                        0 to 1, 1 to 2, 2 to 3, 3 to 0,
-                        4 to 5, 5 to 6, 6 to 7, 7 to 4,
-                        0 to 4, 1 to 5, 2 to 6, 3 to 7
+                    @Suppress("UNUSED_VARIABLE")
+                    val tickGuard = frameTick
+                    drawBoundingBoxResizer(
+                        minX = activeBox.minX,
+                        maxX = activeBox.maxX,
+                        minY = activeBox.minY,
+                        maxY = activeBox.maxY,
+                        minZ = activeBox.minZ,
+                        maxZ = activeBox.maxZ,
+                        cameraEye = cameraManipulator.eyeWorldPos(),
+                        activeHandle = activeResizerHandle,
+                        project = ::projectWorldToPx
                     )
-                    val boxColor = if (activeDragFace != null) Color(0xFFE8A33D) else Color(0xFF0284C7)
-                    val dashEffect = if (activeDragFace != null) null else PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
-
-                    edgePairs.forEach { (i, j) ->
-                        val a = projectedCorners.getOrNull(i)
-                        val b = projectedCorners.getOrNull(j)
-                        if (a != null && b != null) {
-                            drawLine(
-                                color = boxColor,
-                                start = a,
-                                end = b,
-                                strokeWidth = if (activeDragFace != null) 2.5f else 1.7f,
-                                pathEffect = dashEffect
-                            )
-                        }
-                    }
-
-                    // Draw 6 desktop-window border handles on faces
-                    ResizeEdgeFace.entries.forEach { face ->
-                        val pt = projectedFaces[face] ?: return@forEach
-                        val isActive = face == activeDragFace
-                        val radius = if (isActive) 18.dp.toPx() else 13.dp.toPx()
-                        drawCircle(
-                            color = Color.White,
-                            radius = radius + 2.dp.toPx(),
-                            center = pt
-                        )
-                        drawCircle(
-                            color = face.color,
-                            radius = radius,
-                            center = pt
-                        )
-                        drawCircle(
-                            color = Color.White,
-                            radius = radius * 0.35f,
-                            center = pt
-                        )
-                    }
                 }
 
-                // Floating live dimension pill while resizing an edge
-                activeDragFace?.let { face ->
-                    val wStr = UnitConverter.format(activeBox.widthX * 1000.0, unitSystem)
-                    val hStr = UnitConverter.format(activeBox.heightY * 1000.0, unitSystem)
-                    val dStr = UnitConverter.format(activeBox.depthZ * 1000.0, unitSystem)
-                    Surface(
-                        color = Color(0xFF1F2937).copy(alpha = 0.92f),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = liveReadoutBottomOffset)
-                    ) {
-                        Text(
-                            text = "${face.label}:  W $wStr × H $hStr × D $dStr",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                // Bottom HUD: Proportional corner lock toggle + live dimensions while dragging
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = liveReadoutBottomOffset)
+                ) {
+                    activeResizerHandle?.let { handle ->
+                        val wStr = UnitConverter.format(activeBox.widthX * 1000.0, unitSystem)
+                        val hStr = UnitConverter.format(activeBox.heightY * 1000.0, unitSystem)
+                        val dStr = UnitConverter.format(activeBox.depthZ * 1000.0, unitSystem)
+                        val groupNote = if (selectedPartsList.size > 1) " (${selectedPartsList.size})" else ""
+                        Surface(
+                            color = Color(0xFF1F2937).copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("resizer_live_readout")
+                        ) {
+                            Text(
+                                text = "${handle.label}$groupNote:  W $wStr × H $hStr × D $dStr",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    } ?: run {
+                        FilterChip(
+                            selected = uniformResizerCorner,
+                            onClick = { uniformResizerCorner = !uniformResizerCorner },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (uniformResizerCorner) {
+                                        Icons.Default.Lock
+                                    } else {
+                                        Icons.Default.LockOpen
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.resizer_uniform_lock),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("viewport_resizer_uniform_lock_chip")
                         )
                     }
                 }
@@ -3459,6 +3656,17 @@ fun SceneView3DViewport(
             }
         }
 
+        // Smart Guides Overlay (Alignment Rays & Equal-Spacing Pills during move/resize drags)
+        if (smartGuidesEnabled) {
+            SmartGuidesOverlay(
+                guidesResult = activeSmartGuides,
+                unitSystem = unitSystem,
+                viewportSize = viewportSize,
+                frameTick = projectedTick,
+                project = ::projectWorldToPx
+            )
+        }
+
         // Marquee Selection Box Overlay (isolated child composable powered by BVH query & O(K) dot draw)
         MarqueeSelectionOverlay(
             isMultiSelectMode = isMultiSelectMode,
@@ -3610,39 +3818,6 @@ fun SceneView3DViewport(
         }
 
         overlayContent()
-    }
-}
-
-private fun applyEdgeResizeDelta(
-    startBox: BoxMeters,
-    face: ResizeEdgeFace,
-    deltaMeters: Float,
-    minSizeM: Float
-): BoxMeters = when (face) {
-    ResizeEdgeFace.RIGHT -> {
-        val newMaxX = (startBox.maxX + deltaMeters).coerceAtLeast(startBox.minX + minSizeM)
-        startBox.copy(maxX = newMaxX)
-    }
-    ResizeEdgeFace.LEFT -> {
-        // Dragging Left edge outward (-X axis direction => positive delta along outward axis means moving Left boundary further -X)
-        val newMinX = (startBox.minX - deltaMeters).coerceAtMost(startBox.maxX - minSizeM)
-        startBox.copy(minX = newMinX)
-    }
-    ResizeEdgeFace.TOP -> {
-        val newMaxY = (startBox.maxY + deltaMeters).coerceAtLeast(startBox.minY + minSizeM)
-        startBox.copy(maxY = newMaxY)
-    }
-    ResizeEdgeFace.BOTTOM -> {
-        val newMinY = (startBox.minY - deltaMeters).coerceIn(0f, startBox.maxY - minSizeM)
-        startBox.copy(minY = newMinY)
-    }
-    ResizeEdgeFace.FRONT -> {
-        val newMaxZ = (startBox.maxZ + deltaMeters).coerceAtLeast(startBox.minZ + minSizeM)
-        startBox.copy(maxZ = newMaxZ)
-    }
-    ResizeEdgeFace.BACK -> {
-        val newMinZ = (startBox.minZ - deltaMeters).coerceAtMost(startBox.maxZ - minSizeM)
-        startBox.copy(minZ = newMinZ)
     }
 }
 

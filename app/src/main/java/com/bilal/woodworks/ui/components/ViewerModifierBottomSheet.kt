@@ -42,7 +42,9 @@ fun ViewerModifierBottomSheet(
     onSnapPart: (partId: String, target: SnapTarget) -> Unit,
     onAutoAdjustPart: (partId: String) -> Unit,
     onApplyPartDimensions: (partId: String, lMm: Double, wMm: Double, tMm: Double, qty: Int) -> Unit,
+    onApplyGroupDimensions: (newWidthXMm: Double, newHeightYMm: Double, newDepthZMm: Double) -> Unit = { _, _, _ -> },
     onApplyOverallDimensions: (wMm: Double, hMm: Double, dMm: Double, tMm: Double) -> Unit,
+    onOpenBoxResizer: () -> Unit = {},
     onStepRotatePart: (partId: String, axis: StudioArrayAxis, deltaDeg: Double) -> Unit,
     onRotatePartAbsolute: (partId: String, rx: Double?, ry: Double?, rz: Double?) -> Unit,
     onResetPartTilt: (partId: String) -> Unit,
@@ -72,7 +74,7 @@ fun ViewerModifierBottomSheet(
     val (toolIcon, toolLabel) = when {
         uiState.isTransformGizmoMode -> Icons.Default.Transform to stringResource(R.string.tool_universal_gizmo)
         uiState.isMovePartMode -> Icons.Default.ControlCamera to stringResource(R.string.tool_move)
-        uiState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_scale)
+        uiState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_resizer)
         uiState.isRotatePartMode -> Icons.Default.RotateRight to stringResource(R.string.tool_rotate)
         uiState.isMultiSelectMode -> Icons.Default.SelectAll to stringResource(R.string.tool_multi_select)
         uiState.isPanMode -> Icons.Default.PanTool to stringResource(R.string.tool_pan)
@@ -161,7 +163,7 @@ fun ViewerModifierBottomSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 260.dp)
+                    .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -185,7 +187,10 @@ fun ViewerModifierBottomSheet(
                         ratesMap = ratesMap,
                         currencySymbol = currencySymbol,
                         onApplyPartDimensions = onApplyPartDimensions,
+                        onApplyGroupDimensions = onApplyGroupDimensions,
                         onApplyOverallDimensions = onApplyOverallDimensions,
+                        isEdgeEditModeActive = true,
+                        onOpenBoxResizer = onOpenBoxResizer,
                         onSelectPartColor = onSelectPartColor,
                         onResetPartColor = onResetPartColor,
                         onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
@@ -219,7 +224,9 @@ fun ViewerModifierBottomSheet(
                         onSnapPart = onSnapPart,
                         onAutoAdjustPart = onAutoAdjustPart,
                         onApplyPartDimensions = onApplyPartDimensions,
+                        onApplyGroupDimensions = onApplyGroupDimensions,
                         onApplyOverallDimensions = onApplyOverallDimensions,
+                        onOpenBoxResizer = onOpenBoxResizer,
                         onStepRotatePart = onStepRotatePart,
                         onRotatePartAbsolute = onRotatePartAbsolute,
                         onResetPartTilt = onResetPartTilt,
@@ -249,7 +256,12 @@ fun ViewerModifierBottomSheet(
                         onNudgeMove = onNudgeMove,
                         onStepRotateGroup = onStepRotateGroup,
                         onDuplicateSelection = onDuplicateSelection,
-                        onDeleteSelection = onDeleteSelection
+                        onDeleteSelection = onDeleteSelection,
+                        onOpenBoxResizer = onOpenBoxResizer,
+                        design = design,
+                        effectiveSelectedIds = effectiveSelectedIds,
+                        unitSystem = uiState.activeUnit,
+                        onApplyGroupDimensions = onApplyGroupDimensions
                     )
                     else -> InspectCameraModifierContent(
                         design = design,
@@ -259,7 +271,9 @@ fun ViewerModifierBottomSheet(
                         ratesMap = ratesMap,
                         currencySymbol = currencySymbol,
                         onApplyPartDimensions = onApplyPartDimensions,
+                        onApplyGroupDimensions = onApplyGroupDimensions,
                         onApplyOverallDimensions = onApplyOverallDimensions,
+                        onOpenBoxResizer = onOpenBoxResizer,
                         onSelectPartColor = onSelectPartColor,
                         onResetPartColor = onResetPartColor,
                         onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,

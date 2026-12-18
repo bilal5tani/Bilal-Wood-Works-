@@ -27,6 +27,7 @@ import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.SnapTarget
 import com.bilal.woodworks.domain.model.StudioArrayAxis
 import com.bilal.woodworks.domain.model.WoodPart
+import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.screens.studio.StudioRotateControlsPanel
@@ -78,14 +79,14 @@ internal fun MoveModifierContent(
             color = MaterialTheme.colorScheme.primary
         )
 
-        var manualX by remember(selectedPart.id, selectedPart.positionMm.x) {
-            mutableStateOf(selectedPart.positionMm.x.roundToInt().toString())
+        var manualXMm by remember(selectedPart.id, selectedPart.positionMm.x) {
+            mutableDoubleStateOf(selectedPart.positionMm.x)
         }
-        var manualY by remember(selectedPart.id, selectedPart.positionMm.y) {
-            mutableStateOf(selectedPart.positionMm.y.roundToInt().toString())
+        var manualYMm by remember(selectedPart.id, selectedPart.positionMm.y) {
+            mutableDoubleStateOf(selectedPart.positionMm.y)
         }
-        var manualZ by remember(selectedPart.id, selectedPart.positionMm.z) {
-            mutableStateOf(selectedPart.positionMm.z.roundToInt().toString())
+        var manualZMm by remember(selectedPart.id, selectedPart.positionMm.z) {
+            mutableDoubleStateOf(selectedPart.positionMm.z)
         }
 
         Row(
@@ -93,48 +94,49 @@ internal fun MoveModifierContent(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
-                value = manualX,
-                onValueChange = { manualX = it },
-                label = { Text("X mm", maxLines = 1) },
-                singleLine = true,
+            NumericStepperField(
+                prefixLabel = "X",
+                value = manualXMm,
+                onValueChange = { manualXMm = it },
                 enabled = !selectedPart.isLocked,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                stepAmount = 5.0,
+                resetKey = selectedPart.id to selectedPart.positionMm.x,
+                testTag = "mod_move_x",
                 modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
-                value = manualY,
-                onValueChange = { manualY = it },
-                label = { Text("Y mm", maxLines = 1) },
-                singleLine = true,
+            NumericStepperField(
+                prefixLabel = "Y",
+                value = manualYMm,
+                onValueChange = { manualYMm = it },
                 enabled = !selectedPart.isLocked,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                stepAmount = 5.0,
+                resetKey = selectedPart.id to selectedPart.positionMm.y,
+                testTag = "mod_move_y",
                 modifier = Modifier.weight(1f)
             )
-            OutlinedTextField(
-                value = manualZ,
-                onValueChange = { manualZ = it },
-                label = { Text("Z mm", maxLines = 1) },
-                singleLine = true,
+            NumericStepperField(
+                prefixLabel = "Z",
+                value = manualZMm,
+                onValueChange = { manualZMm = it },
                 enabled = !selectedPart.isLocked,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                stepAmount = 5.0,
+                resetKey = selectedPart.id to selectedPart.positionMm.z,
+                testTag = "mod_move_z",
                 modifier = Modifier.weight(1f)
             )
-            Button(
-                onClick = {
-                    onMovePartTo(
-                        selectedPart.id,
-                        manualX.toDoubleOrNull() ?: selectedPart.positionMm.x,
-                        manualY.toDoubleOrNull() ?: selectedPart.positionMm.y,
-                        manualZ.toDoubleOrNull() ?: selectedPart.positionMm.z
-                    )
-                },
-                enabled = !selectedPart.isLocked,
-                contentPadding = PaddingValues(horizontal = 10.dp),
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-            ) {
-                Text(stringResource(R.string.action_apply), maxLines = 1, softWrap = false)
-            }
+        }
+        Button(
+            onClick = {
+                onMovePartTo(selectedPart.id, manualXMm, manualYMm, manualZMm)
+            },
+            enabled = !selectedPart.isLocked,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("mod_move_apply_btn")
+        ) {
+            Text(stringResource(R.string.action_apply), maxLines = 1, softWrap = false)
         }
 
         Row(
@@ -176,7 +178,10 @@ internal fun ScaleModifierContent(
     ratesMap: Map<String, MaterialRateInfo>,
     currencySymbol: String,
     onApplyPartDimensions: (partId: String, lMm: Double, wMm: Double, tMm: Double, qty: Int) -> Unit,
+    onApplyGroupDimensions: (newWidthXMm: Double, newHeightYMm: Double, newDepthZMm: Double) -> Unit = { _, _, _ -> },
     onApplyOverallDimensions: (wMm: Double, hMm: Double, dMm: Double, tMm: Double) -> Unit,
+    isEdgeEditModeActive: Boolean = false,
+    onOpenBoxResizer: () -> Unit = {},
     onSelectPartColor: (partId: String, colorHex: Long) -> Unit,
     onResetPartColor: (partId: String) -> Unit,
     onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
@@ -190,7 +195,125 @@ internal fun ScaleModifierContent(
     onSetPlainButtChool: (partIdA: String, partIdB: String) -> Unit = { _, _ -> },
     onOpenChoolSetupDialog: (TouchJoinCandidate) -> Unit = {}
 ) {
-    if (selectedPart != null && effectiveSelectedIds.size <= 1) {
+    if (effectiveSelectedIds.size > 1) {
+        val groupParts = remember(design.parts, effectiveSelectedIds) {
+            design.parts.filter { it.id in effectiveSelectedIds }
+        }
+        val groupBox = remember(groupParts) {
+            FreeDesignEngine.computeGroupBoundingBoxMm(groupParts)
+        }
+        if (groupBox != null) {
+            val (_, dims) = groupBox
+            var proportionalLock by remember { mutableStateOf(true) }
+            var grpWMm by remember(dims.widthX, effectiveSelectedIds) { mutableDoubleStateOf(dims.widthX) }
+            var grpHMm by remember(dims.heightY, effectiveSelectedIds) { mutableDoubleStateOf(dims.heightY) }
+            var grpDMm by remember(dims.depthZ, effectiveSelectedIds) { mutableDoubleStateOf(dims.depthZ) }
+            val hasUnlocked = groupParts.any { !it.isLocked }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.group_resize_title, effectiveSelectedIds.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                FilterChip(
+                    selected = proportionalLock,
+                    onClick = { proportionalLock = !proportionalLock },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (proportionalLock) Icons.Default.Lock else Icons.Default.LockOpen,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    },
+                    label = {
+                        Text(stringResource(R.string.resizer_uniform_lock), maxLines = 1, softWrap = false)
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 40.dp)
+                        .testTag("mod_group_proportional_chip")
+                )
+            }
+
+            UnitDimensionInput(
+                label = stringResource(R.string.dim_width),
+                valueMm = grpWMm,
+                unitSystem = unitSystem,
+                onValueMmChange = { nextW ->
+                    val clampedW = nextW.coerceAtLeast(20.0)
+                    if (proportionalLock && dims.widthX > 1.0) {
+                        val ratio = clampedW / dims.widthX
+                        grpHMm = (dims.heightY * ratio).coerceAtLeast(20.0)
+                        grpDMm = (dims.depthZ * ratio).coerceAtLeast(20.0)
+                    }
+                    grpWMm = clampedW
+                },
+                testTagPrefix = "mod_grp_w"
+            )
+            UnitDimensionInput(
+                label = stringResource(R.string.dim_height),
+                valueMm = grpHMm,
+                unitSystem = unitSystem,
+                onValueMmChange = { nextH ->
+                    val clampedH = nextH.coerceAtLeast(20.0)
+                    if (proportionalLock && dims.heightY > 1.0) {
+                        val ratio = clampedH / dims.heightY
+                        grpWMm = (dims.widthX * ratio).coerceAtLeast(20.0)
+                        grpDMm = (dims.depthZ * ratio).coerceAtLeast(20.0)
+                    }
+                    grpHMm = clampedH
+                },
+                testTagPrefix = "mod_grp_h"
+            )
+            UnitDimensionInput(
+                label = stringResource(R.string.dim_depth),
+                valueMm = grpDMm,
+                unitSystem = unitSystem,
+                onValueMmChange = { nextD ->
+                    val clampedD = nextD.coerceAtLeast(20.0)
+                    if (proportionalLock && dims.depthZ > 1.0) {
+                        val ratio = clampedD / dims.depthZ
+                        grpWMm = (dims.widthX * ratio).coerceAtLeast(20.0)
+                        grpHMm = (dims.heightY * ratio).coerceAtLeast(20.0)
+                    }
+                    grpDMm = clampedD
+                },
+                testTagPrefix = "mod_grp_d"
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onOpenBoxResizer,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("mod_group_open_resizer_btn")
+                ) {
+                    Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.group_resize_open_box), maxLines = 1, softWrap = false)
+                }
+                Button(
+                    onClick = { onApplyGroupDimensions(grpWMm, grpHMm, grpDMm) },
+                    enabled = hasUnlocked,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("mod_apply_group_dims_btn")
+                ) {
+                    Text(stringResource(R.string.action_apply), maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    } else if (selectedPart != null && effectiveSelectedIds.size <= 1) {
         var lenMm by remember(selectedPart.id, selectedPart.lengthMm) { mutableDoubleStateOf(selectedPart.lengthMm) }
         var widMm by remember(selectedPart.id, selectedPart.widthMm) { mutableDoubleStateOf(selectedPart.widthMm) }
         var thkMm by remember(selectedPart.id, selectedPart.thicknessMm) { mutableDoubleStateOf(selectedPart.thicknessMm) }
@@ -232,14 +355,29 @@ internal fun ScaleModifierContent(
                     Icon(Icons.Default.Add, contentDescription = "Increase quantity", modifier = Modifier.size(18.dp))
                 }
             }
-            Button(
-                onClick = { onApplyPartDimensions(selectedPart.id, lenMm, widMm, thkMm, qty) },
-                enabled = !selectedPart.isLocked,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("mod_apply_part_dims_btn")
-            ) {
-                Text(stringResource(R.string.action_apply), maxLines = 1, softWrap = false)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!isEdgeEditModeActive) {
+                    FilledTonalButton(
+                        onClick = onOpenBoxResizer,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mod_part_open_resizer_btn")
+                    ) {
+                        Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.group_resize_open_box), maxLines = 1, softWrap = false)
+                    }
+                }
+                Button(
+                    onClick = { onApplyPartDimensions(selectedPart.id, lenMm, widMm, thkMm, qty) },
+                    enabled = !selectedPart.isLocked,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("mod_apply_part_dims_btn")
+                ) {
+                    Text(stringResource(R.string.action_apply), maxLines = 1, softWrap = false)
+                }
             }
         }
 
@@ -369,7 +507,9 @@ internal fun UniversalGizmoModifierContent(
     onSnapPart: (partId: String, target: SnapTarget) -> Unit,
     onAutoAdjustPart: (partId: String) -> Unit,
     onApplyPartDimensions: (partId: String, lMm: Double, wMm: Double, tMm: Double, qty: Int) -> Unit,
+    onApplyGroupDimensions: (newWidthXMm: Double, newHeightYMm: Double, newDepthZMm: Double) -> Unit = { _, _, _ -> },
     onApplyOverallDimensions: (wMm: Double, hMm: Double, dMm: Double, tMm: Double) -> Unit,
+    onOpenBoxResizer: () -> Unit = {},
     onStepRotatePart: (partId: String, axis: StudioArrayAxis, deltaDeg: Double) -> Unit,
     onRotatePartAbsolute: (partId: String, rx: Double?, ry: Double?, rz: Double?) -> Unit,
     onResetPartTilt: (partId: String) -> Unit,
@@ -420,7 +560,10 @@ internal fun UniversalGizmoModifierContent(
             ratesMap = ratesMap,
             currencySymbol = currencySymbol,
             onApplyPartDimensions = onApplyPartDimensions,
+            onApplyGroupDimensions = onApplyGroupDimensions,
             onApplyOverallDimensions = onApplyOverallDimensions,
+            isEdgeEditModeActive = false,
+            onOpenBoxResizer = onOpenBoxResizer,
             onSelectPartColor = onSelectPartColor,
             onResetPartColor = onResetPartColor,
             onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
@@ -511,7 +654,12 @@ internal fun MultiSelectModifierContent(
     onNudgeMove: (dxMm: Double, dyMm: Double, dzMm: Double) -> Unit,
     onStepRotateGroup: (axis: StudioArrayAxis, deltaDeg: Double) -> Unit,
     onDuplicateSelection: () -> Unit,
-    onDeleteSelection: () -> Unit
+    onDeleteSelection: () -> Unit,
+    onOpenBoxResizer: () -> Unit = {},
+    design: DesignModel? = null,
+    effectiveSelectedIds: Set<String> = emptySet(),
+    unitSystem: UnitSystem = UnitSystem.MM,
+    onApplyGroupDimensions: (newWidthXMm: Double, newHeightYMm: Double, newDepthZMm: Double) -> Unit = { _, _, _ -> }
 ) {
     Row(
         modifier = Modifier
@@ -531,6 +679,17 @@ internal fun MultiSelectModifierContent(
             }
         }
         if (selectedCount > 0) {
+            FilledTonalButton(
+                onClick = onOpenBoxResizer,
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("multi_open_resizer_btn")
+            ) {
+                Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.group_resize_open_box), maxLines = 1, softWrap = false)
+            }
             OutlinedButton(onClick = onClearSelection, contentPadding = PaddingValues(horizontal = 10.dp)) {
                 Text(stringResource(R.string.clear_selection), maxLines = 1, softWrap = false)
             }
@@ -549,6 +708,27 @@ internal fun MultiSelectModifierContent(
                 Text(stringResource(R.string.group_delete), maxLines = 1, softWrap = false)
             }
         }
+    }
+
+    if (selectedCount > 1 && design != null) {
+        ScaleModifierContent(
+            design = design,
+            selectedPart = null,
+            effectiveSelectedIds = effectiveSelectedIds,
+            unitSystem = unitSystem,
+            ratesMap = emptyMap(),
+            currencySymbol = "",
+            onApplyPartDimensions = { _, _, _, _, _ -> },
+            onApplyGroupDimensions = onApplyGroupDimensions,
+            onApplyOverallDimensions = { _, _, _, _ -> },
+            isEdgeEditModeActive = false,
+            onOpenBoxResizer = onOpenBoxResizer,
+            onSelectPartColor = { _, _ -> },
+            onResetPartColor = {},
+            onApplyMaterialDefaultColor = { _, _ -> },
+            onUpdateEdgeBanding = { _, _ -> },
+            onApplyEdgeBandingSelection = {}
+        )
     }
 
     if (selectedCount > 0) {
@@ -593,7 +773,9 @@ internal fun InspectCameraModifierContent(
     ratesMap: Map<String, MaterialRateInfo>,
     currencySymbol: String,
     onApplyPartDimensions: (partId: String, lMm: Double, wMm: Double, tMm: Double, qty: Int) -> Unit,
+    onApplyGroupDimensions: (newWidthXMm: Double, newHeightYMm: Double, newDepthZMm: Double) -> Unit = { _, _, _ -> },
     onApplyOverallDimensions: (wMm: Double, hMm: Double, dMm: Double, tMm: Double) -> Unit,
+    onOpenBoxResizer: () -> Unit = {},
     onSelectPartColor: (partId: String, colorHex: Long) -> Unit,
     onResetPartColor: (partId: String) -> Unit,
     onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
@@ -653,7 +835,10 @@ internal fun InspectCameraModifierContent(
         ratesMap = ratesMap,
         currencySymbol = currencySymbol,
         onApplyPartDimensions = onApplyPartDimensions,
+        onApplyGroupDimensions = onApplyGroupDimensions,
         onApplyOverallDimensions = onApplyOverallDimensions,
+        isEdgeEditModeActive = uiState.isEdgeEditMode,
+        onOpenBoxResizer = onOpenBoxResizer,
         onSelectPartColor = onSelectPartColor,
         onResetPartColor = onResetPartColor,
         onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,

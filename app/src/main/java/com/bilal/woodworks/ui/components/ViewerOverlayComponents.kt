@@ -170,7 +170,7 @@ internal fun ActiveToolStatusPill(
     val (toolIcon, toolLabel) = when {
         uiState.isTransformGizmoMode -> Icons.Default.Transform to stringResource(R.string.tool_universal_gizmo)
         uiState.isMovePartMode -> Icons.Default.ControlCamera to stringResource(R.string.tool_move)
-        uiState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_scale)
+        uiState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_resizer)
         uiState.isRotatePartMode -> Icons.Default.RotateRight to stringResource(R.string.tool_rotate)
         uiState.isMultiSelectMode -> Icons.Default.SelectAll to stringResource(R.string.tool_multi_select)
         uiState.isPanMode -> Icons.Default.PanTool to stringResource(R.string.tool_pan)
@@ -238,6 +238,8 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     onTogglePanMode: () -> Unit,
     onToggleMultiSelectMode: () -> Unit,
     onToggleTransformGizmoMode: () -> Unit,
+    onToggleEdgeEditMode: () -> Unit = {},
+    onToggleSmartGuides: () -> Unit = {},
     onToggleWireframeMode: () -> Unit,
     onToggleDoorsOpen: () -> Unit,
     onToggleGrid: () -> Unit,
@@ -334,6 +336,14 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                         tooltipText = stringResource(R.string.tooltip_universal_gizmo),
                         testTagName = "viewer_universal_gizmo_btn"
                     )
+                    ViewerTooltipIconToggleButton(
+                        checked = uiState.isEdgeEditMode,
+                        onCheckedChange = { onToggleEdgeEditMode() },
+                        icon = Icons.Default.OpenInFull,
+                        contentDescription = stringResource(R.string.tool_resizer),
+                        tooltipText = stringResource(R.string.tooltip_resizer),
+                        testTagName = "tray_resizer_btn"
+                    )
 
                     VerticalDivider(modifier = Modifier.height(22.dp).padding(horizontal = 2.dp))
 
@@ -365,6 +375,14 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     icon = Icons.Default.GridOn,
                     contentDescription = stringResource(R.string.viewer_grid_short),
                     testTagName = "tray_grid_toggle_btn"
+                )
+                ViewerTooltipIconToggleButton(
+                    checked = uiState.viewerSmartGuidesEnabled,
+                    onCheckedChange = { onToggleSmartGuides() },
+                    icon = Icons.Default.AlignHorizontalCenter,
+                    contentDescription = stringResource(R.string.smart_guides_short),
+                    tooltipText = stringResource(R.string.smart_guides_toggle),
+                    testTagName = "tray_smart_guides_btn"
                 )
                 ViewerTooltipIconToggleButton(
                     checked = uiState.showDimensions,
@@ -499,8 +517,24 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 ActiveToolStatusPill(uiState = uiState)
-                if (!isGroupMulti && (selectedPart != null || uiState.showDimensions)) {
-                    val dimText = if (selectedPart != null) {
+                if (isGroupMulti || selectedPart != null || uiState.showDimensions) {
+                    val dimText = if (isGroupMulti) {
+                        val grpParts = remember(design.parts, effectiveSelectedIds) {
+                            design.parts.filter { it.id in effectiveSelectedIds }
+                        }
+                        val gb = remember(grpParts) {
+                            com.bilal.woodworks.domain.templates.FreeDesignEngine.computeGroupBoundingBoxMm(grpParts)
+                        }
+                        if (gb != null) {
+                            val (_, dims) = gb
+                            val wStr = UnitConverter.format(dims.widthX, uiState.activeUnit)
+                            val hStr = UnitConverter.format(dims.heightY, uiState.activeUnit)
+                            val dStr = UnitConverter.format(dims.depthZ, uiState.activeUnit)
+                            "$wStr × $hStr × $dStr"
+                        } else {
+                            stringResource(R.string.multi_selected_count, effectiveSelectedIds.size)
+                        }
+                    } else if (selectedPart != null) {
                         val lStr = UnitConverter.format(selectedPart.lengthMm, uiState.activeUnit)
                         val wStr = UnitConverter.format(selectedPart.widthMm, uiState.activeUnit)
                         val tStr = UnitConverter.format(selectedPart.thicknessMm, uiState.activeUnit)

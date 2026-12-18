@@ -38,6 +38,7 @@ fun ViewerSettingsBottomSheet(
     onSetViewportTheme: (ViewportTheme) -> Unit,
     onSetLightingBrightness: (Float) -> Unit,
     onSetCameraSensitivity: (Float) -> Unit,
+    onSetSmartGuidesEnabled: (Boolean) -> Unit = {},
     onToggleSnapEnabled: (Boolean) -> Unit,
     onSetSnapGridMm: (Double) -> Unit,
     onResetView: () -> Unit,
@@ -190,6 +191,35 @@ fun ViewerSettingsBottomSheet(
                     checked = uiState.viewerShowAxes,
                     onCheckedChange = onSetShowAxes,
                     modifier = Modifier.testTag("viewer_setting_axes_switch")
+                )
+            }
+
+            // Smart Guides (Align & Equal Spacing) Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.AlignHorizontalCenter, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column {
+                        Text(stringResource(R.string.smart_guides_toggle), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            text = stringResource(R.string.smart_guides_desc),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = uiState.viewerSmartGuidesEnabled,
+                    onCheckedChange = onSetSmartGuidesEnabled,
+                    modifier = Modifier.testTag("viewer_setting_smart_guides_switch")
                 )
             }
 

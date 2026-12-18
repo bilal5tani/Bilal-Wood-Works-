@@ -89,7 +89,8 @@ class WoodCraftRepository(
         showAllDimensions: Boolean? = null,
         viewportTheme: ViewportTheme? = null,
         lightingBrightness: Float? = null,
-        cameraSensitivity: Float? = null
+        cameraSensitivity: Float? = null,
+        smartGuidesEnabled: Boolean? = null
     ) {
         settingsStore.updateViewerSettings(
             showGrid = showGrid,
@@ -99,7 +100,8 @@ class WoodCraftRepository(
             showAllDimensions = showAllDimensions,
             viewportTheme = viewportTheme,
             lightingBrightness = lightingBrightness,
-            cameraSensitivity = cameraSensitivity
+            cameraSensitivity = cameraSensitivity,
+            smartGuidesEnabled = smartGuidesEnabled
         )
     }
 

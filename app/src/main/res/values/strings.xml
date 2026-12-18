@@ -681,4 +681,17 @@
     <string name="studio_workspace_mode_label">Studio Workspace Mode</string>
     <string name="scroll_tray_left">Scroll tools left</string>
     <string name="scroll_tray_right">Scroll tools right</string>
+    <string name="dim_step_increase">Increase %1$s</string>
+    <string name="dim_step_decrease">Decrease %1$s</string>
+    <string name="dim_scrub_hint">Type, tap arrows, or drag up/down</string>
+
+    <!-- Smart Guides & Bounding Box Item Resizer -->
+    <string name="tool_resizer">Item Resizer</string>
+    <string name="tooltip_resizer">Item Resizer (Edge &amp; Corner Bounding Box)</string>
+    <string name="smart_guides_toggle">Smart Guides (Align &amp; Equal Spacing)</string>
+    <string name="smart_guides_desc">Snap to nearby part edges, centers, and equal spacing gaps</string>
+    <string name="smart_guides_short">Smart Guides</string>
+    <string name="resizer_uniform_lock">Proportional Lock</string>
+    <string name="group_resize_title">Group Resizer (%1$d parts)</string>
+    <string name="group_resize_open_box">3D Box Resizer</string>
 </resources>

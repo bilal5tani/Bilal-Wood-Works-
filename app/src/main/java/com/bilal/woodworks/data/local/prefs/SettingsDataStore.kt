@@ -46,6 +46,7 @@ data class AppSettings(
     val viewerTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
     val viewerLightingBrightness: Float = 1.0f,
     val viewerCameraSensitivity: Float = 1.0f,
+    val viewerSmartGuidesEnabled: Boolean = true,
     val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
     val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
 )
@@ -70,6 +71,7 @@ class SettingsDataStore(private val context: Context) {
         val VIEWER_THEME = stringPreferencesKey("viewer_theme")
         val VIEWER_LIGHTING_BRIGHTNESS = floatPreferencesKey("viewer_lighting_brightness")
         val VIEWER_CAMERA_SENSITIVITY = floatPreferencesKey("viewer_camera_sensitivity")
+        val VIEWER_SMART_GUIDES = booleanPreferencesKey("viewer_smart_guides")
         val JOINERY_CONNECT_MODE = stringPreferencesKey("joinery_connect_mode")
         val DEFAULT_JOINERY_TEMPLATE = stringPreferencesKey("default_joinery_template")
     }
@@ -97,6 +99,7 @@ class SettingsDataStore(private val context: Context) {
                 ?: ViewportTheme.WARM_STUDIO,
             viewerLightingBrightness = (prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] ?: 1.0f).coerceIn(0.6f, 1.5f),
             viewerCameraSensitivity = (prefs[Keys.VIEWER_CAMERA_SENSITIVITY] ?: 1.0f).coerceIn(0.5f, 1.8f),
+            viewerSmartGuidesEnabled = prefs[Keys.VIEWER_SMART_GUIDES] ?: true,
             joineryConnectMode = prefs[Keys.JOINERY_CONNECT_MODE]?.let {
                 runCatching { JoineryConnectMode.valueOf(it) }.getOrNull()
             } ?: JoineryConnectMode.AUTO_SMART,
@@ -128,7 +131,8 @@ class SettingsDataStore(private val context: Context) {
         showAllDimensions: Boolean? = null,
         viewportTheme: ViewportTheme? = null,
         lightingBrightness: Float? = null,
-        cameraSensitivity: Float? = null
+        cameraSensitivity: Float? = null,
+        smartGuidesEnabled: Boolean? = null
     ) {
         context.dataStore.edit { prefs ->
             showGrid?.let { prefs[Keys.VIEWER_SHOW_GRID] = it }
@@ -139,6 +143,7 @@ class SettingsDataStore(private val context: Context) {
             viewportTheme?.let { prefs[Keys.VIEWER_THEME] = it.name }
             lightingBrightness?.let { prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] = it.coerceIn(0.6f, 1.5f) }
             cameraSensitivity?.let { prefs[Keys.VIEWER_CAMERA_SENSITIVITY] = it.coerceIn(0.5f, 1.8f) }
+            smartGuidesEnabled?.let { prefs[Keys.VIEWER_SMART_GUIDES] = it }
         }
     }
 
@@ -187,6 +192,7 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.VIEWER_THEME] = settings.viewerTheme.name
             prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] = settings.viewerLightingBrightness
             prefs[Keys.VIEWER_CAMERA_SENSITIVITY] = settings.viewerCameraSensitivity
+            prefs[Keys.VIEWER_SMART_GUIDES] = settings.viewerSmartGuidesEnabled
             prefs[Keys.JOINERY_CONNECT_MODE] = settings.joineryConnectMode.name
             prefs[Keys.DEFAULT_JOINERY_TEMPLATE] = settings.defaultJoineryTemplate.name
         }

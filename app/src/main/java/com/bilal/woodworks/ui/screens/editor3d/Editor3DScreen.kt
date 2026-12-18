@@ -366,6 +366,7 @@ fun Editor3DScreen(
                         viewportTheme = uiState.viewerTheme,
                         lightingBrightness = uiState.viewerLightingBrightness,
                         cameraSensitivity = uiState.viewerCameraSensitivity,
+                        smartGuidesEnabled = uiState.viewerSmartGuidesEnabled,
                         joineryConnectMode = uiState.joineryConnectMode,
                         defaultJoineryTemplate = uiState.defaultJoineryTemplate,
                         liveReadoutBottomOffset = readoutBottomOffset,
@@ -421,6 +422,8 @@ fun Editor3DScreen(
                             onTogglePanMode = { viewModel.togglePanMode() },
                             onToggleMultiSelectMode = { viewModel.toggleMultiSelectMode() },
                             onToggleTransformGizmoMode = { viewModel.toggleTransformGizmoMode() },
+                            onToggleEdgeEditMode = { viewModel.toggleEdgeEditMode() },
+                            onToggleSmartGuides = { viewModel.setViewerSmartGuidesEnabled(!uiState.viewerSmartGuidesEnabled) },
                             onToggleWireframeMode = { viewModel.toggleWireframeMode() },
                             onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
                             onToggleGrid = { viewModel.setViewerShowGrid(!uiState.viewerShowGrid) },
@@ -537,8 +540,15 @@ fun Editor3DScreen(
                             onApplyPartDimensions = { partId, lMm, wMm, tMm, qty ->
                                 viewModel.updateSelectedPartDimensions(partId, lMm, wMm, tMm, qty)
                             },
+                            onApplyGroupDimensions = { wMm, hMm, dMm ->
+                                viewModel.scaleSelectedPartsGroupToDims(wMm, hMm, dMm)
+                            },
                             onApplyOverallDimensions = { wMm, hMm, dMm, tMm ->
                                 viewModel.resizeOverall(wMm, hMm, dMm, tMm)
+                            },
+                            onOpenBoxResizer = {
+                                if (!uiState.isEdgeEditMode) viewModel.toggleEdgeEditMode()
+                                showToolModifierSheet = false
                             },
                             onStepRotatePart = { partId, axis, delta ->
                                 viewModel.stepRotateFreePart(partId, axis, delta)
@@ -725,6 +735,7 @@ fun Editor3DScreen(
             onSetViewportTheme = { viewModel.setViewerTheme(it) },
             onSetLightingBrightness = { viewModel.setViewerLightingBrightness(it) },
             onSetCameraSensitivity = { viewModel.setViewerCameraSensitivity(it) },
+            onSetSmartGuidesEnabled = { viewModel.setViewerSmartGuidesEnabled(it) },
             onToggleSnapEnabled = { viewModel.updateFreeSnapConfig(snapEnabled = it) },
             onSetSnapGridMm = { viewModel.updateFreeSnapConfig(snapGridMm = it) },
             onResetView = { viewModel.requestResetCameraView() },

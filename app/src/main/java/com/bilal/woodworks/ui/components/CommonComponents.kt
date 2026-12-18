@@ -1,26 +1,47 @@
 package com.bilal.woodworks.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.model.ResizeBlockedReason
 import com.bilal.woodworks.domain.model.ShopRuleSuggestion
 import com.bilal.woodworks.domain.model.SuggestionType
+import com.bilal.woodworks.domain.units.DimensionSegment
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
 import kotlin.math.abs
@@ -99,6 +120,26 @@ fun UnitSelectorRow(
     }
 }
 
+private fun textFieldAtEnd(text: String): TextFieldValue =
+    TextFieldValue(text = text, selection = TextRange(text.length))
+
+private fun sanitizeTfv(
+    incoming: TextFieldValue,
+    allowDecimal: Boolean,
+    allowNegative: Boolean = false
+): TextFieldValue {
+    val sanitized = UnitConverter.sanitizeNumericInput(
+        raw = incoming.text,
+        allowDecimal = allowDecimal,
+        allowNegative = allowNegative
+    )
+    if (sanitized == incoming.text) return incoming
+    val delta = incoming.text.length - sanitized.length
+    val newStart = (incoming.selection.start - delta).coerceIn(0, sanitized.length)
+    val newEnd = (incoming.selection.end - delta).coerceIn(0, sanitized.length)
+    return TextFieldValue(text = sanitized, selection = TextRange(newStart, newEnd))
+}
+
 @Composable
 fun UnitDimensionInput(
     label: String,
@@ -108,39 +149,84 @@ fun UnitDimensionInput(
     modifier: Modifier = Modifier,
     testTagPrefix: String = "dim"
 ) {
-    var ftText by remember(valueMm, unitSystem) {
-        mutableStateOf(UnitConverter.fromMmToFeetInchSutar(valueMm).feet.toString())
-    }
-    var inText by remember(valueMm, unitSystem) {
-        val inc = if (unitSystem == UnitSystem.FEET_INCHES_SUTAR) {
-            UnitConverter.fromMmToFeetInchSutar(valueMm).inches
+    fun buildTextsFromMm(mm: Double): Array<String> {
+        val fis = UnitConverter.fromMmToFeetInchSutar(mm)
+        val ins = UnitConverter.fromMmToInchesSutar(mm)
+        val ftStr = fis.feet.toString()
+        val inStr = if (unitSystem == UnitSystem.FEET_INCHES_SUTAR) {
+            fis.inches.toString()
         } else {
-            UnitConverter.fromMmToInchesSutar(valueMm).first
+            ins.first.toString()
         }
-        mutableStateOf(inc.toString())
+        val sutRaw = if (unitSystem == UnitSystem.FEET_INCHES_SUTAR) fis.sutar else ins.second
+        val sutStr = UnitConverter.formatEditableDecimal(sutRaw)
+        val mmStr = mm.roundToInt().toString()
+        val cmStr = UnitConverter.formatEditableDecimal(UnitConverter.mmToCm(mm))
+        return arrayOf(ftStr, inStr, sutStr, mmStr, cmStr)
     }
-    var sutText by remember(valueMm, unitSystem) {
-        val sut = if (unitSystem == UnitSystem.FEET_INCHES_SUTAR) {
-            UnitConverter.fromMmToFeetInchSutar(valueMm).sutar
-        } else {
-            UnitConverter.fromMmToInchesSutar(valueMm).second
+
+    var lastInternalMm by remember(unitSystem) { mutableDoubleStateOf(valueMm) }
+    val initial = remember(unitSystem) { buildTextsFromMm(valueMm) }
+    var ftVal by remember(unitSystem) { mutableStateOf(textFieldAtEnd(initial[0])) }
+    var inVal by remember(unitSystem) { mutableStateOf(textFieldAtEnd(initial[1])) }
+    var sutVal by remember(unitSystem) { mutableStateOf(textFieldAtEnd(initial[2])) }
+    var mmVal by remember(unitSystem) { mutableStateOf(textFieldAtEnd(initial[3])) }
+    var cmVal by remember(unitSystem) { mutableStateOf(textFieldAtEnd(initial[4])) }
+
+    var ftFocused by remember(unitSystem) { mutableStateOf(false) }
+    var inFocused by remember(unitSystem) { mutableStateOf(false) }
+    var sutFocused by remember(unitSystem) { mutableStateOf(false) }
+    var mmFocused by remember(unitSystem) { mutableStateOf(false) }
+    var cmFocused by remember(unitSystem) { mutableStateOf(false) }
+
+    fun syncTextsFromMm(mm: Double) {
+        val texts = buildTextsFromMm(mm)
+        ftVal = textFieldAtEnd(texts[0])
+        inVal = textFieldAtEnd(texts[1])
+        sutVal = textFieldAtEnd(texts[2])
+        mmVal = textFieldAtEnd(texts[3])
+        cmVal = textFieldAtEnd(texts[4])
+    }
+
+    // Re-sync text boxes only when valueMm changes from outside (e.g. selecting a different part, reset, or preset)
+    LaunchedEffect(valueMm, unitSystem) {
+        if (abs(valueMm - lastInternalMm) > 0.02) {
+            lastInternalMm = valueMm
+            syncTextsFromMm(valueMm)
         }
-        val clean = if (abs(sut - sut.roundToInt()) < 0.05) sut.roundToInt().toString()
-        else String.format("%.1f", sut)
-        mutableStateOf(clean)
     }
-    var mmText by remember(valueMm, unitSystem) {
-        mutableStateOf(valueMm.roundToInt().toString())
+
+    fun emitFeetInchSutarFromText() {
+        val ft = ftVal.text.toDoubleOrNull() ?: 0.0
+        val inc = inVal.text.toDoubleOrNull() ?: 0.0
+        val sut = sutVal.text.toDoubleOrNull() ?: 0.0
+        val nextMm = UnitConverter.toMm(
+            feet = if (unitSystem == UnitSystem.FEET_INCHES_SUTAR) ft else 0.0,
+            inches = inc,
+            sutar = sut
+        )
+        lastInternalMm = nextMm
+        onValueMmChange(nextMm)
     }
-    var cmText by remember(valueMm, unitSystem) {
-        val cm = UnitConverter.mmToCm(valueMm)
-        val roundedTenth = (cm * 10.0).roundToInt() / 10.0
-        val clean = if (abs(roundedTenth - roundedTenth.roundToInt()) < 0.05) {
-            roundedTenth.roundToInt().toString()
-        } else {
-            String.format("%.1f", roundedTenth)
+
+    fun normalizeOnBlurIfAllUnfocused() {
+        if (!ftFocused && !inFocused && !sutFocused && !mmFocused && !cmFocused) {
+            syncTextsFromMm(lastInternalMm)
         }
-        mutableStateOf(clean)
+    }
+
+    fun stepSegment(segment: DimensionSegment, deltaSteps: Int) {
+        val minMm = if (unitSystem == UnitSystem.MM) 1.0 else if (unitSystem == UnitSystem.CM) 1.0 else 0.0
+        val nextMm = UnitConverter.stepDimensionMm(
+            currentMm = lastInternalMm,
+            unitSystem = unitSystem,
+            segment = segment,
+            deltaSteps = deltaSteps,
+            minMm = minMm
+        )
+        lastInternalMm = nextMm
+        syncTextsFromMm(nextMm)
+        onValueMmChange(nextMm)
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -149,10 +235,18 @@ fun UnitDimensionInput(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Text(
+                    text = stringResource(R.string.dim_scrub_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                )
+            }
             Text(
                 text = UnitConverter.format(valueMm, unitSystem),
                 style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
             )
         }
@@ -161,55 +255,55 @@ fun UnitDimensionInput(
             UnitSystem.FEET_INCHES_SUTAR -> {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    OutlinedTextField(
-                        value = ftText,
-                        onValueChange = {
-                            ftText = it
-                            val ft = it.toDoubleOrNull() ?: 0.0
-                            val inc = inText.toDoubleOrNull() ?: 0.0
-                            val sut = sutText.toDoubleOrNull() ?: 0.0
-                            onValueMmChange(UnitConverter.toMm(ft, inc, sut))
+                    UnitSegmentStepperCard(
+                        unitLabel = stringResource(R.string.unit_feet_short),
+                        value = ftVal,
+                        allowDecimal = false,
+                        onValueChange = { incoming ->
+                            ftVal = sanitizeTfv(incoming, allowDecimal = false)
+                            emitFeetInchSutarFromText()
                         },
-                        label = { Text(stringResource(R.string.unit_feet_short)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("${testTagPrefix}_ft")
+                        onFocusChange = { focused ->
+                            ftFocused = focused
+                            if (!focused) normalizeOnBlurIfAllUnfocused()
+                        },
+                        onStep = { delta -> stepSegment(DimensionSegment.FEET, delta) },
+                        testTag = "${testTagPrefix}_ft",
+                        modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
-                        value = inText,
-                        onValueChange = {
-                            inText = it
-                            val ft = ftText.toDoubleOrNull() ?: 0.0
-                            val inc = it.toDoubleOrNull() ?: 0.0
-                            val sut = sutText.toDoubleOrNull() ?: 0.0
-                            onValueMmChange(UnitConverter.toMm(ft, inc, sut))
+                    UnitSegmentStepperCard(
+                        unitLabel = stringResource(R.string.unit_inch_short),
+                        value = inVal,
+                        allowDecimal = false,
+                        onValueChange = { incoming ->
+                            inVal = sanitizeTfv(incoming, allowDecimal = false)
+                            emitFeetInchSutarFromText()
                         },
-                        label = { Text(stringResource(R.string.unit_inch_short)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("${testTagPrefix}_in")
+                        onFocusChange = { focused ->
+                            inFocused = focused
+                            if (!focused) normalizeOnBlurIfAllUnfocused()
+                        },
+                        onStep = { delta -> stepSegment(DimensionSegment.INCHES, delta) },
+                        testTag = "${testTagPrefix}_in",
+                        modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
-                        value = sutText,
-                        onValueChange = {
-                            sutText = it
-                            val ft = ftText.toDoubleOrNull() ?: 0.0
-                            val inc = inText.toDoubleOrNull() ?: 0.0
-                            val sut = it.toDoubleOrNull() ?: 0.0
-                            onValueMmChange(UnitConverter.toMm(ft, inc, sut))
+                    UnitSegmentStepperCard(
+                        unitLabel = stringResource(R.string.unit_sutar_short),
+                        value = sutVal,
+                        allowDecimal = true,
+                        onValueChange = { incoming ->
+                            sutVal = sanitizeTfv(incoming, allowDecimal = true)
+                            emitFeetInchSutarFromText()
                         },
-                        label = { Text(stringResource(R.string.unit_sutar_short)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("${testTagPrefix}_sutar")
+                        onFocusChange = { focused ->
+                            sutFocused = focused
+                            if (!focused) normalizeOnBlurIfAllUnfocused()
+                        },
+                        onStep = { delta -> stepSegment(DimensionSegment.SUTAR, delta) },
+                        testTag = "${testTagPrefix}_sutar",
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -218,70 +312,578 @@ fun UnitDimensionInput(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = inText,
-                        onValueChange = {
-                            inText = it
-                            val inc = it.toDoubleOrNull() ?: 0.0
-                            val sut = sutText.toDoubleOrNull() ?: 0.0
-                            onValueMmChange(UnitConverter.toMm(0.0, inc, sut))
+                    UnitSegmentStepperCard(
+                        unitLabel = stringResource(R.string.unit_inch_short),
+                        value = inVal,
+                        allowDecimal = true,
+                        onValueChange = { incoming ->
+                            inVal = sanitizeTfv(incoming, allowDecimal = true)
+                            emitFeetInchSutarFromText()
                         },
-                        label = { Text(stringResource(R.string.unit_inch_short)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("${testTagPrefix}_in")
+                        onFocusChange = { focused ->
+                            inFocused = focused
+                            if (!focused) normalizeOnBlurIfAllUnfocused()
+                        },
+                        onStep = { delta -> stepSegment(DimensionSegment.INCHES, delta) },
+                        testTag = "${testTagPrefix}_in",
+                        modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
-                        value = sutText,
-                        onValueChange = {
-                            sutText = it
-                            val inc = inText.toDoubleOrNull() ?: 0.0
-                            val sut = it.toDoubleOrNull() ?: 0.0
-                            onValueMmChange(UnitConverter.toMm(0.0, inc, sut))
+                    UnitSegmentStepperCard(
+                        unitLabel = stringResource(R.string.unit_sutar_short),
+                        value = sutVal,
+                        allowDecimal = true,
+                        onValueChange = { incoming ->
+                            sutVal = sanitizeTfv(incoming, allowDecimal = true)
+                            emitFeetInchSutarFromText()
                         },
-                        label = { Text(stringResource(R.string.unit_sutar_short)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("${testTagPrefix}_sutar")
+                        onFocusChange = { focused ->
+                            sutFocused = focused
+                            if (!focused) normalizeOnBlurIfAllUnfocused()
+                        },
+                        onStep = { delta -> stepSegment(DimensionSegment.SUTAR, delta) },
+                        testTag = "${testTagPrefix}_sutar",
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
             UnitSystem.MM -> {
-                OutlinedTextField(
-                    value = mmText,
-                    onValueChange = {
-                        mmText = it
-                        it.toDoubleOrNull()?.let { mm -> onValueMmChange(mm) }
+                UnitSingleStepperBar(
+                    unitLabel = stringResource(R.string.unit_mm_short),
+                    value = mmVal,
+                    allowDecimal = true,
+                    onValueChange = { incoming ->
+                        val clean = sanitizeTfv(incoming, allowDecimal = true)
+                        mmVal = clean
+                        val parsed = clean.text.toDoubleOrNull()
+                        if (parsed != null) {
+                            lastInternalMm = parsed
+                            onValueMmChange(parsed)
+                        }
                     },
-                    label = { Text(stringResource(R.string.unit_mm_short)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("${testTagPrefix}_mm")
+                    onFocusChange = { focused ->
+                        mmFocused = focused
+                        if (!focused) {
+                            if (mmVal.text.isBlank() || mmVal.text == ".") {
+                                lastInternalMm = 0.0
+                                onValueMmChange(0.0)
+                            }
+                            normalizeOnBlurIfAllUnfocused()
+                        }
+                    },
+                    onStep = { delta -> stepSegment(DimensionSegment.MM, delta) },
+                    testTag = "${testTagPrefix}_mm"
                 )
             }
             UnitSystem.CM -> {
-                OutlinedTextField(
-                    value = cmText,
-                    onValueChange = {
-                        cmText = it
-                        it.toDoubleOrNull()?.let { cm -> onValueMmChange(UnitConverter.toMmFromCm(cm)) }
+                UnitSingleStepperBar(
+                    unitLabel = stringResource(R.string.unit_cm_short),
+                    value = cmVal,
+                    allowDecimal = true,
+                    onValueChange = { incoming ->
+                        val clean = sanitizeTfv(incoming, allowDecimal = true)
+                        cmVal = clean
+                        val parsed = clean.text.toDoubleOrNull()
+                        if (parsed != null) {
+                            val nextMm = UnitConverter.toMmFromCm(parsed)
+                            lastInternalMm = nextMm
+                            onValueMmChange(nextMm)
+                        }
                     },
-                    label = { Text(stringResource(R.string.unit_cm_short)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("${testTagPrefix}_cm")
+                    onFocusChange = { focused ->
+                        cmFocused = focused
+                        if (!focused) {
+                            if (cmVal.text.isBlank() || cmVal.text == ".") {
+                                lastInternalMm = 0.0
+                                onValueMmChange(0.0)
+                            }
+                            normalizeOnBlurIfAllUnfocused()
+                        }
+                    },
+                    onStep = { delta -> stepSegment(DimensionSegment.CM, delta) },
+                    testTag = "${testTagPrefix}_cm"
                 )
             }
         }
     }
+}
+
+@Composable
+private fun UnitSegmentStepperCard(
+    unitLabel: String,
+    value: TextFieldValue,
+    allowDecimal: Boolean,
+    onValueChange: (TextFieldValue) -> Unit,
+    onFocusChange: (Boolean) -> Unit,
+    onStep: (Int) -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    allowNegative: Boolean = false
+) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val stepThresholdPx = remember(density) { with(density) { 18.dp.toPx() } }
+
+    var isFocused by remember { mutableStateOf(false) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    val latestOnStep by rememberUpdatedState(onStep)
+
+    val borderColor = when {
+        isScrubbing || isFocused -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+    }
+    val containerColor = when {
+        isScrubbing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(if (isScrubbing || isFocused) 1.5.dp else 1.dp, borderColor),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Top section: vertical drag-to-scrub + direct text entry
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .pointerInput(enabled) {
+                        if (!enabled) return@pointerInput
+                        var dragAccumPx = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                isScrubbing = true
+                                dragAccumPx = 0f
+                            },
+                            onDragEnd = {
+                                isScrubbing = false
+                                dragAccumPx = 0f
+                            },
+                            onDragCancel = {
+                                isScrubbing = false
+                                dragAccumPx = 0f
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragAccumPx += dragAmount
+                                if (abs(dragAccumPx) >= stepThresholdPx) {
+                                    // Swipe UP (negative dragAmount) increases value; swipe DOWN decreases value
+                                    val steps = (-dragAccumPx / stepThresholdPx).toInt()
+                                    if (steps != 0) {
+                                        dragAccumPx += steps * stepThresholdPx
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        latestOnStep(steps)
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = unitLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isScrubbing || isFocused) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1
+                    )
+                    Icon(
+                        imageVector = Icons.Default.UnfoldMore,
+                        contentDescription = null,
+                        tint = if (isScrubbing) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        },
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    enabled = enabled,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = MaterialTheme.typography.titleMedium.fontSize,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (allowDecimal || allowNegative) KeyboardType.Decimal else KeyboardType.Number
+                    ),
+                    decorationBox = { innerTextField ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 28.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (value.text.isEmpty()) {
+                                Text(
+                                    text = "0",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focusState ->
+                            isFocused = focusState.isFocused
+                            onFocusChange(focusState.isFocused)
+                        }
+                        .testTag(testTag)
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+
+            // Bottom section: 48dp touch-target decrement / increment stepper arrows
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(bottomStart = 12.dp))
+                        .clickable(enabled = enabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onStep(-1)
+                        }
+                        .testTag("${testTag}_down"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.dim_step_decrease, unitLabel),
+                        tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(bottomEnd = 12.dp))
+                        .clickable(enabled = enabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onStep(1)
+                        }
+                        .testTag("${testTag}_up"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.dim_step_increase, unitLabel),
+                        tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnitSingleStepperBar(
+    unitLabel: String,
+    value: TextFieldValue,
+    allowDecimal: Boolean,
+    onValueChange: (TextFieldValue) -> Unit,
+    onFocusChange: (Boolean) -> Unit,
+    onStep: (Int) -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    allowNegative: Boolean = false,
+    prefixLabel: String? = null
+) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val stepThresholdPx = remember(density) { with(density) { 18.dp.toPx() } }
+
+    var isFocused by remember { mutableStateOf(false) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    val latestOnStep by rememberUpdatedState(onStep)
+
+    val borderColor = when {
+        isScrubbing || isFocused -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+    }
+    val containerColor = when {
+        isScrubbing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(if (isScrubbing || isFocused) 1.5.dp else 1.dp, borderColor),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
+                    .clickable(enabled = enabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onStep(-1)
+                    }
+                    .testTag("${testTag}_down"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.dim_step_decrease, prefixLabel ?: unitLabel),
+                    tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(28.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            )
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .pointerInput(enabled) {
+                        if (!enabled) return@pointerInput
+                        var dragAccumPx = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                isScrubbing = true
+                                dragAccumPx = 0f
+                            },
+                            onDragEnd = {
+                                isScrubbing = false
+                                dragAccumPx = 0f
+                            },
+                            onDragCancel = {
+                                isScrubbing = false
+                                dragAccumPx = 0f
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragAccumPx += dragAmount
+                                if (abs(dragAccumPx) >= stepThresholdPx) {
+                                    val steps = (-dragAccumPx / stepThresholdPx).toInt()
+                                    if (steps != 0) {
+                                        dragAccumPx += steps * stepThresholdPx
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        latestOnStep(steps)
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (prefixLabel != null) {
+                    Text(
+                        text = prefixLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    enabled = enabled,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = MaterialTheme.typography.titleMedium.fontSize,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (allowDecimal || allowNegative) KeyboardType.Decimal else KeyboardType.Number
+                    ),
+                    decorationBox = { innerTextField ->
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (value.text.isEmpty()) {
+                                Text(
+                                    text = "0",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { focusState ->
+                            isFocused = focusState.isFocused
+                            onFocusChange(focusState.isFocused)
+                        }
+                        .testTag(testTag)
+                )
+                Text(
+                    text = unitLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Icon(
+                    imageVector = Icons.Default.UnfoldMore,
+                    contentDescription = null,
+                    tint = if (isScrubbing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(28.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            )
+
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp))
+                    .clickable(enabled = enabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onStep(1)
+                    }
+                    .testTag("${testTag}_up"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.dim_step_increase, prefixLabel ?: unitLabel),
+                    tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Single-value numeric field with focus-safe typing (no premature "0" snap when clearing),
+ * vertical drag-to-scrub, and 48dp touch-target up/down stepper buttons.
+ */
+@Composable
+fun NumericStepperField(
+    prefixLabel: String,
+    value: Double,
+    onValueChange: (Double) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    stepAmount: Double = 5.0,
+    allowDecimal: Boolean = false,
+    allowNegative: Boolean = true,
+    minValue: Double = -100_000.0,
+    maxValue: Double = 100_000.0,
+    unitSuffix: String = "mm",
+    resetKey: Any? = Unit,
+    testTag: String = "num_stepper"
+) {
+    fun formatVal(v: Double): String = if (allowDecimal) {
+        UnitConverter.formatEditableDecimal(v)
+    } else {
+        v.roundToInt().toString()
+    }
+
+    var lastInternalVal by remember(resetKey) { mutableDoubleStateOf(value) }
+    var textVal by remember(resetKey) { mutableStateOf(textFieldAtEnd(formatVal(value))) }
+
+    LaunchedEffect(value, resetKey) {
+        if (abs(value - lastInternalVal) > 0.02) {
+            lastInternalVal = value
+            textVal = textFieldAtEnd(formatVal(value))
+        }
+    }
+
+    val badgeLabel = if (unitSuffix.isNotBlank()) "$prefixLabel $unitSuffix" else prefixLabel
+
+    UnitSegmentStepperCard(
+        unitLabel = badgeLabel,
+        value = textVal,
+        allowDecimal = allowDecimal,
+        allowNegative = allowNegative,
+        enabled = enabled,
+        onValueChange = { incoming ->
+            val clean = sanitizeTfv(incoming, allowDecimal = allowDecimal, allowNegative = allowNegative)
+            textVal = clean
+            val parsed = clean.text.toDoubleOrNull()
+            if (parsed != null) {
+                val clamped = parsed.coerceIn(minValue, maxValue)
+                lastInternalVal = clamped
+                onValueChange(clamped)
+            }
+        },
+        onFocusChange = { focused ->
+            if (!focused) {
+                if (textVal.text.isBlank() || textVal.text == "-" || textVal.text == ".") {
+                    val zeroClamped = 0.0.coerceIn(minValue, maxValue)
+                    lastInternalVal = zeroClamped
+                    textVal = textFieldAtEnd(formatVal(zeroClamped))
+                    onValueChange(zeroClamped)
+                } else {
+                    textVal = textFieldAtEnd(formatVal(lastInternalVal))
+                }
+            }
+        },
+        onStep = { deltaSteps ->
+            val next = (lastInternalVal + deltaSteps * stepAmount).coerceIn(minValue, maxValue)
+            lastInternalVal = next
+            textVal = textFieldAtEnd(formatVal(next))
+            onValueChange(next)
+        },
+        testTag = testTag,
+        modifier = modifier
+    )
 }
 
 @Composable
