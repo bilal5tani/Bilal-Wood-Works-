@@ -67,13 +67,21 @@ import com.bilal.woodworks.domain.calc.ChoolCutAxis
 import com.bilal.woodworks.domain.calc.ChoolJointType
 import com.bilal.woodworks.domain.calc.FrameChoolJoint
 import com.bilal.woodworks.domain.calc.FrameJoineryEngine
+import com.bilal.woodworks.domain.calc.GizmoAxisSigns
+import com.bilal.woodworks.domain.calc.GizmoMath
+import com.bilal.woodworks.domain.calc.GizmoSize
+import com.bilal.woodworks.domain.calc.GizmoToolMode
 import com.bilal.woodworks.domain.calc.MarqueeFrustum
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.calc.PartBoundsMm
+import com.bilal.woodworks.domain.calc.RotationAlignKind
 import com.bilal.woodworks.domain.calc.SmartGuideAxis
 import com.bilal.woodworks.domain.calc.SmartGuidesEngine
 import com.bilal.woodworks.domain.calc.SmartGuidesResult
 import com.bilal.woodworks.domain.calc.SpatialBvh
+import com.bilal.woodworks.domain.calc.TapeAnchor
+import com.bilal.woodworks.domain.calc.TapeMeasurement
+import com.bilal.woodworks.domain.calc.Vec3Mm
 import com.bilal.woodworks.domain.calc.ViewCubeBasis
 import com.bilal.woodworks.domain.calc.ViewCubeCameraPose
 import com.bilal.woodworks.domain.calc.ViewCubeMath
@@ -196,6 +204,19 @@ private class ViewportTouchState {
     var rotTangentX: Float = 1f
     var rotTangentY: Float = 0f
     var startTilt: RotationDeg = RotationDeg()
+    var rotOriginPx: Offset? = null
+    var rotBaseRadiusPx: Float = 80f
+    var rotStartRadial: Float3 = Float3(1f, 0f, 0f)
+    var rotAccumDeltaDeg: Double = 0.0
+    var rotRawAccumDeltaDeg: Double = 0.0
+    var rotStartAngleDeg: Double = 0.0
+    var lastRotSnapSig: String = ""
+    var rotSpeedScale: Float = 1f
+    var rotFingerPx: Offset? = null
+    var rotRingRadiusM: Float = 0.25f
+    var rotGizmoOrigin: Float3 = Float3(0f, 0f, 0f)
+    var lastGizmoSigns: GizmoAxisSigns = GizmoAxisSigns()
+    var lockedGizmoSigns: GizmoAxisSigns? = null
 
     var lastFrameCamTargetX: Float = Float.NaN
     var lastFrameCamTargetY: Float = Float.NaN
@@ -456,9 +477,15 @@ fun SceneView3DViewport(
     isEdgeEditMode: Boolean = false,
     isMovePartMode: Boolean = false,
     isRotatePartMode: Boolean = false,
+    isScalePartMode: Boolean = false,
     isPanMode: Boolean = false,
     isMultiSelectMode: Boolean = false,
     isAdditiveMarquee: Boolean = false,
+    isTapeMeasureMode: Boolean = false,
+    tapeMeasureAnchorA: TapeAnchor? = null,
+    tapeMeasureActive: TapeMeasurement? = null,
+    pinnedTapeMeasurements: List<TapeMeasurement> = emptyList(),
+    onTapeMeasurePartTapped: (partId: String, partName: String, boundsMm: PartBoundsMm, hitWorldMm: Vec3Mm) -> Unit = { _, _, _, _ -> },
     showGrid: Boolean = true,
     gridSpacingMm: Int = 150,
     showAxes: Boolean = true,
@@ -466,6 +493,10 @@ fun SceneView3DViewport(
     lightingBrightness: Float = 1.0f,
     cameraSensitivity: Float = 1.0f,
     smartGuidesEnabled: Boolean = true,
+    gizmoSize: GizmoSize = GizmoSize.MEDIUM,
+    gizmoFlipSensitivity: Float = 1.0f,
+    gizmoRotationSensitivity: Float = 1.0f,
+    gizmoScalingSensitivity: Float = 1.0f,
     liveReadoutBottomOffset: Dp = 64.dp,
     viewCubeTopPadding: Dp = 90.dp,
     focusPartTrigger: Int = 0,
@@ -1594,7 +1625,14 @@ fun SceneView3DViewport(
     val selectedPartForResize = remember(design, selectedPartsList, isCustomDesign) {
         if (isCustomDesign && selectedPartsList.size == 1) selectedPartsList.first() else null
     }
-    val singleTargetForBox = if (isTransformGizmoMode || isMovePartMode || isRotatePartMode || isEdgeEditMode) {
+    val activeGizmoMode = when {
+        isTransformGizmoMode -> GizmoToolMode.ALL_IN_ONE
+        isMovePartMode -> GizmoToolMode.MOVE_ONLY
+        isRotatePartMode -> GizmoToolMode.ROTATE_ONLY
+        isScalePartMode -> GizmoToolMode.SCALE_ONLY
+        else -> null
+    }
+    val singleTargetForBox = if (activeGizmoMode != null || isEdgeEditMode) {
         selectedSinglePart
     } else {
         selectedPartForResize
@@ -1647,20 +1685,23 @@ fun SceneView3DViewport(
 
     var activeResizerHandle by remember { mutableStateOf<BoundingBoxResizerHandle?>(null) }
     var uniformResizerCorner by remember { mutableStateOf(true) }
-    var previewBox by remember(baseEditBox, isEdgeEditMode, isTransformGizmoMode) { mutableStateOf(baseEditBox) }
-    var activeSmartGuides by remember(effectiveSelectedIds, isEdgeEditMode, isMovePartMode, isTransformGizmoMode) {
+    var previewBox by remember(baseEditBox, isEdgeEditMode, activeGizmoMode) { mutableStateOf(baseEditBox) }
+    var activeSmartGuides by remember(effectiveSelectedIds, isEdgeEditMode, activeGizmoMode) {
         mutableStateOf<SmartGuidesResult?>(null)
     }
     var lastSmartGuideHapticSig by remember { mutableStateOf("") }
     var activeMoveHandle by remember(effectiveSelectedIds, isMovePartMode) { mutableStateOf<MoveAxisHandle?>(null) }
-    var activeUniversalHandle by remember(effectiveSelectedIds, isTransformGizmoMode) { mutableStateOf<UniversalGizmoHandle?>(null) }
-    var movePreviewOffsetM by remember(baseEditBox, isMovePartMode, isTransformGizmoMode) { mutableStateOf(Float3(0f, 0f, 0f)) }
+    var activeUniversalHandle by remember(effectiveSelectedIds, activeGizmoMode) { mutableStateOf<UniversalGizmoHandle?>(null) }
+    var movePreviewOffsetM by remember(baseEditBox, activeGizmoMode) { mutableStateOf(Float3(0f, 0f, 0f)) }
     var activeRotAxis by remember(effectiveSelectedIds, isRotatePartMode) { mutableStateOf<StudioArrayAxis?>(null) }
-    var rotatePreviewTilt by remember(selectedSinglePart?.id, selectedSinglePart?.tiltRotationDeg, isRotatePartMode, isTransformGizmoMode) {
+    var rotatePreviewTilt by remember(selectedSinglePart?.id, selectedSinglePart?.tiltRotationDeg, activeGizmoMode) {
         mutableStateOf<RotationDeg?>(null)
     }
-    var groupRotatePreview by remember(effectiveSelectedIds, isRotatePartMode, isTransformGizmoMode) {
+    var groupRotatePreview by remember(effectiveSelectedIds, activeGizmoMode) {
         mutableStateOf<Pair<StudioArrayAxis, Double>?>(null)
+    }
+    var activeRotateProtractor by remember(effectiveSelectedIds, activeGizmoMode) {
+        mutableStateOf<RotateProtractorState?>(null)
     }
     val marqueeStartState = remember(isMultiSelectMode) { mutableStateOf<Offset?>(null) }
     val marqueeEndState = remember(isMultiSelectMode) { mutableStateOf<Offset?>(null) }
@@ -1801,7 +1842,7 @@ fun SceneView3DViewport(
         rotatePreviewTilt,
         groupRotatePreview,
         isEdgeEditMode,
-        isTransformGizmoMode,
+        activeGizmoMode,
         activeResizerHandle,
         activeUniversalHandle,
         previewBox,
@@ -1813,7 +1854,7 @@ fun SceneView3DViewport(
         centerY
     ) {
         val isScalingLive = (isEdgeEditMode && activeResizerHandle != null) ||
-            (isTransformGizmoMode && activeUniversalHandle?.isScale == true && selectedPartsList.isNotEmpty())
+            (activeGizmoMode != null && activeUniversalHandle?.isScale == true && selectedPartsList.isNotEmpty())
         applyLiveTransformsSnapshot(
             bindings = partBindings,
             cBindings = choolBindings,
@@ -1845,20 +1886,29 @@ fun SceneView3DViewport(
     val edgeHitRadiusPx = with(density) { 30.dp.toPx() }
     val moveHitRadiusPx = with(density) { 32.dp.toPx() }
     val rotRingHitRadiusPx = with(density) { 22.dp.toPx() }
+    val gizmoMarginPx = with(density) { 42.dp.toPx() }
 
     val stationaryBoundsMm = remember(design.parts, effectiveSelectedIds) {
         SmartGuidesEngine.buildStationaryBounds(design.parts, effectiveSelectedIds)
     }
     val currentStationaryBoundsMm by rememberUpdatedState(stationaryBoundsMm)
     val currentSmartGuidesEnabled by rememberUpdatedState(smartGuidesEnabled)
+    val currentGizmoSize by rememberUpdatedState(gizmoSize)
+    val currentGizmoFlipSensitivity by rememberUpdatedState(gizmoFlipSensitivity)
+    val currentGizmoRotationSensitivity by rememberUpdatedState(gizmoRotationSensitivity)
+    val currentGizmoScalingSensitivity by rememberUpdatedState(gizmoScalingSensitivity)
     val currentUniformResizerCorner by rememberUpdatedState(uniformResizerCorner)
     val currentIsTransformGizmoMode by rememberUpdatedState(isTransformGizmoMode)
     val currentIsEdgeEditMode by rememberUpdatedState(isEdgeEditMode)
     val currentIsMovePartMode by rememberUpdatedState(isMovePartMode)
     val currentIsRotatePartMode by rememberUpdatedState(isRotatePartMode)
+    val currentIsScalePartMode by rememberUpdatedState(isScalePartMode)
     val currentIsPanMode by rememberUpdatedState(isPanMode)
     val currentIsMultiSelectMode by rememberUpdatedState(isMultiSelectMode)
     val currentIsAdditiveMarquee by rememberUpdatedState(isAdditiveMarquee)
+    val currentIsTapeMeasureMode by rememberUpdatedState(isTapeMeasureMode)
+    val currentPinnedTapeMeasurements by rememberUpdatedState(pinnedTapeMeasurements)
+    val currentOnTapeMeasurePartTapped by rememberUpdatedState(onTapeMeasurePartTapped)
     val currentIsWireframeMode by rememberUpdatedState(isWireframeMode)
     val currentShowDimensions by rememberUpdatedState(showDimensions)
     val currentSelectedPart by rememberUpdatedState(singleTargetForBox)
@@ -1964,7 +2014,7 @@ fun SceneView3DViewport(
             environment = studioEnvironment,
             childNodes = childNodes,
             onFrame = { _ ->
-                if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode) {
+                if (currentShowDimensions || currentIsTransformGizmoMode || currentIsEdgeEditMode || currentIsWireframeMode || currentIsMovePartMode || currentIsRotatePartMode || currentIsTapeMeasureMode || currentPinnedTapeMeasurements.isNotEmpty()) {
                     val t = cameraManipulator.target
                     val d = cameraManipulator.distance
                     val yaw = cameraManipulator.yawRad
@@ -2042,121 +2092,53 @@ fun SceneView3DViewport(
                                 lastSmartGuideHapticSig = ""
                                 return@Scene true
                             }
-                        } else if (currentIsMovePartMode && selParts.isNotEmpty() && vpW > 10 && vpH > 10) {
+                        } else if ((currentIsTransformGizmoMode || currentIsMovePartMode || currentIsRotatePartMode || currentIsScalePartMode) && selParts.isNotEmpty() && vpW > 10 && vpH > 10) {
+                            val curGizmoMode = when {
+                                currentIsTransformGizmoMode -> GizmoToolMode.ALL_IN_ONE
+                                currentIsMovePartMode -> GizmoToolMode.MOVE_ONLY
+                                currentIsRotatePartMode -> GizmoToolMode.ROTATE_ONLY
+                                else -> GizmoToolMode.SCALE_ONLY
+                            }
                             val curOff = currentMoveOffset
                             val curOrigin = Float3(curBox.centerX + curOff.x, curBox.centerY + curOff.y, curBox.centerZ + curOff.z)
-                            val curArmM = (cameraManipulator.distance * 0.22f).coerceIn(0.16f, 0.58f)
-                            val candidates = buildList {
-                                projectWorldToPx(curOrigin)?.let {
-                                    add(MoveAxisHandle.FREE_XZ to hypot(event.x - it.x, event.y - it.y))
-                                }
-                                listOf(MoveAxisHandle.X, MoveAxisHandle.Y, MoveAxisHandle.Z).forEach { h ->
-                                    val axis = h.axis ?: return@forEach
-                                    listOf(1f, 0.65f, 0.35f).forEach { frac ->
-                                        projectWorldToPx(curOrigin + axis * (curArmM * frac))?.let {
-                                            add(h to hypot(event.x - it.x, event.y - it.y))
-                                        }
-                                    }
-                                }
-                            }
-                            val nearest = candidates.filter { it.second <= moveHitRadiusPx }.minByOrNull { it.second }
-                            if (nearest != null) {
-                                val handle = nearest.first
-                                touchState.mode = ActiveViewportTouchMode.MOVE_GIZMO
-                                touchState.draggedMoveHandle = handle
-                                touchState.startMoveOffset = curOff
-                                touchState.dragTotalDx = 0f
-                                touchState.dragTotalDy = 0f
-                                touchState.moveP0 = projectWorldToPx(curOrigin)
-                                touchState.movePxEnd = projectWorldToPx(curOrigin + Float3(0.25f, 0f, 0f))
-                                touchState.movePyEnd = projectWorldToPx(curOrigin + Float3(0f, 0.25f, 0f))
-                                touchState.movePzEnd = projectWorldToPx(curOrigin + Float3(0f, 0f, 0.25f))
-                                activeMoveHandle = handle
-                                return@Scene true
-                            }
-                        } else if (currentIsRotatePartMode && selParts.isNotEmpty() && vpW > 10 && vpH > 10) {
-                            val curTilt = if (selParts.size == 1 && selPart != null) {
-                                currentRotatePreviewTilt ?: selPart.tiltRotationDeg
-                            } else {
-                                val gp = currentGroupRotatePreview
-                                if (gp != null) {
-                                    when (gp.first) {
-                                        StudioArrayAxis.X -> RotationDeg(rx = gp.second)
-                                        StudioArrayAxis.Y -> RotationDeg(ry = gp.second)
-                                        StudioArrayAxis.Z -> RotationDeg(rz = gp.second)
-                                    }
-                                } else RotationDeg()
-                            }
-                            val rotQuat = FreeDesignEngine.eulerDegToQuat(curTilt.rx, curTilt.ry, curTilt.rz)
-                            val gizmoOrigin = Float3(curBox.centerX, curBox.centerY, curBox.centerZ)
-                            val ringRadiusM = (maxOf(curBox.widthX, curBox.heightY, curBox.depthZ) * 0.65f)
-                                .coerceIn(0.14f, 0.45f).toDouble()
-                            val steps = 32
-                            fun sampleRing(axis: StudioArrayAxis, localPt: (Double) -> Triple<Double, Double, Double>): Triple<StudioArrayAxis, Float, Pair<Float, Float>>? {
-                                var bestDist = Float.MAX_VALUE
-                                var bestTangent = 1f to 0f
-                                for (i in 0 until steps) {
-                                    val a0 = (i.toDouble() / steps) * 2.0 * PI
-                                    val a1 = ((i + 1).toDouble() / steps) * 2.0 * PI
-                                    val (lx0, ly0, lz0) = localPt(a0)
-                                    val (lx1, ly1, lz1) = localPt(a1)
-                                    val r0 = FreeDesignEngine.rotateVecByQuat(rotQuat, lx0, ly0, lz0)
-                                    val r1 = FreeDesignEngine.rotateVecByQuat(rotQuat, lx1, ly1, lz1)
-                                    val p0 = projectWorldToPx(Float3(gizmoOrigin.x + r0.x.toFloat(), gizmoOrigin.y + r0.y.toFloat(), gizmoOrigin.z + r0.z.toFloat())) ?: continue
-                                    val d = hypot(event.x - p0.x, event.y - p0.y)
-                                    if (d < bestDist) {
-                                        bestDist = d
-                                        val p1 = projectWorldToPx(Float3(gizmoOrigin.x + r1.x.toFloat(), gizmoOrigin.y + r1.y.toFloat(), gizmoOrigin.z + r1.z.toFloat()))
-                                        if (p1 != null) {
-                                            val tx = p1.x - p0.x
-                                            val ty = p1.y - p0.y
-                                            val tl = hypot(tx, ty).coerceAtLeast(1f)
-                                            bestTangent = (tx / tl) to (ty / tl)
-                                        }
-                                    }
-                                }
-                                return if (bestDist <= rotRingHitRadiusPx) Triple(axis, bestDist, bestTangent) else null
-                            }
-                            val bestRing = listOfNotNull(
-                                sampleRing(StudioArrayAxis.X) { a -> Triple(0.0, ringRadiusM * cos(a), ringRadiusM * sin(a)) },
-                                sampleRing(StudioArrayAxis.Y) { a -> Triple(ringRadiusM * cos(a), 0.0, ringRadiusM * sin(a)) },
-                                sampleRing(StudioArrayAxis.Z) { a -> Triple(ringRadiusM * cos(a), ringRadiusM * sin(a), 0.0) }
-                            ).minByOrNull { it.second }
-                            if (bestRing != null) {
-                                touchState.mode = ActiveViewportTouchMode.ROTATE_GIZMO
-                                touchState.draggedRotAxis = bestRing.first
-                                touchState.rotTangentX = bestRing.third.first
-                                touchState.rotTangentY = bestRing.third.second
-                                touchState.startTilt = curTilt
-                                touchState.dragTotalDx = 0f
-                                touchState.dragTotalDy = 0f
-                                activeRotAxis = bestRing.first
-                                if (selParts.size == 1) {
-                                    rotatePreviewTilt = curTilt
-                                } else {
-                                    groupRotatePreview = bestRing.first to 0.0
-                                }
-                                return@Scene true
-                            }
-                        } else if (currentIsTransformGizmoMode && selParts.isNotEmpty() && vpW > 10 && vpH > 10) {
-                            val curOff = currentMoveOffset
-                            val curOrigin = Float3(curBox.centerX + curOff.x, curBox.centerY + curOff.y, curBox.centerZ + curOff.z)
-                            val curArmM = (cameraManipulator.distance * 0.24f).coerceIn(0.18f, 0.72f)
+                            val curScaleMul = currentGizmoSize.scaleMultiplier
+                            val curArmM = (cameraManipulator.distance * 0.24f * curScaleMul).coerceIn(0.14f, 0.95f)
+                            val dynSigns = computeViewportGizmoSigns(
+                                origin = curOrigin,
+                                cameraEye = cameraManipulator.eyeWorldPos(),
+                                armM = curArmM,
+                                tipFrac = when (curGizmoMode) {
+                                    GizmoToolMode.SCALE_ONLY -> 1.15f
+                                    GizmoToolMode.ROTATE_ONLY -> 0.88f
+                                    else -> 1.34f
+                                },
+                                vpW = vpW.toFloat(),
+                                vpH = vpH.toFloat(),
+                                marginPx = gizmoMarginPx,
+                                prev = touchState.lastGizmoSigns,
+                                flipSensitivity = currentGizmoFlipSensitivity,
+                                project = ::projectWorldToPx
+                            )
+                            touchState.lastGizmoSigns = dynSigns
+                            val hitScale = curScaleMul.coerceIn(0.82f, 1.30f)
                             val hit = hitTestUniversalGizmo(
                                 touchX = event.x,
                                 touchY = event.y,
                                 origin = curOrigin,
                                 armM = curArmM,
-                                coneHitRadiusPx = moveHitRadiusPx * 0.82f,
-                                sphereHitRadiusPx = moveHitRadiusPx * 0.95f,
-                                arcHitRadiusPx = rotRingHitRadiusPx * 0.90f,
-                                planeEdgeTolerancePx = rotRingHitRadiusPx * 0.75f,
+                                signs = dynSigns,
+                                coneHitRadiusPx = moveHitRadiusPx * 0.82f * hitScale,
+                                sphereHitRadiusPx = moveHitRadiusPx * 0.95f * hitScale,
+                                arcHitRadiusPx = rotRingHitRadiusPx * (if (curGizmoMode == GizmoToolMode.ROTATE_ONLY) 1.05f else 0.90f) * hitScale,
+                                planeEdgeTolerancePx = rotRingHitRadiusPx * 0.75f * hitScale,
+                                mode = curGizmoMode,
                                 project = ::projectWorldToPx
                             )
                             if (hit != null) {
                                 val handle = hit.handle
                                 touchState.mode = ActiveViewportTouchMode.UNIVERSAL_GIZMO
                                 touchState.draggedUniversalHandle = handle
+                                touchState.lockedGizmoSigns = dynSigns
                                 touchState.dragTotalDx = 0f
                                 touchState.dragTotalDy = 0f
                                 activeUniversalHandle = handle
@@ -2190,10 +2172,52 @@ fun SceneView3DViewport(
                                                 }
                                             } else RotationDeg()
                                         }
+                                        val rotAxis = handle.axis ?: StudioArrayAxis.Y
+                                        val startAngleDeg = if (selSingle != null) {
+                                            when (rotAxis) {
+                                                StudioArrayAxis.X -> curTilt.rx
+                                                StudioArrayAxis.Y -> curTilt.ry
+                                                StudioArrayAxis.Z -> curTilt.rz
+                                            }
+                                        } else 0.0
+                                        val originPx = projectWorldToPx(curOrigin)
+                                        val arcMidFrac = if (curGizmoMode == GizmoToolMode.ROTATE_ONLY) {
+                                            ROTATE_ONLY_ARC_MID_FRAC
+                                        } else {
+                                            UNIVERSAL_ARC_MID_FRAC
+                                        }
+                                        val arcRadiusM = curArmM * arcMidFrac
+                                        val baseRadiusPx = originPx?.let { hypot(event.x - it.x, event.y - it.y) }?.coerceAtLeast(36f) ?: 80f
                                         touchState.rotTangentX = hit.tangentX
                                         touchState.rotTangentY = hit.tangentY
+                                        touchState.rotOriginPx = originPx
+                                        touchState.rotBaseRadiusPx = baseRadiusPx
+                                        touchState.rotStartRadial = hit.startRadial
+                                        touchState.rotAccumDeltaDeg = 0.0
+                                        touchState.rotRawAccumDeltaDeg = 0.0
+                                        touchState.rotStartAngleDeg = startAngleDeg
+                                        touchState.lastRotSnapSig = ""
+                                        touchState.rotSpeedScale = 1f
+                                        touchState.rotFingerPx = Offset(event.x, event.y)
+                                        touchState.rotRingRadiusM = arcRadiusM
+                                        touchState.rotGizmoOrigin = curOrigin
                                         touchState.startTilt = curTilt
-                                        val rotAxis = handle.axis ?: StudioArrayAxis.Y
+                                        val initNormAngle = GizmoMath.normalizeAngle360(startAngleDeg)
+                                        activeRotateProtractor = RotateProtractorState(
+                                            axis = rotAxis,
+                                            origin = curOrigin,
+                                            radiusM = arcRadiusM,
+                                            startRadial = hit.startRadial,
+                                            deltaDeg = 0.0,
+                                            fingerPx = Offset(event.x, event.y),
+                                            baseRadiusPx = baseRadiusPx,
+                                            speedScale = 1f,
+                                            color = handle.color,
+                                            worldAngleDeg = initNormAngle,
+                                            startAngleDeg = initNormAngle,
+                                            alignKind = RotationAlignKind.NONE,
+                                            snappedWorldAngleDeg = null
+                                        )
                                         if (selParts.size == 1) {
                                             rotatePreviewTilt = curTilt
                                         } else {
@@ -2238,7 +2262,7 @@ fun SceneView3DViewport(
                                 touchState.prevY = event.y
                                 touchState.dragTotalDx += dx
                                 touchState.dragTotalDy += dy
-                                val deltaM = computeBoundingBoxResizerDeltaM(
+                                val rawDeltaM = computeBoundingBoxResizerDeltaM(
                                     handle = handle,
                                     totalDx = touchState.dragTotalDx,
                                     totalDy = touchState.dragTotalDy,
@@ -2248,6 +2272,11 @@ fun SceneView3DViewport(
                                     pzEnd = touchState.resizerPzEnd,
                                     stepWorld = 0.25f,
                                     uniformProportional = currentUniformResizerCorner
+                                )
+                                val deltaM = Float3(
+                                    GizmoMath.applyScalingSensitivity(rawDeltaM.x, currentGizmoScalingSensitivity),
+                                    GizmoMath.applyScalingSensitivity(rawDeltaM.y, currentGizmoScalingSensitivity),
+                                    GizmoMath.applyScalingSensitivity(rawDeltaM.z, currentGizmoScalingSensitivity)
                                 )
                                 val minDimM = if (currentSelectedPartsList.isNotEmpty()) 0.02f else 0.15f
                                 val rawCoords = applyBoundingBoxResizerDeltaM(
@@ -2466,8 +2495,39 @@ fun SceneView3DViewport(
                                 touchState.prevY = event.y
                                 touchState.dragTotalDx += dx
                                 touchState.dragTotalDy += dy
-                                val proj = touchState.dragTotalDx * touchState.rotTangentX + touchState.dragTotalDy * touchState.rotTangentY
-                                val deltaDeg = (proj * 0.55).coerceIn(-180.0, 180.0)
+                                val originPx = touchState.rotOriginPx ?: projectWorldToPx(touchState.rotGizmoOrigin)
+                                val curDistPx = originPx?.let { hypot(event.x - it.x, event.y - it.y) } ?: touchState.rotBaseRadiusPx
+                                val speedScale = GizmoMath.computeRotateDistanceSpeedScale(touchState.rotBaseRadiusPx, curDistPx)
+                                val stepDeg = GizmoMath.computeRotationStepDeg(
+                                    dx = dx,
+                                    dy = dy,
+                                    tangentX = touchState.rotTangentX,
+                                    tangentY = touchState.rotTangentY,
+                                    baseRadiusPx = touchState.rotBaseRadiusPx,
+                                    curDistFromOriginPx = curDistPx,
+                                    baseDegPerPx = 0.58f,
+                                    rotationSensitivity = currentGizmoRotationSensitivity
+                                )
+                                val deltaDeg = (touchState.rotAccumDeltaDeg + stepDeg).coerceIn(-360.0, 360.0)
+                                touchState.rotAccumDeltaDeg = deltaDeg
+                                touchState.rotSpeedScale = speedScale
+                                touchState.rotFingerPx = Offset(event.x, event.y)
+                                val axisColor = when (axis) {
+                                    StudioArrayAxis.X -> Color(0xFFEF4444)
+                                    StudioArrayAxis.Y -> Color(0xFF16A34A)
+                                    StudioArrayAxis.Z -> Color(0xFF2563EB)
+                                }
+                                activeRotateProtractor = RotateProtractorState(
+                                    axis = axis,
+                                    origin = touchState.rotGizmoOrigin,
+                                    radiusM = touchState.rotRingRadiusM,
+                                    startRadial = touchState.rotStartRadial,
+                                    deltaDeg = deltaDeg,
+                                    fingerPx = Offset(event.x, event.y),
+                                    baseRadiusPx = touchState.rotBaseRadiusPx,
+                                    speedScale = speedScale,
+                                    color = axisColor
+                                )
                                 var nextTilt = currentRotatePreviewTilt
                                 var nextGrpRot = currentGroupRotatePreview
                                 if (currentSelectedPartsList.size > 1) {
@@ -2619,21 +2679,22 @@ fun SceneView3DViewport(
                                     handle.isScale -> {
                                         val sBox = touchState.startBox ?: return@Scene false
                                         val minDimM = 0.02f
+                                        val scaleSens = currentGizmoScalingSensitivity
                                         var candidateBox = when (handle) {
                                             UniversalGizmoHandle.SCALE_X -> {
-                                                val d = axisScreenDelta(pxEnd)
+                                                val d = GizmoMath.applyScalingSensitivity(axisScreenDelta(pxEnd), scaleSens)
                                                 val nextW = (sBox.widthX + d * 2f).coerceAtLeast(minDimM)
                                                 val half = nextW * 0.5f
                                                 sBox.copy(minX = sBox.centerX - half, maxX = sBox.centerX + half)
                                             }
                                             UniversalGizmoHandle.SCALE_Y -> {
-                                                val d = axisScreenDelta(pyEnd)
+                                                val d = GizmoMath.applyScalingSensitivity(axisScreenDelta(pyEnd), scaleSens)
                                                 val nextH = (sBox.heightY + d * 2f).coerceAtLeast(minDimM)
                                                 val nextMinY = if (sBox.minY <= 0.002f) 0f else (sBox.centerY - nextH * 0.5f).coerceAtLeast(0f)
                                                 sBox.copy(minY = nextMinY, maxY = nextMinY + nextH)
                                             }
                                             UniversalGizmoHandle.SCALE_Z -> {
-                                                val d = axisScreenDelta(pzEnd)
+                                                val d = GizmoMath.applyScalingSensitivity(axisScreenDelta(pzEnd), scaleSens)
                                                 val nextD = (sBox.depthZ + d * 2f).coerceAtLeast(minDimM)
                                                 val half = nextD * 0.5f
                                                 sBox.copy(minZ = sBox.centerZ - half, maxZ = sBox.centerZ + half)
@@ -2684,8 +2745,51 @@ fun SceneView3DViewport(
                                     }
                                     handle.isRotate -> {
                                         val axis = handle.axis ?: StudioArrayAxis.Y
-                                        val proj = totalDx * touchState.rotTangentX + totalDy * touchState.rotTangentY
-                                        val deltaDeg = (proj * 0.65).coerceIn(-180.0, 180.0)
+                                        val originPx = touchState.rotOriginPx ?: projectWorldToPx(touchState.rotGizmoOrigin)
+                                        val curDistPx = originPx?.let { hypot(event.x - it.x, event.y - it.y) } ?: touchState.rotBaseRadiusPx
+                                        val speedScale = GizmoMath.computeRotateDistanceSpeedScale(touchState.rotBaseRadiusPx, curDistPx)
+                                        val stepDeg = GizmoMath.computeRotationStepDeg(
+                                            dx = dx,
+                                            dy = dy,
+                                            tangentX = touchState.rotTangentX,
+                                            tangentY = touchState.rotTangentY,
+                                            baseRadiusPx = touchState.rotBaseRadiusPx,
+                                            curDistFromOriginPx = curDistPx,
+                                            baseDegPerPx = 0.65f,
+                                            rotationSensitivity = currentGizmoRotationSensitivity
+                                        )
+                                        val rawDeltaDeg = (touchState.rotRawAccumDeltaDeg + stepDeg).coerceIn(-360.0, 360.0)
+                                        touchState.rotRawAccumDeltaDeg = rawDeltaDeg
+                                        val snapRes = GizmoMath.snapWorldRotationAngle(
+                                            startAngleDeg = touchState.rotStartAngleDeg,
+                                            rawDeltaDeg = rawDeltaDeg
+                                        )
+                                        val deltaDeg = snapRes.snappedDeltaDeg
+                                        touchState.rotAccumDeltaDeg = deltaDeg
+                                        touchState.rotSpeedScale = speedScale
+                                        touchState.rotFingerPx = Offset(event.x, event.y)
+                                        val snapSig = if (snapRes.didSnap && snapRes.snappedWorldAngleDeg != null) {
+                                            "${axis.name}:${snapRes.snappedWorldAngleDeg.roundToInt()}"
+                                        } else ""
+                                        if (snapSig.isNotEmpty() && snapSig != touchState.lastRotSnapSig) {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        touchState.lastRotSnapSig = snapSig
+                                        activeRotateProtractor = RotateProtractorState(
+                                            axis = axis,
+                                            origin = touchState.rotGizmoOrigin,
+                                            radiusM = touchState.rotRingRadiusM,
+                                            startRadial = touchState.rotStartRadial,
+                                            deltaDeg = deltaDeg,
+                                            fingerPx = Offset(event.x, event.y),
+                                            baseRadiusPx = touchState.rotBaseRadiusPx,
+                                            speedScale = speedScale,
+                                            color = handle.color,
+                                            worldAngleDeg = snapRes.effectiveWorldAngleDeg,
+                                            startAngleDeg = GizmoMath.normalizeAngle360(touchState.rotStartAngleDeg),
+                                            alignKind = snapRes.alignKind,
+                                            snappedWorldAngleDeg = snapRes.snappedWorldAngleDeg
+                                        )
                                         if (currentSelectedPartsList.size > 1) {
                                             nextGrpRot = axis to deltaDeg
                                             groupRotatePreview = nextGrpRot
@@ -2921,6 +3025,7 @@ fun SceneView3DViewport(
                                 activeSmartGuides = null
                                 lastSmartGuideHapticSig = ""
                                 touchState.draggedMoveHandle = null
+                                touchState.lockedGizmoSigns = null
                                 movePreviewOffsetM = Float3(0f, 0f, 0f)
                                 if (event.actionMasked == MotionEvent.ACTION_UP) {
                                     if (selParts.size > 1) {
@@ -2948,7 +3053,9 @@ fun SceneView3DViewport(
                                 val finalGroupRot = currentGroupRotatePreview
                                 val curBox = currentBaseEditBox
                                 activeRotAxis = null
+                                activeRotateProtractor = null
                                 touchState.draggedRotAxis = null
+                                touchState.rotFingerPx = null
                                 rotatePreviewTilt = null
                                 groupRotatePreview = null
                                 if (selParts.size > 1 && finalGroupRot != null) {
@@ -2974,9 +3081,15 @@ fun SceneView3DViewport(
                                 val finalTilt = currentRotatePreviewTilt
                                 val finalGroupRot = currentGroupRotatePreview
                                 activeUniversalHandle = null
+                                activeRotateProtractor = null
                                 activeSmartGuides = null
                                 lastSmartGuideHapticSig = ""
                                 touchState.draggedUniversalHandle = null
+                                touchState.lockedGizmoSigns = null
+                                touchState.rotFingerPx = null
+                                touchState.rotRawAccumDeltaDeg = 0.0
+                                touchState.rotStartAngleDeg = 0.0
+                                touchState.lastRotSnapSig = ""
                                 touchState.startBox = null
                                 movePreviewOffsetM = Float3(0f, 0f, 0f)
                                 rotatePreviewTilt = null
@@ -3075,20 +3188,46 @@ fun SceneView3DViewport(
                 },
                 onSingleTapConfirmed = { motionEvent, _ ->
                     if (!touchState.longPressTriggered) {
-                        val tappedId = pickPartByRay(
-                            cameraManipulator = cameraManipulator,
-                            fovDeg = currentActiveFovDeg,
-                            vpW = currentViewportSize.width.toFloat(),
-                            vpH = currentViewportSize.height.toFloat(),
-                            screenX = motionEvent.x,
-                            screenY = motionEvent.y,
-                            bindings = currentPartBindings,
-                            bvh = currentPartBvh
-                        )
-                        if (tappedId == null) {
-                            currentOnEmptySpaceTapped()
+                        if (currentIsTapeMeasureMode) {
+                            val hit = pickPartHitByRay(
+                                cameraManipulator = cameraManipulator,
+                                fovDeg = currentActiveFovDeg,
+                                vpW = currentViewportSize.width.toFloat(),
+                                vpH = currentViewportSize.height.toFloat(),
+                                screenX = motionEvent.x,
+                                screenY = motionEvent.y,
+                                bindings = currentPartBindings,
+                                bvh = currentPartBvh
+                            )
+                            if (hit != null) {
+                                val binding = currentPartBindings.firstOrNull { it.part.id == hit.partId }
+                                if (binding != null) {
+                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val boundsMm = bindingToBoundsMm(binding)
+                                    val hitMm = Vec3Mm(
+                                        hit.worldHitM.x * 1000.0,
+                                        hit.worldHitM.y * 1000.0,
+                                        hit.worldHitM.z * 1000.0
+                                    )
+                                    currentOnTapeMeasurePartTapped(binding.part.id, binding.part.name, boundsMm, hitMm)
+                                }
+                            }
                         } else {
-                            currentOnPartTapped(tappedId)
+                            val tappedId = pickPartByRay(
+                                cameraManipulator = cameraManipulator,
+                                fovDeg = currentActiveFovDeg,
+                                vpW = currentViewportSize.width.toFloat(),
+                                vpH = currentViewportSize.height.toFloat(),
+                                screenX = motionEvent.x,
+                                screenY = motionEvent.y,
+                                bindings = currentPartBindings,
+                                bvh = currentPartBvh
+                            )
+                            if (tappedId == null) {
+                                currentOnEmptySpaceTapped()
+                            } else {
+                                currentOnPartTapped(tappedId)
+                            }
                         }
                     }
                 },
@@ -3138,15 +3277,14 @@ fun SceneView3DViewport(
                 activeResizerHandle,
                 activeUniversalHandle,
                 isEdgeEditMode,
-                isMovePartMode,
-                isTransformGizmoMode,
+                activeGizmoMode,
                 design.spec
             ) {
                 when {
                     selectedPartsList.isNotEmpty() -> {
                         val activeBox = when {
                             (isEdgeEditMode && activeResizerHandle != null) ||
-                                (isTransformGizmoMode && activeUniversalHandle?.isScale == true) -> previewBox
+                                (activeGizmoMode != null && activeUniversalHandle?.isScale == true) -> previewBox
                             abs(movePreviewOffsetM.x) > 0.0001f || abs(movePreviewOffsetM.y) > 0.0001f || abs(movePreviewOffsetM.z) > 0.0001f -> BoxMeters(
                                 minX = baseEditBox.minX + movePreviewOffsetM.x,
                                 maxX = baseEditBox.maxX + movePreviewOffsetM.x,
@@ -3301,7 +3439,7 @@ fun SceneView3DViewport(
                     }
                 }
             }
-        } else if (isMovePartMode && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
+        } else if (false && isMovePartMode && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
             val vpW = viewportSize.width.toFloat()
             val vpH = viewportSize.height.toFloat()
 
@@ -3314,7 +3452,7 @@ fun SceneView3DViewport(
                 maxZ = baseEditBox.maxZ + movePreviewOffsetM.z
             )
             val gizmoOrigin = Float3(movedBox.centerX, movedBox.centerY, movedBox.centerZ)
-            val armM = (cameraManipulator.distance * 0.18f).coerceIn(0.14f, 0.52f)
+            val armM = (cameraManipulator.distance * 0.18f * gizmoSize.scaleMultiplier).coerceIn(0.11f, 0.70f)
             val frameTick = projectedTick
 
             val projectedCorners = remember(frameTick, movedBox, vpW, vpH) {
@@ -3323,11 +3461,25 @@ fun SceneView3DViewport(
             val centerPx = remember(frameTick, gizmoOrigin, vpW, vpH) {
                 projectWorldToPx(gizmoOrigin)
             }
-            val tipPxMap = remember(frameTick, gizmoOrigin, armM, vpW, vpH) {
+            val moveSigns = remember(frameTick, gizmoOrigin, armM, vpW, vpH, activeMoveHandle, gizmoFlipSensitivity) {
+                touchState.lockedGizmoSigns ?: computeViewportGizmoSigns(
+                    origin = gizmoOrigin,
+                    cameraEye = cameraManipulator.eyeWorldPos(),
+                    armM = armM,
+                    tipFrac = 1.20f,
+                    vpW = vpW,
+                    vpH = vpH,
+                    marginPx = gizmoMarginPx,
+                    prev = touchState.lastGizmoSigns,
+                    flipSensitivity = gizmoFlipSensitivity,
+                    project = ::projectWorldToPx
+                ).also { touchState.lastGizmoSigns = it }
+            }
+            val tipPxMap = remember(frameTick, gizmoOrigin, armM, vpW, vpH, moveSigns) {
                 mapOf(
-                    MoveAxisHandle.X to projectWorldToPx(gizmoOrigin + Float3(armM, 0f, 0f)),
-                    MoveAxisHandle.Y to projectWorldToPx(gizmoOrigin + Float3(0f, armM, 0f)),
-                    MoveAxisHandle.Z to projectWorldToPx(gizmoOrigin + Float3(0f, 0f, armM))
+                    MoveAxisHandle.X to projectWorldToPx(gizmoOrigin + Float3(armM * moveSigns.x, 0f, 0f)),
+                    MoveAxisHandle.Y to projectWorldToPx(gizmoOrigin + Float3(0f, armM * moveSigns.y, 0f)),
+                    MoveAxisHandle.Z to projectWorldToPx(gizmoOrigin + Float3(0f, 0f, armM * moveSigns.z))
                 )
             }
 
@@ -3498,10 +3650,10 @@ fun SceneView3DViewport(
                     }
                 }
             }
-        } else if (isRotatePartMode && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
+        } else if (false && isRotatePartMode && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
             val gizmoOrigin = Float3(baseEditBox.centerX, baseEditBox.centerY, baseEditBox.centerZ)
-            val ringRadiusM = (maxOf(baseEditBox.widthX, baseEditBox.heightY, baseEditBox.depthZ) * 0.65f)
-                .coerceIn(0.14f, 0.45f)
+            val ringRadiusM = (maxOf(baseEditBox.widthX, baseEditBox.heightY, baseEditBox.depthZ) * 0.65f * gizmoSize.scaleMultiplier)
+                .coerceIn(0.11f, 0.62f)
             val frameTick = projectedTick
             val shownTilt = if (selectedPartsList.size == 1 && selectedPartForResize != null) {
                 rotatePreviewTilt ?: selectedPartForResize.tiltRotationDeg
@@ -3516,6 +3668,9 @@ fun SceneView3DViewport(
                 } else RotationDeg()
             }
             val rotQuat = FreeDesignEngine.eulerDegToQuat(shownTilt.rx, shownTilt.ry, shownTilt.rz)
+
+            val rotTextMeasurer = rememberTextMeasurer()
+            val liveProtractor = activeRotateProtractor
 
             Canvas(modifier = Modifier.fillMaxSize()) {
                 @Suppress("UNUSED_VARIABLE")
@@ -3549,6 +3704,13 @@ fun SceneView3DViewport(
                 drawAxisRing(StudioArrayAxis.X, Color(0xFFEF4444)) { a -> Triple(0.0, r * cos(a), r * sin(a)) }
                 drawAxisRing(StudioArrayAxis.Y, Color(0xFF16A34A)) { a -> Triple(r * cos(a), 0.0, r * sin(a)) }
                 drawAxisRing(StudioArrayAxis.Z, Color(0xFF2563EB)) { a -> Triple(r * cos(a), r * sin(a), 0.0) }
+                if (liveProtractor != null) {
+                    drawRotateProtractorOverlay(
+                        state = liveProtractor,
+                        textMeasurer = rotTextMeasurer,
+                        project = ::projectWorldToPx
+                    )
+                }
             }
 
             Surface(
@@ -3558,12 +3720,15 @@ fun SceneView3DViewport(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = liveReadoutBottomOffset)
             ) {
+                val speedHint = liveProtractor?.let {
+                    if (it.speedScale < 0.75f) " • ${String.format(java.util.Locale.US, "%.1f×", it.speedScale)} Fine" else ""
+                } ?: ""
                 val label = if (selectedPartsList.size > 1) {
                     val gp = groupRotatePreview
-                    if (gp != null) "Group (${selectedPartsList.size}) Rotate ${gp.first.name}: ${gp.second.roundToInt()}°"
+                    if (gp != null) "Group (${selectedPartsList.size}) Rotate ${gp.first.name}: ${GizmoMath.formatDegreeLabel(gp.second, speedHint.isNotEmpty())}$speedHint"
                     else "Group (${selectedPartsList.size}) Rotate: Drag X/Y/Z ring"
                 } else {
-                    "Rotate: X ${shownTilt.rx.roundToInt()}° • Y ${shownTilt.ry.roundToInt()}° • Z ${shownTilt.rz.roundToInt()}°"
+                    "Rotate: X ${shownTilt.rx.roundToInt()}° • Y ${shownTilt.ry.roundToInt()}° • Z ${shownTilt.rz.roundToInt()}°$speedHint"
                 }
                 Text(
                     text = label,
@@ -3573,7 +3738,7 @@ fun SceneView3DViewport(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
-        } else if (isTransformGizmoMode && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
+        } else if (activeGizmoMode != null && selectedPartsList.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
             val activeHandle = activeUniversalHandle
             val shownBox = when {
                 activeHandle?.isScale == true -> previewBox
@@ -3587,9 +3752,31 @@ fun SceneView3DViewport(
                 )
             }
             val gizmoOrigin = Float3(shownBox.centerX, shownBox.centerY, shownBox.centerZ)
-            val armM = (cameraManipulator.distance * 0.24f).coerceIn(0.18f, 0.72f)
+            val armM = (cameraManipulator.distance * 0.24f * gizmoSize.scaleMultiplier).coerceIn(0.14f, 0.95f)
             val frameTick = projectedTick
             val gizmoTextMeasurer = rememberTextMeasurer()
+            val vpW = viewportSize.width.toFloat()
+            val vpH = viewportSize.height.toFloat()
+            val tipFracForMode = when (activeGizmoMode) {
+                GizmoToolMode.SCALE_ONLY -> 1.15f
+                GizmoToolMode.ROTATE_ONLY -> 0.88f
+                else -> 1.34f
+            }
+            val dynSigns = remember(frameTick, gizmoOrigin, armM, vpW, vpH, activeHandle, activeGizmoMode, gizmoFlipSensitivity) {
+                touchState.lockedGizmoSigns ?: computeViewportGizmoSigns(
+                    origin = gizmoOrigin,
+                    cameraEye = cameraManipulator.eyeWorldPos(),
+                    armM = armM,
+                    tipFrac = tipFracForMode,
+                    vpW = vpW,
+                    vpH = vpH,
+                    marginPx = gizmoMarginPx,
+                    prev = touchState.lastGizmoSigns,
+                    flipSensitivity = gizmoFlipSensitivity,
+                    project = ::projectWorldToPx
+                ).also { touchState.lastGizmoSigns = it }
+            }
+            val liveProtractor = if (activeGizmoMode != GizmoToolMode.SCALE_ONLY && activeHandle?.isRotate == true) activeRotateProtractor else null
 
             Box(modifier = Modifier.fillMaxSize()) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -3598,8 +3785,12 @@ fun SceneView3DViewport(
                     drawUniversalTransformGizmo(
                         origin = gizmoOrigin,
                         armM = armM,
+                        signs = dynSigns,
                         activeHandle = activeHandle,
+                        protractor = liveProtractor,
                         textMeasurer = gizmoTextMeasurer,
+                        mode = activeGizmoMode,
+                        sizeScale = gizmoSize.scaleMultiplier,
                         project = ::projectWorldToPx
                     )
                 }
@@ -3627,18 +3818,36 @@ fun SceneView3DViewport(
                             "${h.label}:  W $wStr × H $hStr × D $dStr"
                         }
                         else -> {
+                            val p = liveProtractor
+                            val speedHint = p?.let {
+                                if (it.speedScale < 0.75f) " • ${String.format(java.util.Locale.US, "%.1f×", it.speedScale)} Fine" else ""
+                            } ?: ""
+                            val alignHint = when (p?.alignKind) {
+                                RotationAlignKind.HORIZONTAL_VERTICAL ->
+                                    p.snappedWorldAngleDeg?.let { " • Aligned ${it.roundToInt()}°" } ?: ""
+                                RotationAlignKind.DIAGONAL_45 ->
+                                    p.snappedWorldAngleDeg?.let { " • 45° Grid ${it.roundToInt()}°" } ?: ""
+                                else -> ""
+                            }
                             if (selectedPartsList.size > 1) {
-                                val gp = groupRotatePreview
-                                "${h.label} (${selectedPartsList.size}): ${gp?.second?.roundToInt() ?: 0}°"
+                                val degVal = p?.deltaDeg ?: groupRotatePreview?.second ?: 0.0
+                                "${h.label} (${selectedPartsList.size}): ${GizmoMath.formatDegreeLabel(degVal, speedHint.isNotEmpty())}$alignHint$speedHint"
                             } else {
                                 val t = rotatePreviewTilt ?: selectedPartsList.first().tiltRotationDeg
-                                "${h.label}: X ${t.rx.roundToInt()}° • Y ${t.ry.roundToInt()}° • Z ${t.rz.roundToInt()}°"
+                                val deltaPart = p?.let { " (${GizmoMath.formatDegreeLabel(it.deltaDeg, speedHint.isNotEmpty())})" } ?: ""
+                                "${h.label}$deltaPart: X ${t.rx.roundToInt()}° • Y ${t.ry.roundToInt()}° • Z ${t.rz.roundToInt()}°$alignHint$speedHint"
                             }
                         }
+                    }
+                    val pillBorderColor = when (liveProtractor?.alignKind) {
+                        RotationAlignKind.HORIZONTAL_VERTICAL -> Color(0xFF10B981)
+                        RotationAlignKind.DIAGONAL_45 -> Color(0xFF38BDF8)
+                        else -> Color.Transparent
                     }
                     Surface(
                         color = Color(0xFF1F2937).copy(alpha = 0.92f),
                         shape = RoundedCornerShape(12.dp),
+                        border = if (pillBorderColor != Color.Transparent) androidx.compose.foundation.BorderStroke(1.2.dp, pillBorderColor) else null,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = liveReadoutBottomOffset)
@@ -3660,6 +3869,28 @@ fun SceneView3DViewport(
         if (smartGuidesEnabled) {
             SmartGuidesOverlay(
                 guidesResult = activeSmartGuides,
+                unitSystem = unitSystem,
+                viewportSize = viewportSize,
+                frameTick = projectedTick,
+                project = ::projectWorldToPx
+            )
+        }
+
+        // 3D Tape Measure Overlay (Pinned & active measurements live-synced with part bounds)
+        if (isTapeMeasureMode || pinnedTapeMeasurements.isNotEmpty()) {
+            val liveBoundsById = remember(partBindings) {
+                partBindings.associate { it.part.id to bindingToBoundsMm(it) }
+            }
+            val liveNamesById = remember(partBindings) {
+                partBindings.associate { it.part.id to it.part.name }
+            }
+            TapeMeasureCanvasOverlay(
+                isTapeMeasureMode = isTapeMeasureMode,
+                anchorA = tapeMeasureAnchorA,
+                activeMeasurement = tapeMeasureActive,
+                pinnedMeasurements = pinnedTapeMeasurements,
+                boundsByPartId = liveBoundsById,
+                namesByPartId = liveNamesById,
                 unitSystem = unitSystem,
                 viewportSize = viewportSize,
                 frameTick = projectedTick,
@@ -4723,6 +4954,33 @@ private fun obbOverlapsScreenRectFallback(
     return anyProj && pMaxX >= left && pMinX <= right && pMaxY >= top && pMinY <= bottom
 }
 
+private data class PartRayHit(
+    val partId: String,
+    val worldHitM: Float3
+)
+
+private fun bindingToBoundsMm(b: PartNodeBinding): PartBoundsMm {
+    val ax = FreeDesignEngine.rotateVecByQuat(b.totalQuat, b.boxW * 0.5, 0.0, 0.0)
+    val ay = FreeDesignEngine.rotateVecByQuat(b.totalQuat, 0.0, b.boxH * 0.5, 0.0)
+    val az = FreeDesignEngine.rotateVecByQuat(b.totalQuat, 0.0, 0.0, b.boxD * 0.5)
+    val hx = (abs(ax.x) + abs(ay.x) + abs(az.x)) * 1000.0
+    val hy = (abs(ax.y) + abs(ay.y) + abs(az.y)) * 1000.0
+    val hz = (abs(ax.z) + abs(ay.z) + abs(az.z)) * 1000.0
+    val cx = b.worldX * 1000.0
+    val cy = b.worldY * 1000.0
+    val cz = b.worldZ * 1000.0
+    return PartBoundsMm(
+        id = b.part.id,
+        name = b.part.name,
+        minX = cx - hx,
+        maxX = cx + hx,
+        minY = cy - hy,
+        maxY = cy + hy,
+        minZ = cz - hz,
+        maxZ = cz + hz
+    )
+}
+
 private fun pickPartByRay(
     cameraManipulator: WoodCraftCameraManipulator,
     fovDeg: Double,
@@ -4732,7 +4990,27 @@ private fun pickPartByRay(
     screenY: Float,
     bindings: List<PartNodeBinding>,
     bvh: SpatialBvh? = null
-): String? {
+): String? = pickPartHitByRay(
+    cameraManipulator = cameraManipulator,
+    fovDeg = fovDeg,
+    vpW = vpW,
+    vpH = vpH,
+    screenX = screenX,
+    screenY = screenY,
+    bindings = bindings,
+    bvh = bvh
+)?.partId
+
+private fun pickPartHitByRay(
+    cameraManipulator: WoodCraftCameraManipulator,
+    fovDeg: Double,
+    vpW: Float,
+    vpH: Float,
+    screenX: Float,
+    screenY: Float,
+    bindings: List<PartNodeBinding>,
+    bvh: SpatialBvh? = null
+): PartRayHit? {
     if (bindings.isEmpty() || vpW <= 10f || vpH <= 10f) return null
     val eye = cameraManipulator.eyeWorldPos()
     val b = cameraManipulator.basis()
@@ -4753,37 +5031,54 @@ private fun pickPartByRay(
     val dy = dir.y
     val dz = dir.z
 
-    fun testPartObb(b: PartNodeBinding): Float? {
-        val rx0 = (ox - b.worldX).toDouble()
-        val ry0 = (oy - b.worldY).toDouble()
-        val rz0 = (oz - b.worldZ).toDouble()
-        val lo = FreeDesignEngine.invRotateVecByQuat(b.totalQuat, rx0, ry0, rz0)
-        val ld = FreeDesignEngine.invRotateVecByQuat(b.totalQuat, dx.toDouble(), dy.toDouble(), dz.toDouble())
+    fun testPartObb(binding: PartNodeBinding): Float? {
+        val rx0 = (ox - binding.worldX).toDouble()
+        val ry0 = (oy - binding.worldY).toDouble()
+        val rz0 = (oz - binding.worldZ).toDouble()
+        val lo = FreeDesignEngine.invRotateVecByQuat(binding.totalQuat, rx0, ry0, rz0)
+        val ld = FreeDesignEngine.invRotateVecByQuat(binding.totalQuat, dx.toDouble(), dy.toDouble(), dz.toDouble())
         return intersectRayBox(
             ox = lo.x.toFloat(), oy = lo.y.toFloat(), oz = lo.z.toFloat(),
             dx = ld.x.toFloat(), dy = ld.y.toFloat(), dz = ld.z.toFloat(),
-            hx = b.boxW * 0.5f, hy = b.boxH * 0.5f, hz = b.boxD * 0.5f
+            hx = binding.boxW * 0.5f, hy = binding.boxH * 0.5f, hz = binding.boxD * 0.5f
         )
     }
 
     val freshBvh = ensureFreshBvh(bvh, bindings)
     if (freshBvh != null) {
-        val hitIdx = freshBvh.queryRayFirstHit(ox, oy, oz, dx, dy, dz) { idx ->
-            testPartObb(bindings[idx])
+        var bestT = Float.MAX_VALUE
+        var bestIdx: Int? = null
+        freshBvh.queryRayFirstHit(ox, oy, oz, dx, dy, dz) { idx ->
+            val t = testPartObb(bindings[idx])
+            if (t != null && t < bestT) {
+                bestT = t
+                bestIdx = idx
+            }
+            t
         }
-        return hitIdx?.let { bindings[it].part.id }
+        return bestIdx?.let { idx ->
+            PartRayHit(
+                partId = bindings[idx].part.id,
+                worldHitM = Float3(ox + dx * bestT, oy + dy * bestT, oz + dz * bestT)
+            )
+        }
     }
 
     var bestPartId: String? = null
     var bestDist = Float.MAX_VALUE
-    for (b in bindings) {
-        val t = testPartObb(b)
+    for (binding in bindings) {
+        val t = testPartObb(binding)
         if (t != null && t < bestDist) {
             bestDist = t
-            bestPartId = b.part.id
+            bestPartId = binding.part.id
         }
     }
-    return bestPartId
+    return bestPartId?.let { id ->
+        PartRayHit(
+            partId = id,
+            worldHitM = Float3(ox + dx * bestDist, oy + dy * bestDist, oz + dz * bestDist)
+        )
+    }
 }
 
 private fun intersectRayBox(

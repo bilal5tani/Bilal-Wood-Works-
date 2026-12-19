@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.calc.FrameJoineryEngine
+import com.bilal.woodworks.domain.calc.GizmoToolMode
+import com.bilal.woodworks.domain.calc.PartAlignAction
+import com.bilal.woodworks.domain.calc.PartDistributeAxis
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
@@ -172,12 +175,15 @@ internal fun ActiveToolStatusPill(
         uiState.isMovePartMode -> Icons.Default.ControlCamera to stringResource(R.string.tool_move)
         uiState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_resizer)
         uiState.isRotatePartMode -> Icons.Default.RotateRight to stringResource(R.string.tool_rotate)
+        uiState.isScalePartMode -> Icons.Default.AspectRatio to stringResource(R.string.tool_scale)
         uiState.isMultiSelectMode -> Icons.Default.SelectAll to stringResource(R.string.tool_multi_select)
+        uiState.isTapeMeasureMode -> Icons.Default.SquareFoot to stringResource(R.string.tool_tape_measure)
         uiState.isPanMode -> Icons.Default.PanTool to stringResource(R.string.tool_pan)
         else -> Icons.Default.Cached to stringResource(R.string.tool_orbit_cam)
     }
     val isEditToolActive = uiState.isTransformGizmoMode || uiState.isMovePartMode ||
-        uiState.isEdgeEditMode || uiState.isRotatePartMode || uiState.isMultiSelectMode || uiState.isPanMode
+        uiState.isEdgeEditMode || uiState.isRotatePartMode || uiState.isScalePartMode ||
+        uiState.isMultiSelectMode || uiState.isTapeMeasureMode || uiState.isPanMode
 
     Surface(
         color = if (isEditToolActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f)
@@ -238,7 +244,9 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     onTogglePanMode: () -> Unit,
     onToggleMultiSelectMode: () -> Unit,
     onToggleTransformGizmoMode: () -> Unit,
+    onSelectGizmoToolMode: (GizmoToolMode) -> Unit = {},
     onToggleEdgeEditMode: () -> Unit = {},
+    onToggleTapeMeasureMode: () -> Unit = {},
     onToggleSmartGuides: () -> Unit = {},
     onToggleWireframeMode: () -> Unit,
     onToggleDoorsOpen: () -> Unit,
@@ -260,7 +268,9 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     isAdditiveMarquee: Boolean,
     onToggleAdditiveMarquee: () -> Unit,
     onSelectAllParts: () -> Unit,
-    onClearSelection: () -> Unit
+    onClearSelection: () -> Unit,
+    onAlignSelectedParts: (PartAlignAction) -> Unit = {},
+    onDistributeSelectedParts: (PartDistributeAxis, Boolean) -> Unit = { _, _ -> }
 ) {
     val effectiveSelectedIds = remember(uiState.selectedPartIds, uiState.selectedPartId) {
         if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds else setOfNotNull(uiState.selectedPartId)
@@ -268,6 +278,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     val hasSelection = effectiveSelectedIds.isNotEmpty()
     val isGroupMulti = effectiveSelectedIds.size > 1
     var isExplodedSliderExpanded by remember { mutableStateOf(false) }
+    var showGizmoSubMenu by remember { mutableStateOf(false) }
     val trayScrollState = rememberScrollState()
     val trayScope = rememberCoroutineScope()
     val traySurfaceColor = MaterialTheme.colorScheme.surface
@@ -276,8 +287,27 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
         !uiState.isMovePartMode &&
         !uiState.isEdgeEditMode &&
         !uiState.isRotatePartMode &&
+        !uiState.isScalePartMode &&
         !uiState.isPanMode &&
-        !uiState.isMultiSelectMode
+        !uiState.isMultiSelectMode &&
+        !uiState.isTapeMeasureMode
+
+    val isAnyGizmoToolActive = uiState.isTransformGizmoMode ||
+        uiState.isMovePartMode ||
+        uiState.isRotatePartMode ||
+        uiState.isScalePartMode
+    val activeGizmoIcon = when (uiState.viewerGizmoToolMode) {
+        GizmoToolMode.ALL_IN_ONE -> Icons.Default.Transform
+        GizmoToolMode.MOVE_ONLY -> Icons.Default.ControlCamera
+        GizmoToolMode.ROTATE_ONLY -> Icons.Default.RotateRight
+        GizmoToolMode.SCALE_ONLY -> Icons.Default.AspectRatio
+    }
+    val activeGizmoLabel = when (uiState.viewerGizmoToolMode) {
+        GizmoToolMode.ALL_IN_ONE -> stringResource(R.string.gizmo_tool_all_in_one)
+        GizmoToolMode.MOVE_ONLY -> stringResource(R.string.gizmo_tool_move_only)
+        GizmoToolMode.ROTATE_ONLY -> stringResource(R.string.gizmo_tool_rotate_only)
+        GizmoToolMode.SCALE_ONLY -> stringResource(R.string.gizmo_tool_scale_only)
+    }
 
     Column(
         modifier = Modifier
@@ -328,14 +358,76 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                         tooltipText = stringResource(R.string.tooltip_multi_select),
                         testTagName = "viewer_multiselect_btn"
                     )
-                    ViewerTooltipIconToggleButton(
-                        checked = uiState.isTransformGizmoMode,
-                        onCheckedChange = { onToggleTransformGizmoMode() },
-                        icon = Icons.Default.Transform,
-                        contentDescription = stringResource(R.string.tool_universal_gizmo),
-                        tooltipText = stringResource(R.string.tooltip_universal_gizmo),
-                        testTagName = "viewer_universal_gizmo_btn"
-                    )
+                    Box {
+                        ViewerTooltipIconToggleButton(
+                            checked = isAnyGizmoToolActive,
+                            onCheckedChange = { showGizmoSubMenu = true },
+                            icon = activeGizmoIcon,
+                            contentDescription = activeGizmoLabel,
+                            tooltipText = activeGizmoLabel,
+                            testTagName = "viewer_universal_gizmo_btn"
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = null,
+                            tint = if (isAnyGizmoToolActive) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 5.dp, bottom = 5.dp)
+                                .size(11.dp)
+                        )
+                        DropdownMenu(
+                            expanded = showGizmoSubMenu,
+                            onDismissRequest = { showGizmoSubMenu = false },
+                            modifier = Modifier.testTag("gizmo_tool_submenu")
+                        ) {
+                            listOf(
+                                Triple(GizmoToolMode.ALL_IN_ONE, Icons.Default.Transform, R.string.gizmo_tool_all_in_one),
+                                Triple(GizmoToolMode.MOVE_ONLY, Icons.Default.ControlCamera, R.string.gizmo_tool_move_only),
+                                Triple(GizmoToolMode.ROTATE_ONLY, Icons.Default.RotateRight, R.string.gizmo_tool_rotate_only),
+                                Triple(GizmoToolMode.SCALE_ONLY, Icons.Default.AspectRatio, R.string.gizmo_tool_scale_only)
+                            ).forEach { (mode, icon, labelRes) ->
+                                val isSelectedMode = uiState.viewerGizmoToolMode == mode
+                                val testTag = when (mode) {
+                                    GizmoToolMode.ALL_IN_ONE -> "gizmo_submenu_all_in_one"
+                                    GizmoToolMode.MOVE_ONLY -> "gizmo_submenu_move_only"
+                                    GizmoToolMode.ROTATE_ONLY -> "gizmo_submenu_rotate_only"
+                                    GizmoToolMode.SCALE_ONLY -> "gizmo_submenu_scale_only"
+                                }
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            fontWeight = if (isSelectedMode) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = if (isSelectedMode) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    trailingIcon = if (isSelectedMode) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        showGizmoSubMenu = false
+                                        onSelectGizmoToolMode(mode)
+                                    },
+                                    modifier = Modifier.testTag(testTag)
+                                )
+                            }
+                        }
+                    }
                     ViewerTooltipIconToggleButton(
                         checked = uiState.isEdgeEditMode,
                         onCheckedChange = { onToggleEdgeEditMode() },
@@ -343,6 +435,14 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                         contentDescription = stringResource(R.string.tool_resizer),
                         tooltipText = stringResource(R.string.tooltip_resizer),
                         testTagName = "tray_resizer_btn"
+                    )
+                    ViewerTooltipIconToggleButton(
+                        checked = uiState.isTapeMeasureMode,
+                        onCheckedChange = { onToggleTapeMeasureMode() },
+                        icon = Icons.Default.SquareFoot,
+                        contentDescription = stringResource(R.string.tool_tape_measure),
+                        tooltipText = stringResource(R.string.tooltip_tape_measure),
+                        testTagName = "tray_tape_measure_btn"
                     )
 
                     VerticalDivider(modifier = Modifier.height(22.dp).padding(horizontal = 2.dp))
@@ -585,64 +685,76 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                 }
 
                 if (uiState.isMultiSelectMode || isGroupMulti) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                        shape = RoundedCornerShape(10.dp),
-                        tonalElevation = 4.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-                        modifier = Modifier.testTag("viewer_multiselect_hud")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                text = if (effectiveSelectedIds.isEmpty()) {
-                                    stringResource(R.string.multi_select_hint)
-                                } else {
-                                    stringResource(R.string.multi_selected_count, effectiveSelectedIds.size)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                softWrap = false
+                        if (isGroupMulti) {
+                            AlignDistributeToolbarButton(
+                                selectedCount = effectiveSelectedIds.size,
+                                onAlign = onAlignSelectedParts,
+                                onDistribute = onDistributeSelectedParts
                             )
-                            if (uiState.isMultiSelectMode) {
-                                FilterChip(
-                                    selected = isAdditiveMarquee,
-                                    onClick = onToggleAdditiveMarquee,
-                                    label = { Text(stringResource(R.string.multi_select_add_mode), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                                    modifier = Modifier
-                                        .height(28.dp)
-                                        .testTag("viewer_marquee_add_btn")
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            shape = RoundedCornerShape(10.dp),
+                            tonalElevation = 4.dp,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                            modifier = Modifier.testTag("viewer_multiselect_hud")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = if (effectiveSelectedIds.isEmpty()) {
+                                        stringResource(R.string.multi_select_hint)
+                                    } else {
+                                        stringResource(R.string.multi_selected_count, effectiveSelectedIds.size)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
-                            }
-                            if (design.parts.size > 1) {
-                                TextButton(
-                                    onClick = onSelectAllParts,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 32.dp, minHeight = 28.dp)
-                                        .height(28.dp)
-                                        .testTag("viewer_select_all_btn")
-                                ) {
-                                    Text(stringResource(R.string.select_all_parts), style = MaterialTheme.typography.labelSmall)
+                                if (uiState.isMultiSelectMode) {
+                                    FilterChip(
+                                        selected = isAdditiveMarquee,
+                                        onClick = onToggleAdditiveMarquee,
+                                        label = { Text(stringResource(R.string.multi_select_add_mode), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                                        modifier = Modifier
+                                            .height(28.dp)
+                                            .testTag("viewer_marquee_add_btn")
+                                    )
                                 }
-                            }
-                            if (hasSelection) {
-                                TextButton(
-                                    onClick = onClearSelection,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 32.dp, minHeight = 28.dp)
-                                        .height(28.dp)
-                                        .testTag("viewer_clear_sel_btn")
-                                ) {
-                                    Text(stringResource(R.string.clear_selection), style = MaterialTheme.typography.labelSmall)
+                                if (design.parts.size > 1) {
+                                    TextButton(
+                                        onClick = onSelectAllParts,
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 32.dp, minHeight = 28.dp)
+                                            .height(28.dp)
+                                            .testTag("viewer_select_all_btn")
+                                    ) {
+                                        Text(stringResource(R.string.select_all_parts), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                if (hasSelection) {
+                                    TextButton(
+                                        onClick = onClearSelection,
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 32.dp, minHeight = 28.dp)
+                                            .height(28.dp)
+                                            .testTag("viewer_clear_sel_btn")
+                                    ) {
+                                        Text(stringResource(R.string.clear_selection), style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
                         }

@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.ViewportTheme
+import com.bilal.woodworks.domain.calc.GizmoSize
+import com.bilal.woodworks.domain.calc.GizmoToolMode
 import com.bilal.woodworks.domain.model.JoineryConnectMode
 import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.ProductSpec
@@ -39,6 +41,11 @@ fun ViewerSettingsBottomSheet(
     onSetLightingBrightness: (Float) -> Unit,
     onSetCameraSensitivity: (Float) -> Unit,
     onSetSmartGuidesEnabled: (Boolean) -> Unit = {},
+    onSetGizmoSize: (GizmoSize) -> Unit = {},
+    onSelectGizmoToolMode: (GizmoToolMode) -> Unit = {},
+    onSetGizmoFlipSensitivity: (Float) -> Unit = {},
+    onSetGizmoRotationSensitivity: (Float) -> Unit = {},
+    onSetGizmoScalingSensitivity: (Float) -> Unit = {},
     onToggleSnapEnabled: (Boolean) -> Unit,
     onSetSnapGridMm: (Double) -> Unit,
     onResetView: () -> Unit,
@@ -380,6 +387,137 @@ fun ViewerSettingsBottomSheet(
                 value = uiState.viewerCameraSensitivity,
                 onValueChange = onSetCameraSensitivity,
                 valueRange = 0.5f..1.8f
+            )
+
+            HorizontalDivider()
+
+            // Gizmos Settings (Size, Tool, Flipping/Rotation/Scaling Sensitivity)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Transform, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = stringResource(R.string.gizmos_settings_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Size: Small, Medium, Large
+            Text(stringResource(R.string.gizmo_size_label), style = MaterialTheme.typography.labelLarge)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    Triple(GizmoSize.SMALL, R.string.gizmo_size_small, "gizmo_size_small"),
+                    Triple(GizmoSize.MEDIUM, R.string.gizmo_size_medium, "gizmo_size_medium"),
+                    Triple(GizmoSize.LARGE, R.string.gizmo_size_large, "gizmo_size_large")
+                ).forEach { (gSize, labelRes, tag) ->
+                    val selected = uiState.viewerGizmoSize == gSize
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSetGizmoSize(gSize) },
+                        leadingIcon = if (selected) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        label = { Text(stringResource(labelRes), maxLines = 1, softWrap = false) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(tag)
+                    )
+                }
+            }
+
+            // Tools: All-in-One, Move Only, Rotate Only, Scale Only
+            Text(stringResource(R.string.gizmo_tool_label), style = MaterialTheme.typography.labelLarge)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    Triple(GizmoToolMode.ALL_IN_ONE, Icons.Default.Transform, R.string.gizmo_tool_all_in_one),
+                    Triple(GizmoToolMode.MOVE_ONLY, Icons.Default.ControlCamera, R.string.gizmo_tool_move_only),
+                    Triple(GizmoToolMode.ROTATE_ONLY, Icons.Default.RotateRight, R.string.gizmo_tool_rotate_only),
+                    Triple(GizmoToolMode.SCALE_ONLY, Icons.Default.AspectRatio, R.string.gizmo_tool_scale_only)
+                ).forEach { (toolMode, icon, labelRes) ->
+                    val selected = uiState.viewerGizmoToolMode == toolMode
+                    val tag = when (toolMode) {
+                        GizmoToolMode.ALL_IN_ONE -> "gizmo_tool_all_in_one"
+                        GizmoToolMode.MOVE_ONLY -> "gizmo_tool_move_only"
+                        GizmoToolMode.ROTATE_ONLY -> "gizmo_tool_rotate_only"
+                        GizmoToolMode.SCALE_ONLY -> "gizmo_tool_scale_only"
+                    }
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectGizmoToolMode(toolMode) },
+                        leadingIcon = {
+                            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(stringResource(labelRes), maxLines = 1, softWrap = false) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(tag)
+                    )
+                }
+            }
+
+            // Flipping Sensitivity
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(stringResource(R.string.gizmo_flip_sensitivity), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "${String.format(java.util.Locale.US, "%.1f", uiState.viewerGizmoFlipSensitivity)}x",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Slider(
+                value = uiState.viewerGizmoFlipSensitivity,
+                onValueChange = onSetGizmoFlipSensitivity,
+                valueRange = 0.2f..2.0f,
+                modifier = Modifier.testTag("gizmo_flip_sensitivity_slider")
+            )
+
+            // Rotation Sensitivity
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(stringResource(R.string.gizmo_rotation_sensitivity), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "${String.format(java.util.Locale.US, "%.1f", uiState.viewerGizmoRotationSensitivity)}x",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Slider(
+                value = uiState.viewerGizmoRotationSensitivity,
+                onValueChange = onSetGizmoRotationSensitivity,
+                valueRange = 0.3f..2.5f,
+                modifier = Modifier.testTag("gizmo_rotation_sensitivity_slider")
+            )
+
+            // Scaling Sensitivity
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(stringResource(R.string.gizmo_scaling_sensitivity), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "${String.format(java.util.Locale.US, "%.1f", uiState.viewerGizmoScalingSensitivity)}x",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Slider(
+                value = uiState.viewerGizmoScalingSensitivity,
+                onValueChange = onSetGizmoScalingSensitivity,
+                valueRange = 0.3f..2.5f,
+                modifier = Modifier.testTag("gizmo_scaling_sensitivity_slider")
             )
 
             // Free Design Snap Settings (when editing Custom / Free Design)

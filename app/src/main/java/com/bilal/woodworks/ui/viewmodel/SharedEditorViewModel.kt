@@ -317,8 +317,14 @@ data class EditorUiState(
     val isEdgeEditMode: Boolean = false,
     val isMovePartMode: Boolean = false,
     val isRotatePartMode: Boolean = false,
+    val isScalePartMode: Boolean = false,
     val isPanMode: Boolean = false,
     val isMultiSelectMode: Boolean = false,
+    val isTapeMeasureMode: Boolean = false,
+    val tapeMeasureAnchorA: TapeAnchor? = null,
+    val tapeMeasureActive: TapeMeasurement? = null,
+    val tapeMeasurePointMode: TapePointMode = TapePointMode.FACE_CLEARANCE,
+    val pinnedTapeMeasurements: List<TapeMeasurement> = emptyList(),
     val focusPartTrigger: Int = 0,
     val resetCameraTrigger: Int = 0,
     val viewerShowGrid: Boolean = true,
@@ -328,6 +334,11 @@ data class EditorUiState(
     val viewerLightingBrightness: Float = 1.0f,
     val viewerCameraSensitivity: Float = 1.0f,
     val viewerSmartGuidesEnabled: Boolean = true,
+    val viewerGizmoSize: GizmoSize = GizmoSize.MEDIUM,
+    val viewerGizmoToolMode: GizmoToolMode = GizmoToolMode.ALL_IN_ONE,
+    val viewerGizmoFlipSensitivity: Float = 1.0f,
+    val viewerGizmoRotationSensitivity: Float = 1.0f,
+    val viewerGizmoScalingSensitivity: Float = 1.0f,
     val solidWoodStockLengthFt: Int = 0,
     val isSimpleCarpenterMode: Boolean = true,
     val tapeStepMm: Double = 25.4,
@@ -371,6 +382,11 @@ class EditorViewModel(
                         viewerLightingBrightness = s.viewerLightingBrightness,
                         viewerCameraSensitivity = s.viewerCameraSensitivity,
                         viewerSmartGuidesEnabled = s.viewerSmartGuidesEnabled,
+                        viewerGizmoSize = s.viewerGizmoSize,
+                        viewerGizmoToolMode = s.viewerGizmoToolMode,
+                        viewerGizmoFlipSensitivity = s.viewerGizmoFlipSensitivity,
+                        viewerGizmoRotationSensitivity = s.viewerGizmoRotationSensitivity,
+                        viewerGizmoScalingSensitivity = s.viewerGizmoScalingSensitivity,
                         joineryConnectMode = s.joineryConnectMode,
                         defaultJoineryTemplate = s.defaultJoineryTemplate,
                         pendingChoolAttachPair = if (s.joineryConnectMode == JoineryConnectMode.AUTO_SMART) null else it.pendingChoolAttachPair
@@ -992,7 +1008,8 @@ class EditorViewModel(
                     selectedPartId = nextId,
                     selectedPartIds = setOfNotNull(nextId),
                     isMovePartMode = if (nextId == null) false else st.isMovePartMode,
-                    isRotatePartMode = if (nextId == null) false else st.isRotatePartMode
+                    isRotatePartMode = if (nextId == null) false else st.isRotatePartMode,
+                    isScalePartMode = if (nextId == null) false else st.isScalePartMode
                 )
             }
         }
@@ -1042,7 +1059,7 @@ class EditorViewModel(
                 it.copy(
                     selectedPartId = addedId,
                     selectedPartIds = setOf(addedId),
-                    isMovePartMode = if (!autoAdjust && !it.isRotatePartMode) true else it.isMovePartMode,
+                    isMovePartMode = if (!autoAdjust && !it.isRotatePartMode && !it.isScalePartMode) true else it.isMovePartMode,
                     isEdgeEditMode = if (!autoAdjust) false else it.isEdgeEditMode
                 )
             }
@@ -1158,6 +1175,32 @@ class EditorViewModel(
         val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
         else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
         handleOutcome(FreeDesignEngine.movePartsGroup(targetDesign, activeIds, dxMm, dyMm, dzMm, shopRules.value))
+    }
+
+    fun alignSelectedParts(action: PartAlignAction) {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.size < 2) return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        handleOutcome(AlignDistributeEngine.alignParts(targetDesign, activeIds, action, shopRules.value))
+    }
+
+    fun distributeSelectedParts(axis: PartDistributeAxis, equalCenters: Boolean = false) {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.size < 3) return
+        val targetDesign = if (current.spec is ProductSpec.CustomSpec) current
+        else FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+        handleOutcome(
+            AlignDistributeEngine.distributeParts(
+                design = targetDesign,
+                partIds = activeIds,
+                axis = axis,
+                equalCenters = equalCenters,
+                rules = shopRules.value
+            )
+        )
     }
 
     fun rotateSelectedPartsGroup(axis: StudioArrayAxis, deltaDeg: Double, pivotMm: Vector3Mm? = null) {
@@ -1558,7 +1601,8 @@ class EditorViewModel(
                 selectedPartIds = setOfNotNull(partId),
                 selectedCompartmentId = compId,
                 isMovePartMode = if (partId == null) false else cur.isMovePartMode,
-                isRotatePartMode = if (partId == null) false else cur.isRotatePartMode
+                isRotatePartMode = if (partId == null) false else cur.isRotatePartMode,
+                isScalePartMode = if (partId == null) false else cur.isScalePartMode
             )
         }
     }
@@ -1572,7 +1616,8 @@ class EditorViewModel(
                 selectedPartIds = nextIds,
                 selectedPartId = nextPrimary,
                 isMovePartMode = if (nextIds.isEmpty()) false else st.isMovePartMode,
-                isRotatePartMode = if (nextIds.isEmpty()) false else st.isRotatePartMode
+                isRotatePartMode = if (nextIds.isEmpty()) false else st.isRotatePartMode,
+                isScalePartMode = if (nextIds.isEmpty()) false else st.isScalePartMode
             )
         }
     }
@@ -1593,7 +1638,8 @@ class EditorViewModel(
                 selectedPartIds = nextIds,
                 selectedPartId = nextPrimary,
                 isMovePartMode = if (nextIds.isEmpty()) false else st.isMovePartMode,
-                isRotatePartMode = if (nextIds.isEmpty()) false else st.isRotatePartMode
+                isRotatePartMode = if (nextIds.isEmpty()) false else st.isRotatePartMode,
+                isScalePartMode = if (nextIds.isEmpty()) false else st.isScalePartMode
             )
         }
     }
@@ -1607,7 +1653,8 @@ class EditorViewModel(
                 selectedPartIds = nextIds,
                 selectedPartId = nextIds.firstOrNull(),
                 isMovePartMode = if (nextIds.isEmpty()) false else st.isMovePartMode,
-                isRotatePartMode = if (nextIds.isEmpty()) false else st.isRotatePartMode
+                isRotatePartMode = if (nextIds.isEmpty()) false else st.isRotatePartMode,
+                isScalePartMode = if (nextIds.isEmpty()) false else st.isScalePartMode
             )
         }
     }
@@ -1628,7 +1675,8 @@ class EditorViewModel(
                 selectedPartIds = emptySet(),
                 selectedPartId = null,
                 isMovePartMode = false,
-                isRotatePartMode = false
+                isRotatePartMode = false,
+                isScalePartMode = false
             )
         }
     }
@@ -1651,6 +1699,7 @@ class EditorViewModel(
                 isEdgeEditMode = false,
                 isMovePartMode = false,
                 isRotatePartMode = false,
+                isScalePartMode = false,
                 isPanMode = false,
                 isMultiSelectMode = false
             )
@@ -1662,11 +1711,13 @@ class EditorViewModel(
             val next = !st.isMultiSelectMode
             st.copy(
                 isMultiSelectMode = next,
+                isTapeMeasureMode = if (next) false else st.isTapeMeasureMode,
                 isTransformGizmoMode = if (next) false else st.isTransformGizmoMode,
                 isPanMode = if (next) false else st.isPanMode,
                 isEdgeEditMode = if (next) false else st.isEdgeEditMode,
                 isMovePartMode = if (next) false else st.isMovePartMode,
-                isRotatePartMode = if (next) false else st.isRotatePartMode
+                isRotatePartMode = if (next) false else st.isRotatePartMode,
+                isScalePartMode = if (next) false else st.isScalePartMode
             )
         }
     }
@@ -1728,6 +1779,61 @@ class EditorViewModel(
         viewModelScope.launch { repository.updateViewerSettings(smartGuidesEnabled = enabled) }
     }
 
+    fun setViewerGizmoSize(size: GizmoSize) {
+        _state.update { it.copy(viewerGizmoSize = size) }
+        viewModelScope.launch { repository.updateViewerSettings(gizmoSize = size) }
+    }
+
+    fun setViewerGizmoFlipSensitivity(sensitivity: Float) {
+        val clamped = sensitivity.coerceIn(0.2f, 2.0f)
+        _state.update { it.copy(viewerGizmoFlipSensitivity = clamped) }
+        viewModelScope.launch { repository.updateViewerSettings(gizmoFlipSensitivity = clamped) }
+    }
+
+    fun setViewerGizmoRotationSensitivity(sensitivity: Float) {
+        val clamped = sensitivity.coerceIn(0.3f, 2.5f)
+        _state.update { it.copy(viewerGizmoRotationSensitivity = clamped) }
+        viewModelScope.launch { repository.updateViewerSettings(gizmoRotationSensitivity = clamped) }
+    }
+
+    fun setViewerGizmoScalingSensitivity(sensitivity: Float) {
+        val clamped = sensitivity.coerceIn(0.3f, 2.5f)
+        _state.update { it.copy(viewerGizmoScalingSensitivity = clamped) }
+        viewModelScope.launch { repository.updateViewerSettings(gizmoScalingSensitivity = clamped) }
+    }
+
+    fun selectGizmoToolMode(mode: GizmoToolMode, activateNow: Boolean = true) {
+        val current = _state.value.design
+        if (activateNow && mode != GizmoToolMode.ALL_IN_ONE && current != null && current.spec !is ProductSpec.CustomSpec) {
+            val converted = FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
+            applyMutation(converted)
+        }
+        _state.update { st ->
+            if (!activateNow) {
+                st.copy(viewerGizmoToolMode = mode)
+            } else {
+                val currentIds = effectiveSelectedIds(st)
+                val fallbackId = st.design?.parts?.firstOrNull()?.id
+                val nextIds = if (currentIds.isEmpty()) setOfNotNull(fallbackId) else currentIds
+                val nextSelected = st.selectedPartId ?: nextIds.firstOrNull()
+                st.copy(
+                    viewerGizmoToolMode = mode,
+                    selectedPartId = nextSelected,
+                    selectedPartIds = nextIds,
+                    isTransformGizmoMode = mode == GizmoToolMode.ALL_IN_ONE,
+                    isMovePartMode = mode == GizmoToolMode.MOVE_ONLY,
+                    isRotatePartMode = mode == GizmoToolMode.ROTATE_ONLY,
+                    isScalePartMode = mode == GizmoToolMode.SCALE_ONLY,
+                    isEdgeEditMode = false,
+                    isPanMode = false,
+                    isMultiSelectMode = false,
+                    isTapeMeasureMode = false
+                )
+            }
+        }
+        viewModelScope.launch { repository.updateViewerSettings(gizmoToolMode = mode) }
+    }
+
     fun setCameraPreset(preset: CameraPreset) {
         _state.update { it.copy(cameraPreset = preset) }
     }
@@ -1739,10 +1845,125 @@ class EditorViewModel(
                 isEdgeEditMode = false,
                 isMovePartMode = false,
                 isRotatePartMode = false,
+                isScalePartMode = false,
+                isPanMode = false,
+                isMultiSelectMode = false,
+                isTapeMeasureMode = false
+            )
+        }
+    }
+
+    fun toggleTapeMeasureMode() {
+        _state.update { st ->
+            val enabling = !st.isTapeMeasureMode
+            if (!enabling) {
+                return@update st.copy(isTapeMeasureMode = false)
+            }
+            // If user already had 2+ parts selected, auto-measure between the first two immediately!
+            val currentIds = effectiveSelectedIds(st).toList()
+            val design = st.design
+            var autoAnchorA = st.tapeMeasureAnchorA
+            var autoActive = st.tapeMeasureActive
+            if (autoActive == null && autoAnchorA == null && design != null && currentIds.size >= 2) {
+                val pA = design.parts.firstOrNull { it.id == currentIds[0] }
+                val pB = design.parts.firstOrNull { it.id == currentIds[1] }
+                if (pA != null && pB != null) {
+                    val bA = partToApproxBoundsMm(pA)
+                    val bB = partToApproxBoundsMm(pB)
+                    val a = TapeAnchor(pA.id, pA.name, Vec3Mm(0.0, 0.0, 0.0), bA)
+                    val b = TapeAnchor(pB.id, pB.name, Vec3Mm(0.0, 0.0, 0.0), bB)
+                    autoAnchorA = a
+                    autoActive = TapeMeasureEngine.measure(a, b, mode = st.tapeMeasurePointMode)
+                }
+            }
+            st.copy(
+                isTapeMeasureMode = true,
+                tapeMeasureAnchorA = autoAnchorA,
+                tapeMeasureActive = autoActive,
+                isTransformGizmoMode = false,
+                isEdgeEditMode = false,
+                isMovePartMode = false,
+                isRotatePartMode = false,
+                isScalePartMode = false,
                 isPanMode = false,
                 isMultiSelectMode = false
             )
         }
+    }
+
+    private fun partToApproxBoundsMm(part: WoodPart): PartBoundsMm {
+        val dims = FreeDesignEngine.resolveBoundingDimsMm(part)
+        val hx = dims.widthX * 0.5
+        val hy = dims.heightY * 0.5
+        val hz = dims.depthZ * 0.5
+        return PartBoundsMm(
+            id = part.id,
+            name = part.name,
+            minX = part.positionMm.x - hx,
+            maxX = part.positionMm.x + hx,
+            minY = part.positionMm.y - hy,
+            maxY = part.positionMm.y + hy,
+            minZ = part.positionMm.z - hz,
+            maxZ = part.positionMm.z + hz
+        )
+    }
+
+    fun setTapeMeasurePointMode(mode: TapePointMode) {
+        _state.update { st ->
+            val updatedActive = st.tapeMeasureActive?.copy(activeMode = mode)
+            st.copy(tapeMeasurePointMode = mode, tapeMeasureActive = updatedActive)
+        }
+    }
+
+    fun recordTapeMeasureTap(partId: String, partName: String, boundsMm: PartBoundsMm, hitWorldMm: Vec3Mm) {
+        val anchor = TapeAnchor.fromWorldHit(partId, partName, boundsMm, hitWorldMm)
+        _state.update { st ->
+            val existingA = st.tapeMeasureAnchorA
+            val existingActive = st.tapeMeasureActive
+            when {
+                existingA == null || existingActive != null -> {
+                    // Start a fresh measurement from Point A
+                    st.copy(
+                        tapeMeasureAnchorA = anchor,
+                        tapeMeasureActive = null
+                    )
+                }
+                existingA.partId == anchor.partId -> {
+                    // Tapped same part again -> update Point A's exact surface hit spot
+                    st.copy(tapeMeasureAnchorA = anchor)
+                }
+                else -> {
+                    val m = TapeMeasureEngine.measure(
+                        anchorA = existingA,
+                        anchorB = anchor,
+                        mode = st.tapeMeasurePointMode,
+                        id = "active"
+                    )
+                    st.copy(tapeMeasureActive = m)
+                }
+            }
+        }
+    }
+
+    fun pinActiveTapeMeasurement() {
+        _state.update { st ->
+            val active = st.tapeMeasureActive ?: return@update st
+            val pinned = active.copy(id = "pin_${UUID.randomUUID().toString().take(8)}")
+            val nextPins = (st.pinnedTapeMeasurements + pinned).takeLast(8)
+            st.copy(
+                pinnedTapeMeasurements = nextPins,
+                tapeMeasureAnchorA = null,
+                tapeMeasureActive = null
+            )
+        }
+    }
+
+    fun clearActiveTapeMeasurement() {
+        _state.update { it.copy(tapeMeasureAnchorA = null, tapeMeasureActive = null) }
+    }
+
+    fun clearPinnedTapeMeasurements() {
+        _state.update { it.copy(pinnedTapeMeasurements = emptyList()) }
     }
 
     fun toggleTransformGizmoMode() {
@@ -1759,8 +1980,10 @@ class EditorViewModel(
                 isEdgeEditMode = if (enabling) false else st.isEdgeEditMode,
                 isMovePartMode = if (enabling) false else st.isMovePartMode,
                 isRotatePartMode = if (enabling) false else st.isRotatePartMode,
+                isScalePartMode = if (enabling) false else st.isScalePartMode,
                 isPanMode = if (enabling) false else st.isPanMode,
-                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode
+                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode,
+                isTapeMeasureMode = if (enabling) false else st.isTapeMeasureMode
             )
         }
     }
@@ -1774,7 +1997,9 @@ class EditorViewModel(
                 isEdgeEditMode = if (next) false else it.isEdgeEditMode,
                 isMovePartMode = if (next) false else it.isMovePartMode,
                 isRotatePartMode = if (next) false else it.isRotatePartMode,
-                isMultiSelectMode = if (next) false else it.isMultiSelectMode
+                isScalePartMode = if (next) false else it.isScalePartMode,
+                isMultiSelectMode = if (next) false else it.isMultiSelectMode,
+                isTapeMeasureMode = if (next) false else it.isTapeMeasureMode
             )
         }
     }
@@ -1803,8 +2028,10 @@ class EditorViewModel(
                 isTransformGizmoMode = if (enabling) false else st.isTransformGizmoMode,
                 isMovePartMode = if (enabling) false else st.isMovePartMode,
                 isRotatePartMode = if (enabling) false else st.isRotatePartMode,
+                isScalePartMode = if (enabling) false else st.isScalePartMode,
                 isPanMode = if (enabling) false else st.isPanMode,
-                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode
+                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode,
+                isTapeMeasureMode = if (enabling) false else st.isTapeMeasureMode
             )
         }
     }
@@ -1828,8 +2055,10 @@ class EditorViewModel(
                 isTransformGizmoMode = if (enabling) false else st.isTransformGizmoMode,
                 isEdgeEditMode = if (enabling) false else st.isEdgeEditMode,
                 isRotatePartMode = if (enabling) false else st.isRotatePartMode,
+                isScalePartMode = if (enabling) false else st.isScalePartMode,
                 isPanMode = if (enabling) false else st.isPanMode,
-                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode
+                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode,
+                isTapeMeasureMode = if (enabling) false else st.isTapeMeasureMode
             )
         }
     }
@@ -1853,8 +2082,10 @@ class EditorViewModel(
                 isTransformGizmoMode = if (enabling) false else st.isTransformGizmoMode,
                 isMovePartMode = if (enabling) false else st.isMovePartMode,
                 isEdgeEditMode = if (enabling) false else st.isEdgeEditMode,
+                isScalePartMode = if (enabling) false else st.isScalePartMode,
                 isPanMode = if (enabling) false else st.isPanMode,
-                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode
+                isMultiSelectMode = if (enabling) false else st.isMultiSelectMode,
+                isTapeMeasureMode = if (enabling) false else st.isTapeMeasureMode
             )
         }
     }

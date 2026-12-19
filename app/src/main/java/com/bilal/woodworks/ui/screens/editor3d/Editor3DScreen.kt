@@ -78,6 +78,7 @@ fun Editor3DScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val tapeCopiedMsg = stringResource(R.string.tape_measure_copied)
 
     var snapshotTrigger by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showSmartResizeDialog by remember { mutableStateOf(false) }
@@ -357,9 +358,17 @@ fun Editor3DScreen(
                         isEdgeEditMode = uiState.isEdgeEditMode,
                         isMovePartMode = uiState.isMovePartMode,
                         isRotatePartMode = uiState.isRotatePartMode,
+                        isScalePartMode = uiState.isScalePartMode,
                         isPanMode = uiState.isPanMode,
                         isMultiSelectMode = uiState.isMultiSelectMode,
                         isAdditiveMarquee = isAdditiveMarquee,
+                        isTapeMeasureMode = uiState.isTapeMeasureMode,
+                        tapeMeasureAnchorA = uiState.tapeMeasureAnchorA,
+                        tapeMeasureActive = uiState.tapeMeasureActive,
+                        pinnedTapeMeasurements = uiState.pinnedTapeMeasurements,
+                        onTapeMeasurePartTapped = { id, name, boundsMm, hitWorldMm ->
+                            viewModel.recordTapeMeasureTap(id, name, boundsMm, hitWorldMm)
+                        },
                         showGrid = uiState.viewerShowGrid,
                         gridSpacingMm = uiState.viewerGridSpacingMm,
                         showAxes = uiState.viewerShowAxes,
@@ -367,6 +376,10 @@ fun Editor3DScreen(
                         lightingBrightness = uiState.viewerLightingBrightness,
                         cameraSensitivity = uiState.viewerCameraSensitivity,
                         smartGuidesEnabled = uiState.viewerSmartGuidesEnabled,
+                        gizmoSize = uiState.viewerGizmoSize,
+                        gizmoFlipSensitivity = uiState.viewerGizmoFlipSensitivity,
+                        gizmoRotationSensitivity = uiState.viewerGizmoRotationSensitivity,
+                        gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
                         joineryConnectMode = uiState.joineryConnectMode,
                         defaultJoineryTemplate = uiState.defaultJoineryTemplate,
                         liveReadoutBottomOffset = readoutBottomOffset,
@@ -422,7 +435,9 @@ fun Editor3DScreen(
                             onTogglePanMode = { viewModel.togglePanMode() },
                             onToggleMultiSelectMode = { viewModel.toggleMultiSelectMode() },
                             onToggleTransformGizmoMode = { viewModel.toggleTransformGizmoMode() },
+                            onSelectGizmoToolMode = { viewModel.selectGizmoToolMode(it) },
                             onToggleEdgeEditMode = { viewModel.toggleEdgeEditMode() },
+                            onToggleTapeMeasureMode = { viewModel.toggleTapeMeasureMode() },
                             onToggleSmartGuides = { viewModel.setViewerSmartGuidesEnabled(!uiState.viewerSmartGuidesEnabled) },
                             onToggleWireframeMode = { viewModel.toggleWireframeMode() },
                             onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
@@ -452,10 +467,56 @@ fun Editor3DScreen(
                             isAdditiveMarquee = isAdditiveMarquee,
                             onToggleAdditiveMarquee = { isAdditiveMarquee = !isAdditiveMarquee },
                             onSelectAllParts = { viewModel.selectAllParts() },
-                            onClearSelection = { viewModel.clearSelectionKeepTool() }
+                            onClearSelection = { viewModel.clearSelectionKeepTool() },
+                            onAlignSelectedParts = { action ->
+                                viewModel.alignSelectedParts(action)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(
+                                            R.string.align_done_toast,
+                                            action.name.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() },
+                                            effectiveSelectedIds.size
+                                        )
+                                    )
+                                }
+                            },
+                            onDistributeSelectedParts = { axis, equalCenters ->
+                                viewModel.distributeSelectedParts(axis, equalCenters = equalCenters)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(
+                                            R.string.distribute_done_toast,
+                                            axis.name,
+                                            effectiveSelectedIds.size
+                                        )
+                                    )
+                                }
+                            }
                         )
 
-                        if (hasAnySelection && !showToolModifierSheet) {
+                        if (uiState.isTapeMeasureMode) {
+                            TapeMeasureHudCard(
+                                anchorA = uiState.tapeMeasureAnchorA,
+                                activeMeasurement = uiState.tapeMeasureActive,
+                                pinnedCount = uiState.pinnedTapeMeasurements.size,
+                                unitSystem = uiState.activeUnit,
+                                onSelectPointMode = { viewModel.setTapeMeasurePointMode(it) },
+                                onPinMeasurement = { viewModel.pinActiveTapeMeasurement() },
+                                onCopyMeasurement = { text ->
+                                    val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cb.setPrimaryClip(android.content.ClipData.newPlainText("Tape Measure", text))
+                                    scope.launch { snackbarHostState.showSnackbar(tapeCopiedMsg) }
+                                },
+                                onClearMeasurement = { viewModel.clearActiveTapeMeasurement() },
+                                onClearPins = { viewModel.clearPinnedTapeMeasurements() },
+                                onClose = { viewModel.toggleTapeMeasureMode() },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                            )
+                        }
+
+                        if (hasAnySelection && !showToolModifierSheet && !uiState.isTapeMeasureMode) {
                             SelectionModifierUpArrowPill(
                                 selectedCount = effectiveSelectedIds.size,
                                 partName = selectedPart?.name,
@@ -736,6 +797,11 @@ fun Editor3DScreen(
             onSetLightingBrightness = { viewModel.setViewerLightingBrightness(it) },
             onSetCameraSensitivity = { viewModel.setViewerCameraSensitivity(it) },
             onSetSmartGuidesEnabled = { viewModel.setViewerSmartGuidesEnabled(it) },
+            onSetGizmoSize = { viewModel.setViewerGizmoSize(it) },
+            onSelectGizmoToolMode = { viewModel.selectGizmoToolMode(it, activateNow = design.parts.isNotEmpty()) },
+            onSetGizmoFlipSensitivity = { viewModel.setViewerGizmoFlipSensitivity(it) },
+            onSetGizmoRotationSensitivity = { viewModel.setViewerGizmoRotationSensitivity(it) },
+            onSetGizmoScalingSensitivity = { viewModel.setViewerGizmoScalingSensitivity(it) },
             onToggleSnapEnabled = { viewModel.updateFreeSnapConfig(snapEnabled = it) },
             onSetSnapGridMm = { viewModel.updateFreeSnapConfig(snapGridMm = it) },
             onResetView = { viewModel.requestResetCameraView() },
@@ -875,6 +941,7 @@ private fun ColumnScope.EditorControlsPane(
     Text(
         text = stringResource(
             when {
+                uiState.isTapeMeasureMode -> R.string.tape_measure_hint
                 uiState.isTransformGizmoMode && (uiState.selectedPartId != null || uiState.selectedPartIds.isNotEmpty()) -> R.string.universal_gizmo_hint
                 uiState.isMovePartMode -> R.string.move_nudge_hint
                 uiState.isEdgeEditMode -> R.string.edge_edit_hint
@@ -883,7 +950,7 @@ private fun ColumnScope.EditorControlsPane(
             }
         ),
         style = MaterialTheme.typography.labelSmall,
-        color = if (uiState.isTransformGizmoMode || uiState.isEdgeEditMode || uiState.isMovePartMode || uiState.isPanMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        color = if (uiState.isTapeMeasureMode || uiState.isTransformGizmoMode || uiState.isEdgeEditMode || uiState.isMovePartMode || uiState.isPanMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     )
 
     // Exploded View Slider

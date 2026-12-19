@@ -614,4 +614,19 @@
     <string name="resizer_uniform_lock">متناسب لاک</string>
     <string name="group_resize_title">گروپ ری سائزر (%1$d حصے)</string>
     <string name="group_resize_open_box">3D باکس ری سائزر</string>
+
+    <!-- Gizmos Settings & Tool Submenu -->
+    <string name="gizmos_settings_title">گزمو سیٹنگز</string>
+    <string name="gizmo_size_label">گزمو سائز</string>
+    <string name="gizmo_size_small">چھوٹا</string>
+    <string name="gizmo_size_medium">درمیانہ</string>
+    <string name="gizmo_size_large">بڑا</string>
+    <string name="gizmo_tool_label">گزمو ٹول</string>
+    <string name="gizmo_tool_all_in_one">آل اِن ون</string>
+    <string name="gizmo_tool_move_only">صرف موو</string>
+    <string name="gizmo_tool_rotate_only">صرف روٹیٹ</string>
+    <string name="gizmo_tool_scale_only">صرف اسکیل</string>
+    <string name="gizmo_flip_sensitivity">فلپنگ حساسیت</string>
+    <string name="gizmo_rotation_sensitivity">روٹیشن حساسیت</string>
+    <string name="gizmo_scaling_sensitivity">اسکیلنگ حساسیت</string>
 </resources>

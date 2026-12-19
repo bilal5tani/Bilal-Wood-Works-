@@ -6,6 +6,8 @@ import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.data.local.prefs.SettingsDataStore
 import com.bilal.woodworks.data.local.prefs.ViewportTheme
 import com.bilal.woodworks.domain.calc.CostBreakdown
+import com.bilal.woodworks.domain.calc.GizmoSize
+import com.bilal.woodworks.domain.calc.GizmoToolMode
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.JoineryConnectMode
@@ -90,7 +92,12 @@ class WoodCraftRepository(
         viewportTheme: ViewportTheme? = null,
         lightingBrightness: Float? = null,
         cameraSensitivity: Float? = null,
-        smartGuidesEnabled: Boolean? = null
+        smartGuidesEnabled: Boolean? = null,
+        gizmoSize: GizmoSize? = null,
+        gizmoToolMode: GizmoToolMode? = null,
+        gizmoFlipSensitivity: Float? = null,
+        gizmoRotationSensitivity: Float? = null,
+        gizmoScalingSensitivity: Float? = null
     ) {
         settingsStore.updateViewerSettings(
             showGrid = showGrid,
@@ -101,7 +108,12 @@ class WoodCraftRepository(
             viewportTheme = viewportTheme,
             lightingBrightness = lightingBrightness,
             cameraSensitivity = cameraSensitivity,
-            smartGuidesEnabled = smartGuidesEnabled
+            smartGuidesEnabled = smartGuidesEnabled,
+            gizmoSize = gizmoSize,
+            gizmoToolMode = gizmoToolMode,
+            gizmoFlipSensitivity = gizmoFlipSensitivity,
+            gizmoRotationSensitivity = gizmoRotationSensitivity,
+            gizmoScalingSensitivity = gizmoScalingSensitivity
         )
     }
 

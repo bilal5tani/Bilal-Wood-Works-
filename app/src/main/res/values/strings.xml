@@ -694,4 +694,64 @@
     <string name="resizer_uniform_lock">Proportional Lock</string>
     <string name="group_resize_title">Group Resizer (%1$d parts)</string>
     <string name="group_resize_open_box">3D Box Resizer</string>
+
+    <!-- Gizmos Settings & Tool Submenu -->
+    <string name="gizmos_settings_title">Gizmos</string>
+    <string name="gizmo_size_label">Gizmo Size</string>
+    <string name="gizmo_size_small">Small</string>
+    <string name="gizmo_size_medium">Medium</string>
+    <string name="gizmo_size_large">Large</string>
+    <string name="gizmo_tool_label">Gizmo Tool</string>
+    <string name="gizmo_tool_all_in_one">All-in-One</string>
+    <string name="gizmo_tool_move_only">Move Only</string>
+    <string name="gizmo_tool_rotate_only">Rotate Only</string>
+    <string name="gizmo_tool_scale_only">Scale Only</string>
+    <string name="gizmo_flip_sensitivity">Flipping Sensitivity</string>
+    <string name="gizmo_rotation_sensitivity">Rotation Sensitivity</string>
+    <string name="gizmo_scaling_sensitivity">Scaling Sensitivity</string>
+
+    <!-- 3D Tape Measure Tool -->
+    <string name="tool_tape_measure">Tape Measure</string>
+    <string name="tooltip_tape_measure">Tape Measure (Distance between any two parts)</string>
+    <string name="tape_measure_hint">Tap any two parts to measure gap, center distance, or exact points</string>
+    <string name="tape_measure_pick_a">Tap any part to set Point A</string>
+    <string name="tape_measure_pick_b">Now tap a second part to measure</string>
+    <string name="tape_measure_mode_gap">Gap</string>
+    <string name="tape_measure_mode_center">Center</string>
+    <string name="tape_measure_mode_points">Tap Pts</string>
+    <string name="tape_measure_status_flush">Flush</string>
+    <string name="tape_measure_status_overlap">Overlap</string>
+    <string name="tape_measure_pin">Pin measurement</string>
+    <string name="tape_measure_copy">Copy measurement</string>
+    <string name="tape_measure_clear">Clear measurement</string>
+    <string name="tape_measure_close">Close Tape Measure</string>
+    <string name="tape_measure_clear_pins">Clear pins</string>
+    <string name="tape_measure_pinned_count">%1$d pinned</string>
+    <string name="tape_measure_copied">Measurement copied</string>
+
+    <!-- Multi-Select Align & Distribute Tools -->
+    <string name="tool_align_distribute">Align</string>
+    <string name="tooltip_align_distribute">Align &amp; Distribute selected parts</string>
+    <string name="align_section_title">Align Parts (%1$d)</string>
+    <string name="align_axis_x">Horizontal (X)</string>
+    <string name="align_axis_y">Vertical (Y)</string>
+    <string name="align_axis_z">Depth (Z)</string>
+    <string name="align_left">Left</string>
+    <string name="align_center_x">Center</string>
+    <string name="align_right">Right</string>
+    <string name="align_bottom">Bottom</string>
+    <string name="align_center_y">Middle</string>
+    <string name="align_top">Top</string>
+    <string name="align_back">Back</string>
+    <string name="align_center_z">Center</string>
+    <string name="align_front">Front</string>
+    <string name="distribute_section_title">Distribute Equally</string>
+    <string name="distribute_need_three">Select 3+ parts to space evenly</string>
+    <string name="distribute_mode_gap">Equal Gap</string>
+    <string name="distribute_mode_centers">Centers</string>
+    <string name="distribute_x">Space X</string>
+    <string name="distribute_y">Space Y</string>
+    <string name="distribute_z">Space Z</string>
+    <string name="align_done_toast">Aligned %1$s (%2$d parts)</string>
+    <string name="distribute_done_toast">Distributed along %1$s (%2$d parts)</string>
 </resources>

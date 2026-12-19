@@ -50,6 +50,7 @@ import com.bilal.woodworks.ui.components.HardwareJoinerySideDrawer
 import com.bilal.woodworks.ui.components.MaterialLibrarySideDrawer
 import com.bilal.woodworks.ui.components.SceneView3DViewport
 import com.bilal.woodworks.ui.components.SelectionModifierUpArrowPill
+import com.bilal.woodworks.ui.components.TapeMeasureHudCard
 import com.bilal.woodworks.ui.components.TopEmbeddedToolsTrayAndActions
 import com.bilal.woodworks.ui.components.ViewerModifierBottomSheet
 import com.bilal.woodworks.ui.components.ViewerSettingsBottomSheet
@@ -99,6 +100,7 @@ fun ScratchStudioScreen(
     var pendingCutPrimitive by remember { mutableStateOf<FreePrimitiveType?>(null) }
 
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
+    val tapeCopiedMsg = stringResource(R.string.tape_measure_copied)
 
     BackHandler(enabled = showToolModifierSheet || showWoodCreateSheet) {
         if (showToolModifierSheet) {
@@ -316,9 +318,17 @@ fun ScratchStudioScreen(
                         isEdgeEditMode = uiState.isEdgeEditMode,
                         isMovePartMode = uiState.isMovePartMode,
                         isRotatePartMode = uiState.isRotatePartMode,
+                        isScalePartMode = uiState.isScalePartMode,
                         isPanMode = uiState.isPanMode,
                         isMultiSelectMode = uiState.isMultiSelectMode,
                         isAdditiveMarquee = isAdditiveMarquee,
+                        isTapeMeasureMode = uiState.isTapeMeasureMode,
+                        tapeMeasureAnchorA = uiState.tapeMeasureAnchorA,
+                        tapeMeasureActive = uiState.tapeMeasureActive,
+                        pinnedTapeMeasurements = uiState.pinnedTapeMeasurements,
+                        onTapeMeasurePartTapped = { id, name, boundsMm, hitWorldMm ->
+                            viewModel.recordTapeMeasureTap(id, name, boundsMm, hitWorldMm)
+                        },
                         showGrid = uiState.viewerShowGrid,
                         gridSpacingMm = uiState.viewerGridSpacingMm,
                         showAxes = uiState.viewerShowAxes,
@@ -326,6 +336,10 @@ fun ScratchStudioScreen(
                         lightingBrightness = uiState.viewerLightingBrightness,
                         cameraSensitivity = uiState.viewerCameraSensitivity,
                         smartGuidesEnabled = uiState.viewerSmartGuidesEnabled,
+                        gizmoSize = uiState.viewerGizmoSize,
+                        gizmoFlipSensitivity = uiState.viewerGizmoFlipSensitivity,
+                        gizmoRotationSensitivity = uiState.viewerGizmoRotationSensitivity,
+                        gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
                         joineryConnectMode = uiState.joineryConnectMode,
                         defaultJoineryTemplate = uiState.defaultJoineryTemplate,
                         liveReadoutBottomOffset = effectiveReadoutBottomOffset,
@@ -394,6 +408,16 @@ fun ScratchStudioScreen(
                                     viewModel.toggleTransformGizmoMode()
                                 }
                             },
+                            onSelectGizmoToolMode = { mode ->
+                                if (design.parts.isEmpty()) {
+                                    viewModel.selectGizmoToolMode(mode, activateNow = false)
+                                    activeTab = StudioDockTab.CREATE
+                                    showWoodCreateSheet = true
+                                    scope.launch { snackbarHostState.showSnackbar(addItemFirstMsg) }
+                                } else {
+                                    viewModel.selectGizmoToolMode(mode, activateNow = true)
+                                }
+                            },
                             onToggleEdgeEditMode = {
                                 if (design.parts.isEmpty()) {
                                     activeTab = StudioDockTab.CREATE
@@ -403,6 +427,7 @@ fun ScratchStudioScreen(
                                     viewModel.toggleEdgeEditMode()
                                 }
                             },
+                            onToggleTapeMeasureMode = { viewModel.toggleTapeMeasureMode() },
                             onToggleSmartGuides = { viewModel.setViewerSmartGuidesEnabled(!uiState.viewerSmartGuidesEnabled) },
                             onToggleWireframeMode = { viewModel.toggleWireframeMode() },
                             onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
@@ -432,7 +457,31 @@ fun ScratchStudioScreen(
                             isAdditiveMarquee = isAdditiveMarquee,
                             onToggleAdditiveMarquee = { isAdditiveMarquee = !isAdditiveMarquee },
                             onSelectAllParts = { viewModel.selectAllParts() },
-                            onClearSelection = { viewModel.clearSelectionKeepTool() }
+                            onClearSelection = { viewModel.clearSelectionKeepTool() },
+                            onAlignSelectedParts = { action ->
+                                viewModel.alignSelectedParts(action)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(
+                                            R.string.align_done_toast,
+                                            action.name.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() },
+                                            effectiveSelectedIds.size
+                                        )
+                                    )
+                                }
+                            },
+                            onDistributeSelectedParts = { axis, equalCenters ->
+                                viewModel.distributeSelectedParts(axis, equalCenters = equalCenters)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(
+                                            R.string.distribute_done_toast,
+                                            axis.name,
+                                            effectiveSelectedIds.size
+                                        )
+                                    )
+                                }
+                            }
                         )
 
                         if (design.parts.isEmpty() && !showWoodCreateSheet && !showToolModifierSheet) {
@@ -452,7 +501,29 @@ fun ScratchStudioScreen(
                             }
                         }
 
-                        if (hasAnySelection && !showToolModifierSheet && !showWoodCreateSheet) {
+                        if (uiState.isTapeMeasureMode) {
+                            TapeMeasureHudCard(
+                                anchorA = uiState.tapeMeasureAnchorA,
+                                activeMeasurement = uiState.tapeMeasureActive,
+                                pinnedCount = uiState.pinnedTapeMeasurements.size,
+                                unitSystem = uiState.activeUnit,
+                                onSelectPointMode = { viewModel.setTapeMeasurePointMode(it) },
+                                onPinMeasurement = { viewModel.pinActiveTapeMeasurement() },
+                                onCopyMeasurement = { text ->
+                                    val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cb.setPrimaryClip(android.content.ClipData.newPlainText("Tape Measure", text))
+                                    scope.launch { snackbarHostState.showSnackbar(tapeCopiedMsg) }
+                                },
+                                onClearMeasurement = { viewModel.clearActiveTapeMeasurement() },
+                                onClearPins = { viewModel.clearPinnedTapeMeasurements() },
+                                onClose = { viewModel.toggleTapeMeasureMode() },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                            )
+                        }
+
+                        if (hasAnySelection && !showToolModifierSheet && !showWoodCreateSheet && !uiState.isTapeMeasureMode) {
                             SelectionModifierUpArrowPill(
                                 selectedCount = effectiveSelectedIds.size,
                                 partName = selectedPart?.name,
@@ -460,7 +531,7 @@ fun ScratchStudioScreen(
                             )
                         }
 
-                        if (!showWoodCreateSheet && !showToolModifierSheet) {
+                        if (!showWoodCreateSheet && !showToolModifierSheet && !uiState.isTapeMeasureMode) {
                             FloatingActionButton(
                                 onClick = {
                                     activeTab = StudioDockTab.CREATE
@@ -858,6 +929,11 @@ fun ScratchStudioScreen(
             onSetLightingBrightness = { viewModel.setViewerLightingBrightness(it) },
             onSetCameraSensitivity = { viewModel.setViewerCameraSensitivity(it) },
             onSetSmartGuidesEnabled = { viewModel.setViewerSmartGuidesEnabled(it) },
+            onSetGizmoSize = { viewModel.setViewerGizmoSize(it) },
+            onSelectGizmoToolMode = { viewModel.selectGizmoToolMode(it, activateNow = design.parts.isNotEmpty()) },
+            onSetGizmoFlipSensitivity = { viewModel.setViewerGizmoFlipSensitivity(it) },
+            onSetGizmoRotationSensitivity = { viewModel.setViewerGizmoRotationSensitivity(it) },
+            onSetGizmoScalingSensitivity = { viewModel.setViewerGizmoScalingSensitivity(it) },
             onToggleSnapEnabled = { viewModel.updateFreeSnapConfig(snapEnabled = it) },
             onSetSnapGridMm = { viewModel.updateFreeSnapConfig(snapGridMm = it) },
             onResetView = { viewModel.requestResetCameraView() },
