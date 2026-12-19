@@ -230,6 +230,7 @@ fun BoxScope.HardwareJoinerySideDrawer(
                                 onClick = onSelectAllParts,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .defaultMinSize(minHeight = 36.dp)
                                     .testTag("hw_select_all_btn")
                             ) {
@@ -314,6 +315,7 @@ fun BoxScope.HardwareJoinerySideDrawer(
                                 }
                             },
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .height(34.dp)
                                 .testTag("hw_cat_${cat?.name?.lowercase() ?: "all"}")
                         )
@@ -361,6 +363,7 @@ fun BoxScope.HardwareJoinerySideDrawer(
                                     )
                                 },
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .height(30.dp)
                                     .testTag("hw_edge_${edge.name.lowercase()}")
                             )
@@ -384,6 +387,7 @@ fun BoxScope.HardwareJoinerySideDrawer(
                                 )
                             },
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .height(30.dp)
                                 .testTag("hw_qty_auto_chip")
                         )
@@ -400,7 +404,9 @@ fun BoxScope.HardwareJoinerySideDrawer(
                                 ) {
                                     IconButton(
                                         onClick = { if (manualQty > 1) manualQty-- },
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(30.dp)
                                     ) {
                                         Icon(Icons.Default.Remove, contentDescription = "-", modifier = Modifier.size(15.dp))
                                     }
@@ -411,7 +417,9 @@ fun BoxScope.HardwareJoinerySideDrawer(
                                     )
                                     IconButton(
                                         onClick = { if (manualQty < 16) manualQty++ },
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(30.dp)
                                     ) {
                                         Icon(Icons.Default.Add, contentDescription = "+", modifier = Modifier.size(15.dp))
                                     }
@@ -508,6 +516,7 @@ fun BoxScope.HardwareJoinerySideDrawer(
                             onClick = onClearSelectionAttachments,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .defaultMinSize(minHeight = 32.dp)
                                 .height(32.dp)
                                 .testTag("hw_clear_selection_btn")
@@ -752,7 +761,9 @@ private fun AttachedHardwareRow(
 
             IconButton(
                 onClick = { onQtyChange(attachment.quantity - 1) },
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(32.dp)
             ) {
                 Icon(Icons.Default.Remove, contentDescription = "-", modifier = Modifier.size(15.dp))
             }
@@ -763,13 +774,16 @@ private fun AttachedHardwareRow(
             )
             IconButton(
                 onClick = { onQtyChange(attachment.quantity + 1) },
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(32.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = "+", modifier = Modifier.size(15.dp))
             }
             IconButton(
                 onClick = onRemove,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .size(34.dp)
                     .testTag("hw_attached_remove_${attachment.id}")
             ) {

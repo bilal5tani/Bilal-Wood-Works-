@@ -29,8 +29,10 @@ import com.bilal.woodworks.domain.model.*
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.components.EdgeBandingSelectorCard
+import com.bilal.woodworks.ui.components.GrainDirectionToggleCard
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.components.MaterialColorSelectorBlock
+import com.bilal.woodworks.ui.components.supportsGrainDirection
 import com.bilal.woodworks.ui.components.SelectedPartChoolJoineryCard
 import com.bilal.woodworks.ui.components.UnitDimensionInput
 import com.bilal.woodworks.ui.components.UnitSelectorRow
@@ -312,6 +314,7 @@ fun SimpleCarpenterJoinTab(
                 design = currentDesign,
                 selectedPart = selectedPart,
                 joineryConnectMode = uiState.joineryConnectMode,
+                defaultJoineryTemplate = uiState.defaultJoineryTemplate,
                 isPeekActive = uiState.explodedFactor > 0.05f,
                 onTogglePeek = { viewModel.toggleChoolPeek() },
                 onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
@@ -549,6 +552,21 @@ fun SimpleCarpenterJoinTab(
                 viewModel.updatePartOverride(selectedPart.id, clearCustomColor = true)
             }
         )
+
+        if (supportsGrainDirection(selectedPart)) {
+            val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
+            GrainDirectionToggleCard(
+                currentGrain = selectedPart.grainDirection,
+                selectedPartsCount = selectedCount,
+                onSelectGrain = { grain ->
+                    viewModel.updatePartOverride(selectedPart.id, grainDirection = grain)
+                },
+                onApplyToAllSelected = { grain ->
+                    viewModel.setSelectionGrainDirection(grain)
+                },
+                testTagPrefix = "carpenter_grain_toggle"
+            )
+        }
 
         if (EdgeBandingCatalog.supportsEdgeBanding(selectedPart)) {
             val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1

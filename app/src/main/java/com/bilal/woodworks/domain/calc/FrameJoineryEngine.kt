@@ -8,6 +8,7 @@ import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.model.PartRole
 import com.bilal.woodworks.domain.model.ProductSpec
+import com.bilal.woodworks.domain.model.RotationDeg
 import com.bilal.woodworks.domain.model.Vector3Mm
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
@@ -70,6 +71,13 @@ data class TouchJoinCandidate(
     val involvesSolidWood: Boolean
 )
 
+data class LocalJointTransform(
+    val localOffsetMm: Vector3Mm,
+    val localSizeMm: Vector3Mm,
+    val localCutAxis: ChoolCutAxis,
+    val localDirectionSign: Float
+)
+
 /**
  * Computes structural frame Chool (mortise-tenon & dado housing) joints across all furniture
  * and woodwork products (Tables, Beds, Almari, Shelf Racks, Chairs, Stools, Doors, Windows,
@@ -105,6 +113,79 @@ object FrameJoineryEngine {
         PartRole.ROD,
         PartRole.GRILL_BAR
     )
+
+    private const val MIN_OVERLAP_MM = 4.0
+    private const val JOINT_CONTACT_TOL_MM = 18.0
+
+    fun isUntilt(tilt: RotationDeg): Boolean =
+        abs(tilt.rx) <= 0.5 && abs(tilt.ry) <= 0.5 && abs(tilt.rz) <= 0.5
+
+    private fun isCardinalAngleDeg(deg: Double): Boolean {
+        val mod = ((deg % 90.0) + 90.0) % 90.0
+        return mod <= 0.5 || mod >= 89.5
+    }
+
+    /**
+     * Returns true when a part's tilt rotation aligns cleanly with world X/Y/Z axes
+     * (0°, ±90°, ±180°, ±270°, etc.), so AABB joinery stays geometrically accurate.
+     */
+    fun isCardinalAxisAligned(tilt: RotationDeg): Boolean =
+        isUntilt(tilt) || (
+            isCardinalAngleDeg(tilt.rx) &&
+                isCardinalAngleDeg(tilt.ry) &&
+                isCardinalAngleDeg(tilt.rz)
+            )
+
+    /**
+     * Transforms a world-space joint box (center, size, cut axis, direction sign) into a
+     * part's un-tilted local coordinate frame so Filament nodes anchored to rotated parts
+     * never suffer double-rotation.
+     */
+    fun worldToPartLocal(
+        part: WoodPart,
+        worldCenterMm: Vector3Mm,
+        worldSizeMm: Vector3Mm,
+        worldCutAxis: ChoolCutAxis,
+        worldDirectionSign: Float
+    ): LocalJointTransform {
+        val dx = worldCenterMm.x - part.positionMm.x
+        val dy = worldCenterMm.y - part.positionMm.y
+        val dz = worldCenterMm.z - part.positionMm.z
+        val tilt = part.tiltRotationDeg
+        if (isUntilt(tilt)) {
+            return LocalJointTransform(
+                localOffsetMm = Vector3Mm(dx, dy, dz),
+                localSizeMm = worldSizeMm,
+                localCutAxis = worldCutAxis,
+                localDirectionSign = worldDirectionSign
+            )
+        }
+        val q = FreeDesignEngine.eulerDegToQuat(tilt.rx, tilt.ry, tilt.rz)
+        val localOffset = FreeDesignEngine.invRotateVecByQuat(q, dx, dy, dz)
+        val ax = FreeDesignEngine.invRotateVecByQuat(q, 1.0, 0.0, 0.0)
+        val ay = FreeDesignEngine.invRotateVecByQuat(q, 0.0, 1.0, 0.0)
+        val az = FreeDesignEngine.invRotateVecByQuat(q, 0.0, 0.0, 1.0)
+        val localSize = Vector3Mm(
+            x = abs(ax.x) * worldSizeMm.x + abs(ay.x) * worldSizeMm.y + abs(az.x) * worldSizeMm.z,
+            y = abs(ax.y) * worldSizeMm.x + abs(ay.y) * worldSizeMm.y + abs(az.y) * worldSizeMm.z,
+            z = abs(ax.z) * worldSizeMm.x + abs(ay.z) * worldSizeMm.y + abs(az.z) * worldSizeMm.z
+        )
+        val worldAxisVec = when (worldCutAxis) {
+            ChoolCutAxis.X -> Vector3Mm(worldDirectionSign.toDouble(), 0.0, 0.0)
+            ChoolCutAxis.Y -> Vector3Mm(0.0, worldDirectionSign.toDouble(), 0.0)
+            ChoolCutAxis.Z -> Vector3Mm(0.0, 0.0, worldDirectionSign.toDouble())
+        }
+        val localAxisVec = FreeDesignEngine.invRotateVecByQuat(q, worldAxisVec.x, worldAxisVec.y, worldAxisVec.z)
+        val (localAxis, localSign) = when {
+            abs(localAxisVec.x) >= abs(localAxisVec.y) && abs(localAxisVec.x) >= abs(localAxisVec.z) ->
+                ChoolCutAxis.X to (if (localAxisVec.x >= 0.0) 1f else -1f)
+            abs(localAxisVec.y) >= abs(localAxisVec.z) ->
+                ChoolCutAxis.Y to (if (localAxisVec.y >= 0.0) 1f else -1f)
+            else ->
+                ChoolCutAxis.Z to (if (localAxisVec.z >= 0.0) 1f else -1f)
+        }
+        return LocalJointTransform(localOffset, localSize, localAxis, localSign)
+    }
 
     fun canonicalPairKey(idA: String, idB: String): String =
         if (idA <= idB) "${idA}__${idB}" else "${idB}__${idA}"
@@ -188,21 +269,24 @@ object FrameJoineryEngine {
         part: WoodPart,
         joints: List<FrameChoolJoint>
     ): ShoulderedPartSpan {
-        val full = FreeDesignEngine.resolveBaseBoxDimsMm(part)
-        var minX = part.positionMm.x - full.widthX * 0.5
-        var maxX = part.positionMm.x + full.widthX * 0.5
-        var minY = part.positionMm.y - full.heightY * 0.5
-        var maxY = part.positionMm.y + full.heightY * 0.5
-        var minZ = part.positionMm.z - full.depthZ * 0.5
-        var maxZ = part.positionMm.z + full.depthZ * 0.5
+        val base = FreeDesignEngine.resolveBaseBoxDimsMm(part)
         val tilt = part.tiltRotationDeg
-        if (abs(tilt.rx) > 0.5 || abs(tilt.ry) > 0.5 || abs(tilt.rz) > 0.5) {
+        if (!isCardinalAxisAligned(tilt)) {
             return ShoulderedPartSpan(
                 bodyCenterMm = part.positionMm,
-                bodySizeMm = Vector3Mm(full.widthX, full.heightY, full.depthZ)
+                bodySizeMm = Vector3Mm(base.widthX, base.heightY, base.depthZ)
             )
         }
+        val untilt = isUntilt(tilt)
+        val worldBox = if (untilt) base else FreeDesignEngine.resolveBoundingDimsMm(part)
+        var minX = part.positionMm.x - worldBox.widthX * 0.5
+        var maxX = part.positionMm.x + worldBox.widthX * 0.5
+        var minY = part.positionMm.y - worldBox.heightY * 0.5
+        var maxY = part.positionMm.y + worldBox.heightY * 0.5
+        var minZ = part.positionMm.z - worldBox.depthZ * 0.5
+        var maxZ = part.positionMm.z + worldBox.depthZ * 0.5
 
+        var trimmed = false
         joints.forEach { joint ->
             if (joint.tenonPartId != part.id || joint.jointType == ChoolJointType.DADO_HOUSING) return@forEach
             val sh = joint.shoulderPlanePosMm
@@ -210,38 +294,67 @@ object FrameJoineryEngine {
                 ChoolCutAxis.X -> {
                     if (joint.directionSign > 0f && sh < maxX - 0.2 && sh > minX + 8.0) {
                         maxX = min(maxX, sh)
+                        trimmed = true
                     } else if (joint.directionSign < 0f && sh > minX + 0.2 && sh < maxX - 8.0) {
                         minX = max(minX, sh)
+                        trimmed = true
                     }
                 }
                 ChoolCutAxis.Y -> {
                     if (joint.directionSign > 0f && sh < maxY - 0.2 && sh > minY + 8.0) {
                         maxY = min(maxY, sh)
+                        trimmed = true
                     } else if (joint.directionSign < 0f && sh > minY + 0.2 && sh < maxY - 8.0) {
                         minY = max(minY, sh)
+                        trimmed = true
                     }
                 }
                 ChoolCutAxis.Z -> {
                     if (joint.directionSign > 0f && sh < maxZ - 0.2 && sh > minZ + 8.0) {
                         maxZ = min(maxZ, sh)
+                        trimmed = true
                     } else if (joint.directionSign < 0f && sh > minZ + 0.2 && sh < maxZ - 8.0) {
                         minZ = max(minZ, sh)
+                        trimmed = true
                     }
                 }
             }
         }
 
+        if (!trimmed) {
+            return ShoulderedPartSpan(
+                bodyCenterMm = part.positionMm,
+                bodySizeMm = Vector3Mm(base.widthX, base.heightY, base.depthZ)
+            )
+        }
+
+        val worldCenter = Vector3Mm(
+            x = (minX + maxX) * 0.5,
+            y = (minY + maxY) * 0.5,
+            z = (minZ + maxZ) * 0.5
+        )
+        val worldSize = Vector3Mm(
+            x = (maxX - minX).coerceAtLeast(5.0),
+            y = (maxY - minY).coerceAtLeast(5.0),
+            z = (maxZ - minZ).coerceAtLeast(5.0)
+        )
+        if (untilt) {
+            return ShoulderedPartSpan(bodyCenterMm = worldCenter, bodySizeMm = worldSize)
+        }
+        val local = worldToPartLocal(
+            part = part,
+            worldCenterMm = worldCenter,
+            worldSizeMm = worldSize,
+            worldCutAxis = ChoolCutAxis.X,
+            worldDirectionSign = 1f
+        )
         return ShoulderedPartSpan(
             bodyCenterMm = Vector3Mm(
-                x = (minX + maxX) * 0.5,
-                y = (minY + maxY) * 0.5,
-                z = (minZ + maxZ) * 0.5
+                x = part.positionMm.x + local.localOffsetMm.x,
+                y = part.positionMm.y + local.localOffsetMm.y,
+                z = part.positionMm.z + local.localOffsetMm.z
             ),
-            bodySizeMm = Vector3Mm(
-                x = (maxX - minX).coerceAtLeast(5.0),
-                y = (maxY - minY).coerceAtLeast(5.0),
-                z = (maxZ - minZ).coerceAtLeast(5.0)
-            )
+            bodySizeMm = local.localSizeMm
         )
     }
 
@@ -260,16 +373,35 @@ object FrameJoineryEngine {
         val ry90 = abs(part.rotationDeg.ry - 90.0) < 1.0
         val rz90 = abs(part.rotationDeg.rz - 90.0) < 1.0
 
-        val lengthAxis = when {
+        val baseLengthAxis = when {
             (rx90 && ry90) || (ry90 && rz90) -> ChoolCutAxis.Z
             ry90 || rz90 -> ChoolCutAxis.Y
             else -> ChoolCutAxis.X
         }
-        val widthAxis = when {
+        val baseWidthAxis = when {
             (rx90 && ry90) || rz90 -> ChoolCutAxis.X
             ry90 -> ChoolCutAxis.Z
             else -> ChoolCutAxis.Y
         }
+
+        fun mapAxisByTilt(axis: ChoolCutAxis): ChoolCutAxis {
+            val tilt = part.tiltRotationDeg
+            if (isUntilt(tilt)) return axis
+            val q = FreeDesignEngine.eulerDegToQuat(tilt.rx, tilt.ry, tilt.rz)
+            val v = when (axis) {
+                ChoolCutAxis.X -> FreeDesignEngine.rotateVecByQuat(q, 1.0, 0.0, 0.0)
+                ChoolCutAxis.Y -> FreeDesignEngine.rotateVecByQuat(q, 0.0, 1.0, 0.0)
+                ChoolCutAxis.Z -> FreeDesignEngine.rotateVecByQuat(q, 0.0, 0.0, 1.0)
+            }
+            return when {
+                abs(v.x) >= abs(v.y) && abs(v.x) >= abs(v.z) -> ChoolCutAxis.X
+                abs(v.y) >= abs(v.z) -> ChoolCutAxis.Y
+                else -> ChoolCutAxis.Z
+            }
+        }
+
+        val lengthAxis = mapAxisByTilt(baseLengthAxis)
+        val widthAxis = mapAxisByTilt(baseWidthAxis)
 
         var choolAlongLength = 0.0
         var choolAlongWidth = 0.0
@@ -304,9 +436,7 @@ object FrameJoineryEngine {
     private fun buildStructuralAabbs(parts: List<WoodPart>): List<PartAabb> =
         parts
             .filter {
-                val tilt = it.tiltRotationDeg
-                val isAxisAligned = abs(tilt.rx) <= 0.5 && abs(tilt.ry) <= 0.5 && abs(tilt.rz) <= 0.5
-                isAxisAligned &&
+                isCardinalAxisAligned(it.tiltRotationDeg) &&
                     it.role !in excludedRoles &&
                     it.materialCategory !in setOf(MaterialCategory.GLASS, MaterialCategory.MIRROR, MaterialCategory.HARDWARE, MaterialCategory.JALI)
             }
@@ -322,6 +452,7 @@ object FrameJoineryEngine {
                     maxZ = part.positionMm.z + box.depthZ * 0.5
                 )
             }
+            .sortedBy { it.minX }
 
     fun extractJointsFromParts(
         parts: List<WoodPart>,
@@ -331,6 +462,7 @@ object FrameJoineryEngine {
         defaultTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
     ): List<FrameChoolJoint> {
         val structural = buildStructuralAabbs(parts)
+        if (structural.size < 2) return emptyList()
         val byId = structural.associateBy { it.part.id }
         val assignmentByPair = HashMap<String, ChoolJointAssignment>(assignments.size)
         assignments.forEach { a ->
@@ -341,12 +473,21 @@ object FrameJoineryEngine {
 
         val joints = mutableListOf<FrameChoolJoint>()
         val seenPairs = HashSet<String>()
-        val tol = 18.0 // mm tolerance for shoulder gaps/recesses
+        val tol = JOINT_CONTACT_TOL_MM
 
         for (i in structural.indices) {
+            val aRaw = structural[i]
+            val aMaxXWithTol = aRaw.maxX + tol
             for (j in i + 1 until structural.size) {
-                val aRaw = structural[i]
                 val bRaw = structural[j]
+                // Sweep-and-prune: structural is sorted by minX, so no later part can touch aRaw
+                if (bRaw.minX > aMaxXWithTol) break
+
+                val overlapY = min(aRaw.maxY, bRaw.maxY) - max(aRaw.minY, bRaw.minY)
+                if (overlapY < -tol) continue
+                val overlapZ = min(aRaw.maxZ, bRaw.maxZ) - max(aRaw.minZ, bRaw.minZ)
+                if (overlapZ < -tol) continue
+
                 val canonKey = canonicalPairKey(aRaw.part.id, bRaw.part.id)
                 if (canonKey in seenPairs) continue
 
@@ -359,8 +500,6 @@ object FrameJoineryEngine {
                     val tenonBox = byId[explicit.tenonPartId] ?: continue
                     val mortiseBox = byId[explicit.mortisePartId] ?: continue
                     val overlapX = min(tenonBox.maxX, mortiseBox.maxX) - max(tenonBox.minX, mortiseBox.minX)
-                    val overlapY = min(tenonBox.maxY, mortiseBox.maxY) - max(tenonBox.minY, mortiseBox.minY)
-                    val overlapZ = min(tenonBox.maxZ, mortiseBox.maxZ) - max(tenonBox.minZ, mortiseBox.minZ)
                     val effectiveTemplate = if (explicit.template != JoineryPresetTemplate.AUTO_SMART) {
                         explicit.template
                     } else {
@@ -374,7 +513,10 @@ object FrameJoineryEngine {
                         overlapZ = overlapZ,
                         tol = tol,
                         forceAllowAnyRole = true,
-                        requestedTemplate = effectiveTemplate
+                        requestedTemplate = effectiveTemplate,
+                        customTenonDepthMm = explicit.customTenonDepthMm,
+                        customTenonWidthMm = explicit.customTenonWidthMm,
+                        customTenonThicknessMm = explicit.customTenonThicknessMm
                     )
                     if (joint != null) {
                         seenPairs += canonKey
@@ -393,8 +535,6 @@ object FrameJoineryEngine {
                     allStructural = structural
                 ) ?: continue
                 val overlapX = min(tenonBox.maxX, mortiseBox.maxX) - max(tenonBox.minX, mortiseBox.minX)
-                val overlapY = min(tenonBox.maxY, mortiseBox.maxY) - max(tenonBox.minY, mortiseBox.minY)
-                val overlapZ = min(tenonBox.maxZ, mortiseBox.maxZ) - max(tenonBox.minZ, mortiseBox.minZ)
 
                 val joint = detectJointAlongAxis(
                     tenon = tenonBox,
@@ -423,62 +563,149 @@ object FrameJoineryEngine {
         focusPartId: String? = null
     ): List<TouchJoinCandidate> {
         val structural = buildStructuralAabbs(design.parts)
+        if (structural.size < 2) return emptyList()
         val assignmentByPair = HashMap<String, ChoolJointAssignment>(design.choolJointAssignments.size)
         design.choolJointAssignments.forEach { a ->
             if (a.tenonPartId != a.mortisePartId) {
                 assignmentByPair[canonicalPairKey(a.tenonPartId, a.mortisePartId)] = a
             }
         }
-        val tol = 18.0
+        val tol = JOINT_CONTACT_TOL_MM
         val out = mutableListOf<TouchJoinCandidate>()
 
+        fun evaluatePair(aRaw: PartAabb, bRaw: PartAabb) {
+            val overlapX = min(aRaw.maxX, bRaw.maxX) - max(aRaw.minX, bRaw.minX)
+            if (overlapX < -tol) return
+            val overlapY = min(aRaw.maxY, bRaw.maxY) - max(aRaw.minY, bRaw.minY)
+            if (overlapY < -tol) return
+            val overlapZ = min(aRaw.maxZ, bRaw.maxZ) - max(aRaw.minZ, bRaw.minZ)
+            if (overlapZ < -tol) return
+
+            val autoPair = chooseAutoTenonAndMortise(aRaw, bRaw, tol)
+            val (suggTenon, suggMortise) = autoPair ?: (aRaw to bRaw)
+            val trialJoint = detectJointAlongAxis(
+                tenon = suggTenon,
+                mortise = suggMortise,
+                overlapX = overlapX,
+                overlapY = overlapY,
+                overlapZ = overlapZ,
+                tol = tol,
+                forceAllowAnyRole = true
+            ) ?: detectJointAlongAxis(
+                tenon = suggMortise,
+                mortise = suggTenon,
+                overlapX = overlapX,
+                overlapY = overlapY,
+                overlapZ = overlapZ,
+                tol = tol,
+                forceAllowAnyRole = true
+            ) ?: return
+
+            val canonKey = canonicalPairKey(aRaw.part.id, bRaw.part.id)
+            val existing = assignmentByPair[canonKey]
+            val involvesSolidWood = aRaw.part.materialCategory == MaterialCategory.SOLID_WOOD ||
+                bRaw.part.materialCategory == MaterialCategory.SOLID_WOOD
+
+            out += TouchJoinCandidate(
+                partA = suggTenon.part,
+                partB = suggMortise.part,
+                suggestedTenonPartId = trialJoint.tenonPartId,
+                suggestedMortisePartId = trialJoint.mortisePartId,
+                existingAssignment = existing,
+                contactAxis = trialJoint.cutAxis,
+                involvesSolidWood = involvesSolidWood
+            )
+        }
+
+        if (focusPartId != null) {
+            val focusAabb = structural.firstOrNull { it.part.id == focusPartId } ?: return emptyList()
+            for (other in structural) {
+                if (other.part.id == focusPartId) continue
+                if (other.minX > focusAabb.maxX + tol) break
+                if (other.maxX < focusAabb.minX - tol) continue
+                evaluatePair(focusAabb, other)
+            }
+            return out
+        }
+
         for (i in structural.indices) {
+            val aRaw = structural[i]
+            val aMaxXWithTol = aRaw.maxX + tol
             for (j in i + 1 until structural.size) {
-                val aRaw = structural[i]
                 val bRaw = structural[j]
-                if (focusPartId != null && aRaw.part.id != focusPartId && bRaw.part.id != focusPartId) continue
-
-                val overlapX = min(aRaw.maxX, bRaw.maxX) - max(aRaw.minX, bRaw.minX)
-                val overlapY = min(aRaw.maxY, bRaw.maxY) - max(aRaw.minY, bRaw.minY)
-                val overlapZ = min(aRaw.maxZ, bRaw.maxZ) - max(aRaw.minZ, bRaw.minZ)
-
-                val autoPair = chooseAutoTenonAndMortise(aRaw, bRaw, tol)
-                val (suggTenon, suggMortise) = autoPair ?: (aRaw to bRaw)
-                val trialJoint = detectJointAlongAxis(
-                    tenon = suggTenon,
-                    mortise = suggMortise,
-                    overlapX = overlapX,
-                    overlapY = overlapY,
-                    overlapZ = overlapZ,
-                    tol = tol,
-                    forceAllowAnyRole = true
-                ) ?: detectJointAlongAxis(
-                    tenon = suggMortise,
-                    mortise = suggTenon,
-                    overlapX = overlapX,
-                    overlapY = overlapY,
-                    overlapZ = overlapZ,
-                    tol = tol,
-                    forceAllowAnyRole = true
-                ) ?: continue
-
-                val canonKey = canonicalPairKey(aRaw.part.id, bRaw.part.id)
-                val existing = assignmentByPair[canonKey]
-                val involvesSolidWood = aRaw.part.materialCategory == MaterialCategory.SOLID_WOOD ||
-                    bRaw.part.materialCategory == MaterialCategory.SOLID_WOOD
-
-                out += TouchJoinCandidate(
-                    partA = suggTenon.part,
-                    partB = suggMortise.part,
-                    suggestedTenonPartId = trialJoint.tenonPartId,
-                    suggestedMortisePartId = trialJoint.mortisePartId,
-                    existingAssignment = existing,
-                    contactAxis = trialJoint.cutAxis,
-                    involvesSolidWood = involvesSolidWood
-                )
+                if (bRaw.minX > aMaxXWithTol) break
+                evaluatePair(aRaw, bRaw)
             }
         }
         return out
+    }
+
+    /**
+     * Computes the default (un-customized) joint geometry and max allowable bounds
+     * for a touching pair so the Smart Connect setup dialog can pre-fill realistic dimensions.
+     */
+    fun computeDefaultJointPreview(
+        partA: WoodPart,
+        partB: WoodPart,
+        tenonPartId: String,
+        mortisePartId: String,
+        template: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
+    ): FrameChoolJoint? {
+        val structural = buildStructuralAabbs(listOf(partA, partB))
+        if (structural.size < 2) return null
+        val tenon = structural.firstOrNull { it.part.id == tenonPartId } ?: return null
+        val mortise = structural.firstOrNull { it.part.id == mortisePartId } ?: return null
+        val overlapX = min(tenon.maxX, mortise.maxX) - max(tenon.minX, mortise.minX)
+        val overlapY = min(tenon.maxY, mortise.maxY) - max(tenon.minY, mortise.minY)
+        val overlapZ = min(tenon.maxZ, mortise.maxZ) - max(tenon.minZ, mortise.minZ)
+        return detectJointAlongAxis(
+            tenon = tenon,
+            mortise = mortise,
+            overlapX = overlapX,
+            overlapY = overlapY,
+            overlapZ = overlapZ,
+            tol = JOINT_CONTACT_TOL_MM,
+            forceAllowAnyRole = true,
+            requestedTemplate = template
+        )
+    }
+
+    /**
+     * Returns safe editable bounds (maxDepthMm, maxWidthMm, maxThicknessMm) for a tenon joint.
+     */
+    fun computeEditableTenonLimits(
+        partA: WoodPart,
+        partB: WoodPart,
+        tenonPartId: String,
+        mortisePartId: String,
+        template: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
+    ): Triple<Double, Double, Double> {
+        val structural = buildStructuralAabbs(listOf(partA, partB))
+        val tenon = structural.firstOrNull { it.part.id == tenonPartId }
+        val mortise = structural.firstOrNull { it.part.id == mortisePartId }
+        if (tenon == null || mortise == null) return Triple(120.0, 200.0, 80.0)
+        val preview = computeDefaultJointPreview(partA, partB, tenonPartId, mortisePartId, template)
+            ?: return Triple(120.0, 200.0, 80.0)
+        val ovX = (min(tenon.maxX, mortise.maxX) - max(tenon.minX, mortise.minX)).coerceAtLeast(6.0)
+        val ovY = (min(tenon.maxY, mortise.maxY) - max(tenon.minY, mortise.minY)).coerceAtLeast(6.0)
+        val ovZ = (min(tenon.maxZ, mortise.maxZ) - max(tenon.minZ, mortise.minZ)).coerceAtLeast(6.0)
+        return when (preview.cutAxis) {
+            ChoolCutAxis.X -> Triple(
+                (mortise.lenX * 0.95).coerceAtLeast(8.0),
+                max(ovY, ovZ),
+                min(ovY, ovZ)
+            )
+            ChoolCutAxis.Z -> Triple(
+                (mortise.lenZ * 0.95).coerceAtLeast(8.0),
+                max(ovX, ovY),
+                min(ovX, ovY)
+            )
+            ChoolCutAxis.Y -> Triple(
+                (mortise.lenY * 0.95).coerceAtLeast(8.0),
+                max(ovX, ovZ),
+                min(ovX, ovZ)
+            )
+        }
     }
 
     private fun chooseAutoTenonAndMortise(
@@ -525,13 +752,19 @@ object FrameJoineryEngine {
         val iMinZ = max(aRaw.minZ, bRaw.minZ)
         val iMaxZ = min(aRaw.maxZ, bRaw.maxZ)
         if (iMaxX > iMinX + 2.0 && iMaxY > iMinY + 2.0 && iMaxZ > iMinZ + 2.0) {
-            val enclosedByReceiver = allStructural.any { post ->
-                post.part.id != aRaw.part.id &&
+            var enclosedByReceiver = false
+            for (post in allStructural) {
+                if (post.minX > iMinX + 1.0) break
+                if (post.part.id != aRaw.part.id &&
                     post.part.id != bRaw.part.id &&
                     joinPriority(post.part.role) > pA &&
-                    post.minX <= iMinX + 1.0 && post.maxX >= iMaxX - 1.0 &&
+                    post.maxX >= iMaxX - 1.0 &&
                     post.minY <= iMinY + 1.0 && post.maxY >= iMaxY - 1.0 &&
                     post.minZ <= iMinZ + 1.0 && post.maxZ >= iMaxZ - 1.0
+                ) {
+                    enclosedByReceiver = true
+                    break
+                }
             }
             if (enclosedByReceiver) return null
         }
@@ -557,11 +790,11 @@ object FrameJoineryEngine {
         val aExtraZ = max(0.0, (a.maxZ - b.maxZ)) + max(0.0, (b.minZ - a.minZ))
         val bExtraZ = max(0.0, (b.maxZ - a.maxZ)) + max(0.0, (a.minZ - b.minZ))
 
-        val xContact = ovY >= 10.0 && ovZ >= 10.0 &&
+        val xContact = ovY >= MIN_OVERLAP_MM && ovZ >= MIN_OVERLAP_MM &&
             (abs(a.maxX - b.minX) <= tol || abs(a.minX - b.maxX) <= tol || (ovX > 0.0 && ovX < min(a.lenX, b.lenX) * 0.9))
-        val zContact = ovX >= 10.0 && ovY >= 10.0 &&
+        val zContact = ovX >= MIN_OVERLAP_MM && ovY >= MIN_OVERLAP_MM &&
             (abs(a.maxZ - b.minZ) <= tol || abs(a.minZ - b.maxZ) <= tol || (ovZ > 0.0 && ovZ < min(a.lenZ, b.lenZ) * 0.9))
-        val yContact = ovX >= 10.0 && ovZ >= 10.0 &&
+        val yContact = ovX >= MIN_OVERLAP_MM && ovZ >= MIN_OVERLAP_MM &&
             (abs(a.maxY - b.minY) <= tol || abs(a.minY - b.maxY) <= tol || (ovY > 0.0 && ovY < min(a.lenY, b.lenY) * 0.9))
 
         val scoreBAsMortise = when {
@@ -642,7 +875,7 @@ object FrameJoineryEngine {
         }
         ChoolJointType.HALF_LAP -> (mortiseSpan * 0.85).coerceIn(12.0, 65.0).coerceAtMost(maxDepth)
         ChoolJointType.DOVETAIL -> (mortiseSpan * 0.72).coerceIn(14.0, 42.0).coerceAtMost(maxDepth)
-        ChoolJointType.DADO_HOUSING -> (mortiseSpan * 0.45).coerceIn(6.0, 12.0)
+        ChoolJointType.DADO_HOUSING -> (mortiseSpan * 0.45).coerceIn(min(6.0, maxDepth), 12.0).coerceAtMost(maxDepth)
     }
 
     private fun detectJointAlongAxis(
@@ -653,13 +886,16 @@ object FrameJoineryEngine {
         overlapZ: Double,
         tol: Double,
         forceAllowAnyRole: Boolean = false,
-        requestedTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
+        requestedTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+        customTenonDepthMm: Double? = null,
+        customTenonWidthMm: Double? = null,
+        customTenonThicknessMm: Double? = null
     ): FrameChoolJoint? {
         val jointType = resolveJointType(tenon.part, mortise.part, forceAllowAnyRole, requestedTemplate)
 
         // Helper for end-to-face contact on X
         fun tryAxisX(): FrameChoolJoint? {
-            if (overlapY < 10.0 || overlapZ < 10.0) return null
+            if (overlapY < MIN_OVERLAP_MM || overlapZ < MIN_OVERLAP_MM) return null
             val rightToLeftGap = abs(tenon.maxX - mortise.minX)
             val leftToRightGap = abs(tenon.minX - mortise.maxX)
             val embeddedRight = tenon.maxX > mortise.minX && tenon.minX < mortise.minX && tenon.maxX <= mortise.maxX + 14.0
@@ -678,12 +914,13 @@ object FrameJoineryEngine {
                 else -> return null
             }
 
-            val depth = embeddedDepth ?: templateDepth
+            val maxCustomDepth = (mortise.lenX * 0.95).coerceAtLeast(8.0)
+            val depth = customTenonDepthMm?.coerceIn(4.0, maxCustomDepth) ?: (embeddedDepth ?: templateDepth)
             var cy = (max(tenon.minY, mortise.minY) + min(tenon.maxY, mortise.maxY)) * 0.5
             var cz = (max(tenon.minZ, mortise.minZ) + min(tenon.maxZ, mortise.maxZ)) * 0.5
 
-            val tenonH: Double
-            val tenonT: Double
+            var tenonH: Double
+            var tenonT: Double
             when (jointType) {
                 ChoolJointType.MORTISE_TENON -> {
                     tenonH = (overlapY * 0.68).coerceIn(min(14.0, overlapY), overlapY)
@@ -709,6 +946,13 @@ object FrameJoineryEngine {
                     tenonT = (overlapZ * 0.92).coerceAtLeast(min(12.0, overlapZ))
                 }
             }
+            if (overlapY >= overlapZ) {
+                if (customTenonWidthMm != null) tenonH = customTenonWidthMm.coerceIn(4.0, overlapY)
+                if (customTenonThicknessMm != null) tenonT = customTenonThicknessMm.coerceIn(3.0, overlapZ)
+            } else {
+                if (customTenonWidthMm != null) tenonT = customTenonWidthMm.coerceIn(4.0, overlapZ)
+                if (customTenonThicknessMm != null) tenonH = customTenonThicknessMm.coerceIn(3.0, overlapY)
+            }
 
             val cx = shoulderX + sign * depth * 0.5
             return FrameChoolJoint(
@@ -730,7 +974,7 @@ object FrameJoineryEngine {
         }
 
         fun tryAxisZ(): FrameChoolJoint? {
-            if (overlapX < 10.0 || overlapY < 10.0) return null
+            if (overlapX < MIN_OVERLAP_MM || overlapY < MIN_OVERLAP_MM) return null
             val frontToBackGap = abs(tenon.maxZ - mortise.minZ)
             val backToFrontGap = abs(tenon.minZ - mortise.maxZ)
             val embeddedFront = tenon.maxZ > mortise.minZ && tenon.minZ < mortise.minZ && tenon.maxZ <= mortise.maxZ + 14.0
@@ -749,12 +993,13 @@ object FrameJoineryEngine {
                 else -> return null
             }
 
-            val depth = embeddedDepth ?: templateDepth
+            val maxCustomDepth = (mortise.lenZ * 0.95).coerceAtLeast(8.0)
+            val depth = customTenonDepthMm?.coerceIn(4.0, maxCustomDepth) ?: (embeddedDepth ?: templateDepth)
             var cx = (max(tenon.minX, mortise.minX) + min(tenon.maxX, mortise.maxX)) * 0.5
             var cy = (max(tenon.minY, mortise.minY) + min(tenon.maxY, mortise.maxY)) * 0.5
 
-            val tenonW: Double
-            val tenonH: Double
+            var tenonW: Double
+            var tenonH: Double
             when (jointType) {
                 ChoolJointType.HALF_LAP -> {
                     if (overlapX <= overlapY) {
@@ -775,6 +1020,13 @@ object FrameJoineryEngine {
                     tenonW = (overlapX * 0.45).coerceIn(min(6.0, overlapX * 0.8), 16.0)
                     tenonH = (overlapY * 0.68).coerceIn(min(12.0, overlapY), overlapY)
                 }
+            }
+            if (overlapY >= overlapX) {
+                if (customTenonWidthMm != null) tenonH = customTenonWidthMm.coerceIn(4.0, overlapY)
+                if (customTenonThicknessMm != null) tenonW = customTenonThicknessMm.coerceIn(3.0, overlapX)
+            } else {
+                if (customTenonWidthMm != null) tenonW = customTenonWidthMm.coerceIn(4.0, overlapX)
+                if (customTenonThicknessMm != null) tenonH = customTenonThicknessMm.coerceIn(3.0, overlapY)
             }
             val cz = shoulderZ + sign * depth * 0.5
 
@@ -797,7 +1049,7 @@ object FrameJoineryEngine {
         }
 
         fun tryAxisY(): FrameChoolJoint? {
-            if (overlapX < 10.0 || overlapZ < 10.0) return null
+            if (overlapX < MIN_OVERLAP_MM || overlapZ < MIN_OVERLAP_MM) return null
             val topToBottomGap = abs(tenon.maxY - mortise.minY)
             val bottomToTopGap = abs(tenon.minY - mortise.maxY)
             val embeddedTop = tenon.maxY > mortise.minY && tenon.minY < mortise.minY && tenon.maxY <= mortise.maxY + 14.0
@@ -816,12 +1068,13 @@ object FrameJoineryEngine {
                 else -> return null
             }
 
-            val depth = embeddedDepth ?: templateDepth
+            val maxCustomDepth = (mortise.lenY * 0.95).coerceAtLeast(8.0)
+            val depth = customTenonDepthMm?.coerceIn(4.0, maxCustomDepth) ?: (embeddedDepth ?: templateDepth)
             var cx = (max(tenon.minX, mortise.minX) + min(tenon.maxX, mortise.maxX)) * 0.5
             var cz = (max(tenon.minZ, mortise.minZ) + min(tenon.maxZ, mortise.maxZ)) * 0.5
 
-            val tx: Double
-            val tz: Double
+            var tx: Double
+            var tz: Double
             when (jointType) {
                 ChoolJointType.MORTISE_TENON -> {
                     tx = (overlapX * 0.55).coerceIn(min(8.0, overlapX * 0.8), 35.0)
@@ -846,6 +1099,13 @@ object FrameJoineryEngine {
                     tx = (overlapX * 0.52).coerceIn(min(6.0, overlapX * 0.8), 12.0)
                     tz = (overlapZ * 0.92).coerceAtLeast(min(12.0, overlapZ))
                 }
+            }
+            if (overlapX >= overlapZ) {
+                if (customTenonWidthMm != null) tx = customTenonWidthMm.coerceIn(4.0, overlapX)
+                if (customTenonThicknessMm != null) tz = customTenonThicknessMm.coerceIn(3.0, overlapZ)
+            } else {
+                if (customTenonWidthMm != null) tz = customTenonWidthMm.coerceIn(4.0, overlapZ)
+                if (customTenonThicknessMm != null) tx = customTenonThicknessMm.coerceIn(3.0, overlapX)
             }
 
             val cy = shoulderY + sign * depth * 0.5

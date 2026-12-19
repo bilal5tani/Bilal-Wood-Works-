@@ -20,7 +20,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -90,6 +96,8 @@ fun ViewCubeOverlay(
     onResetHome: () -> Unit,
     onOrbitDelta: (dxPx: Float, dyPx: Float) -> Unit,
     onTogglePerspectiveFov: () -> Unit,
+    onSelectCameraFace: ((ViewCubeFace) -> Unit)? = null,
+    onSelectProjectionMode: ((isPerspective: Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val hudSize: Dp = if (compactMode) 98.dp else 112.dp
@@ -642,44 +650,196 @@ fun ViewCubeOverlay(
             }
         }
 
-        // 5. Compact Perspective / Ortho CAD Projection pill directly beneath compass ring
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .defaultMinSize(minHeight = 24.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onTogglePerspectiveFov)
-                .testTag("viewcube_fov_toggle")
-        ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (isPerspectiveFov) primaryBlue.copy(alpha = 0.16f)
-                else MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                border = BorderStroke(
-                    1.dp,
-                    if (isPerspectiveFov) primaryBlue.copy(alpha = 0.7f)
-                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                ),
-                tonalElevation = 2.dp
+        // 5. 3ds Max-style Active View pill + DropdownMenu (Persp, 3D Ortho, Home, Top, Bottom, Front, Back, Left, Right)
+        var showViewMenu by remember { mutableStateOf(false) }
+        val activeViewLabel = when (alignedFace) {
+            ViewCubeFace.TOP -> stringResource(R.string.view_menu_top)
+            ViewCubeFace.BOTTOM -> stringResource(R.string.view_menu_bottom)
+            ViewCubeFace.FRONT -> stringResource(R.string.view_menu_front)
+            ViewCubeFace.BACK -> stringResource(R.string.view_menu_back)
+            ViewCubeFace.LEFT -> stringResource(R.string.view_menu_left)
+            ViewCubeFace.RIGHT -> stringResource(R.string.view_menu_right)
+            null -> if (isPerspectiveFov) {
+                stringResource(R.string.viewcube_mode_persp)
+            } else {
+                stringResource(R.string.viewcube_mode_ortho)
+            }
+        }
+        val pillHighlighted = isPerspectiveFov || alignedFace != null
+
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(minHeight = 24.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { showViewMenu = true }
+                    .testTag("viewcube_fov_toggle")
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    val modeText = if (isPerspectiveFov) {
-                        stringResource(R.string.viewcube_mode_persp)
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (pillHighlighted) {
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
                     } else {
-                        stringResource(R.string.viewcube_mode_ortho)
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (pillHighlighted) primaryBlue.copy(alpha = 0.72f)
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    ),
+                    tonalElevation = 3.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = activeViewLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (pillHighlighted) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = stringResource(R.string.tooltip_camera_views),
+                            tint = if (pillHighlighted) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
-                    Text(
-                        text = modeText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isPerspectiveFov) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false
+                }
+            }
+
+            DropdownMenu(
+                expanded = showViewMenu,
+                onDismissRequest = { showViewMenu = false },
+                modifier = Modifier.testTag("viewcube_camera_menu")
+            ) {
+                Text(
+                    text = stringResource(R.string.view_menu_projection),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.view_menu_perspective),
+                            fontWeight = if (isPerspectiveFov && alignedFace == null) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (isPerspectiveFov && alignedFace == null) Icons.Default.Check else Icons.Default.ViewInAr,
+                            contentDescription = null,
+                            tint = if (isPerspectiveFov && alignedFace == null) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        showViewMenu = false
+                        if (onSelectProjectionMode != null) {
+                            onSelectProjectionMode(true)
+                        } else if (!isPerspectiveFov) {
+                            onTogglePerspectiveFov()
+                        }
+                    },
+                    modifier = Modifier.testTag("view_menu_item_persp")
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.view_menu_ortho_3d),
+                            fontWeight = if (!isPerspectiveFov && alignedFace == null) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (!isPerspectiveFov && alignedFace == null) Icons.Default.Check else Icons.Default.ViewInAr,
+                            contentDescription = null,
+                            tint = if (!isPerspectiveFov && alignedFace == null) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        showViewMenu = false
+                        if (onSelectProjectionMode != null) {
+                            onSelectProjectionMode(false)
+                        } else if (isPerspectiveFov) {
+                            onTogglePerspectiveFov()
+                        }
+                    },
+                    modifier = Modifier.testTag("view_menu_item_ortho")
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.view_menu_home_iso)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Home,
+                            contentDescription = null,
+                            tint = if (isHome) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        showViewMenu = false
+                        onResetHome()
+                    },
+                    modifier = Modifier.testTag("view_menu_item_home")
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                Text(
+                    text = stringResource(R.string.view_menu_standard_views),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                )
+
+                val standardFaces = listOf(
+                    Triple(ViewCubeFace.TOP, R.string.view_menu_top, "view_menu_item_top"),
+                    Triple(ViewCubeFace.BOTTOM, R.string.view_menu_bottom, "view_menu_item_bottom"),
+                    Triple(ViewCubeFace.FRONT, R.string.view_menu_front, "view_menu_item_front"),
+                    Triple(ViewCubeFace.BACK, R.string.view_menu_back, "view_menu_item_back"),
+                    Triple(ViewCubeFace.LEFT, R.string.view_menu_left, "view_menu_item_left"),
+                    Triple(ViewCubeFace.RIGHT, R.string.view_menu_right, "view_menu_item_right")
+                )
+                standardFaces.forEach { (face, labelRes, tag) ->
+                    val isCurrent = alignedFace == face
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(labelRes),
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isCurrent) primaryBlue else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        leadingIcon = if (isCurrent) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = primaryBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else null,
+                        onClick = {
+                            showViewMenu = false
+                            if (onSelectCameraFace != null) {
+                                onSelectCameraFace(face)
+                            } else {
+                                onSnapPose(ViewCubeMath.poseForFace(face))
+                            }
+                        },
+                        modifier = Modifier.testTag(tag)
                     )
                 }
             }

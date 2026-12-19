@@ -253,4 +253,26 @@ class GizmoMathTest {
         assertEquals(alignHV, to180.alignKind)
         assertEquals(180.0, to180.snappedWorldAngleDeg ?: -1.0, 0.001)
     }
+
+    @Test
+    fun resolveGroupStartAngleDeg_returnsDominantWorldAngleAndHandlesWrapAround() {
+        assertEquals(0.0, GizmoMath.resolveGroupStartAngleDeg(emptyList()), 0.001)
+        assertEquals(17.0, GizmoMath.resolveGroupStartAngleDeg(listOf(17.0, 17.0)), 0.001)
+
+        // Two parts at 17° and one part at 0° -> dominant group angle is 17°
+        assertEquals(17.0, GizmoMath.resolveGroupStartAngleDeg(listOf(0.0, 17.0, 17.2)), 0.3)
+
+        // Wrap-around near 0°/360° clusters together
+        val wrapped = GizmoMath.resolveGroupStartAngleDeg(listOf(359.6, 0.2, 45.0))
+        assertTrue("Expected wrap-around cluster near 0/360, got $wrapped", wrapped > 358.5 || wrapped < 1.5)
+
+        // Tie breaks to first selected part's angle
+        assertEquals(30.0, GizmoMath.resolveGroupStartAngleDeg(listOf(30.0, 60.0)), 0.001)
+
+        // End-to-end: rotating a 17° pre-rotated multi-selection by +28.4° snaps to world 45°!
+        val groupStart = GizmoMath.resolveGroupStartAngleDeg(listOf(17.0, 17.0))
+        val snapped = GizmoMath.snapWorldRotationAngle(startAngleDeg = groupStart, rawDeltaDeg = 28.4)
+        assertTrue(snapped.didSnap)
+        assertEquals(45.0, snapped.snappedWorldAngleDeg ?: -1.0, 0.001)
+    }
 }

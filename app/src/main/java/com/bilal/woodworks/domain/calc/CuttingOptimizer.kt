@@ -1,5 +1,6 @@
 package com.bilal.woodworks.domain.calc
 
+import com.bilal.woodworks.domain.model.ChoolJointAssignment
 import com.bilal.woodworks.domain.model.GrainDirection
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.model.ShopRule
@@ -22,6 +23,13 @@ data class SheetPlacement(
     val grainDirection: GrainDirection = GrainDirection.ALONG_LENGTH
 )
 
+data class OffcutRect(
+    val xMm: Double,
+    val yMm: Double,
+    val lengthMm: Double,
+    val widthMm: Double
+)
+
 data class PackedSheet(
     val sheetNumber: Int,
     val sheetLengthMm: Double,
@@ -31,7 +39,8 @@ data class PackedSheet(
     val usedAreaSqMm: Double,
     val leftoverAreaSqMm: Double,
     val largestOffcutLengthMm: Double = 0.0,
-    val largestOffcutWidthMm: Double = 0.0
+    val largestOffcutWidthMm: Double = 0.0,
+    val offcutRects: List<OffcutRect> = emptyList()
 ) {
     val efficiencyPercent: Int
         get() {
@@ -168,7 +177,8 @@ object CuttingOptimizer {
         defaultRule: ShopRule,
         allowAutoRotateAll: Boolean = false,
         solidWoodStockLengthFt: Int = 0,
-        lockedGrainPartIds: Set<String> = emptySet()
+        lockedGrainPartIds: Set<String> = emptySet(),
+        choolJointAssignments: List<ChoolJointAssignment> = emptyList()
     ): CuttingOptimizationResult {
         val sheetParts = parts.filter { it.materialCategory == MaterialCategory.SHEET }
         val grouped = sheetParts.groupBy { it.materialId to it.thicknessMm }
@@ -252,7 +262,8 @@ object CuttingOptimizer {
             parts = parts,
             rates = rates,
             defaultRule = defaultRule,
-            solidWoodStockLengthFt = solidWoodStockLengthFt
+            solidWoodStockLengthFt = solidWoodStockLengthFt,
+            choolJointAssignments = choolJointAssignments
         )
 
         return CuttingOptimizationResult(
@@ -281,7 +292,8 @@ object CuttingOptimizer {
         parts: List<WoodPart>,
         rates: Map<String, MaterialRateInfo>,
         defaultRule: ShopRule,
-        solidWoodStockLengthFt: Int
+        solidWoodStockLengthFt: Int,
+        choolJointAssignments: List<ChoolJointAssignment>
     ): List<LengthOptimizationGroup> {
         val solidParts = parts.filter {
             it.materialCategory == MaterialCategory.SOLID_WOOD ||
@@ -289,7 +301,10 @@ object CuttingOptimizer {
         }
         if (solidParts.isEmpty()) return emptyList()
 
-        val choolDepthByPartId = FrameJoineryEngine.extractJointsFromParts(parts)
+        val choolDepthByPartId = FrameJoineryEngine.extractJointsFromParts(
+            parts = parts,
+            assignments = choolJointAssignments
+        )
             .groupBy { it.tenonPartId }
             .mapValues { (_, list) -> list.sumOf { it.tenonDepthMm } }
 
@@ -623,6 +638,10 @@ object CuttingOptimizer {
         return bins.map { bin ->
             val usedArea = bin.placements.sumOf { it.placedLengthMm * it.placedWidthMm }
             val biggestOffcut = bin.freeRects.maxByOrNull { it.w * it.h }
+            val visibleOffcuts = bin.freeRects
+                .filter { it.w >= 30.0 && it.h >= 30.0 }
+                .sortedByDescending { it.w * it.h }
+                .map { OffcutRect(xMm = it.x, yMm = it.y, lengthMm = it.w, widthMm = it.h) }
             PackedSheet(
                 sheetNumber = bin.sheetNumber,
                 sheetLengthMm = sheetL,
@@ -632,7 +651,8 @@ object CuttingOptimizer {
                 usedAreaSqMm = usedArea,
                 leftoverAreaSqMm = (totalSheetArea - usedArea).coerceAtLeast(0.0),
                 largestOffcutLengthMm = biggestOffcut?.w ?: 0.0,
-                largestOffcutWidthMm = biggestOffcut?.h ?: 0.0
+                largestOffcutWidthMm = biggestOffcut?.h ?: 0.0,
+                offcutRects = visibleOffcuts
             )
         }
     }

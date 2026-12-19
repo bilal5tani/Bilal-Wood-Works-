@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.sceneview.rememberEngine
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,7 +29,6 @@ import com.bilal.woodworks.R
 import com.bilal.woodworks.di.AppContainer
 import com.bilal.woodworks.ui.screens.clients.ClientDetailScreen
 import com.bilal.woodworks.ui.screens.clients.ClientsOrdersScreen
-import com.bilal.woodworks.ui.screens.comingsoon.ComingSoonScreen
 import com.bilal.woodworks.ui.screens.compartment.SectionEditScreen
 import com.bilal.woodworks.ui.screens.cutting.CuttingLayoutScreen
 import com.bilal.woodworks.ui.screens.editor3d.Editor3DScreen
@@ -54,6 +54,7 @@ fun AppNavGraph(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     val settings by mainViewModel.settings.collectAsStateWithLifecycle()
     val clients by mainViewModel.clients.collectAsStateWithLifecycle()
@@ -149,7 +150,8 @@ fun AppNavGraph(
                     onOpenScratchStudio = {
                         scope.launch {
                             val nextIdx = designs.count { it.productType == ProductType.CUSTOM } + 1
-                            val id = mainViewModel.createScratchStudioDesign(title = "Scratch Studio $nextIdx")
+                            val studioTitle = context.getString(R.string.scratch_studio_numbered_title, nextIdx)
+                            val id = mainViewModel.createScratchStudioDesign(title = studioTitle)
                             editorViewModel.loadDesign(id)
                             navController.navigate(AppRoute.ScratchStudio(id))
                         }
@@ -223,9 +225,18 @@ fun AppNavGraph(
                 popExitTransition = { ExitTransition.None }
             ) { backEntry ->
                 val route: AppRoute.Editor3D = backEntry.toRoute()
-                LaunchedEffect(route.designId) {
-                    if (editorUiState.design?.id != route.designId) {
-                        editorViewModel.loadDesign(route.designId)
+                val loadedEntityId = editorUiState.designEntity?.id
+                val targetRevisionId = editorViewModel.latestRevisionId(route.designId)
+                val activeDesignId = editorUiState.design?.id ?: targetRevisionId
+
+                LaunchedEffect(route.designId, targetRevisionId, loadedEntityId) {
+                    if (targetRevisionId != route.designId) {
+                        navController.navigate(AppRoute.Editor3D(targetRevisionId)) {
+                            popUpTo(AppRoute.Editor3D(route.designId)) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    } else if (loadedEntityId != targetRevisionId && !editorUiState.isLoading) {
+                        editorViewModel.loadDesign(targetRevisionId)
                     }
                 }
                 Editor3DScreen(
@@ -236,10 +247,10 @@ fun AppNavGraph(
                     viewModel = editorViewModel,
                     engine = sharedEngine,
                     onBack = { navController.popBackStack() },
-                    onOpenSectionEdit = { navController.navigate(AppRoute.SectionEdit(route.designId)) },
-                    onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(route.designId)) },
-                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(route.designId)) },
-                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(route.designId)) },
+                    onOpenSectionEdit = { navController.navigate(AppRoute.SectionEdit(activeDesignId)) },
+                    onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(activeDesignId)) },
+                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
+                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) },
                     onCopiedDesign = { newId ->
                         editorViewModel.loadDesign(newId)
                         navController.navigate(AppRoute.Editor3D(newId)) {
@@ -247,7 +258,7 @@ fun AppNavGraph(
                         }
                     },
                     onOpenScratchStudio = {
-                        navController.navigate(AppRoute.ScratchStudio(route.designId))
+                        navController.navigate(AppRoute.ScratchStudio(activeDesignId))
                     }
                 )
             }
@@ -259,9 +270,18 @@ fun AppNavGraph(
                 popExitTransition = { ExitTransition.None }
             ) { backEntry ->
                 val route: AppRoute.ScratchStudio = backEntry.toRoute()
-                LaunchedEffect(route.designId) {
-                    if (editorUiState.design?.id != route.designId) {
-                        editorViewModel.loadDesign(route.designId)
+                val loadedEntityId = editorUiState.designEntity?.id
+                val targetRevisionId = editorViewModel.latestRevisionId(route.designId)
+                val activeDesignId = editorUiState.design?.id ?: targetRevisionId
+
+                LaunchedEffect(route.designId, targetRevisionId, loadedEntityId) {
+                    if (targetRevisionId != route.designId) {
+                        navController.navigate(AppRoute.ScratchStudio(targetRevisionId)) {
+                            popUpTo(AppRoute.ScratchStudio(route.designId)) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    } else if (loadedEntityId != targetRevisionId && !editorUiState.isLoading) {
+                        editorViewModel.loadDesign(targetRevisionId)
                     }
                 }
                 ScratchStudioScreen(
@@ -272,9 +292,9 @@ fun AppNavGraph(
                     viewModel = editorViewModel,
                     engine = sharedEngine,
                     onBack = { navController.popBackStack() },
-                    onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(route.designId)) },
-                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(route.designId)) },
-                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(route.designId)) }
+                    onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(activeDesignId)) },
+                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
+                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) }
                 )
             }
 
@@ -289,13 +309,14 @@ fun AppNavGraph(
 
             composable<AppRoute.MaterialCost> { backEntry ->
                 val route: AppRoute.MaterialCost = backEntry.toRoute()
+                val activeDesignId = editorUiState.design?.id ?: route.designId
                 MaterialCostScreen(
                     uiState = editorUiState,
                     settings = settings,
                     viewModel = editorViewModel,
                     onBack = { navController.popBackStack() },
-                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(route.designId)) },
-                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(route.designId)) }
+                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
+                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) }
                 )
             }
 
@@ -359,15 +380,6 @@ fun AppNavGraph(
                     rates = rates,
                     shopRules = shopRules,
                     viewModel = mainViewModel
-                )
-            }
-
-            composable<AppRoute.ComingSoon> { backEntry ->
-                val route: AppRoute.ComingSoon = backEntry.toRoute()
-                ComingSoonScreen(
-                    featureTitle = route.featureTitleKey,
-                    phaseNumber = route.phaseNumber,
-                    onBack = { navController.popBackStack() }
                 )
             }
         }

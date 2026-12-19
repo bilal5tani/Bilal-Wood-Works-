@@ -648,6 +648,12 @@ fun ScratchStudioScreen(
                                 onApplyEdgeBandingSelection = { ebSpec ->
                                     viewModel.applyEdgeBandingToSelection(ebSpec)
                                 },
+                                onSetGrainDirection = { partId, grain ->
+                                    viewModel.updatePartOverride(partId = partId, grainDirection = grain)
+                                },
+                                onApplyGrainDirectionSelection = { grain ->
+                                    viewModel.setSelectionGrainDirection(grain)
+                                },
                                 onMirrorPartX = { partId ->
                                     viewModel.mirrorFreePartX(partId)
                                 },
@@ -948,8 +954,17 @@ fun ScratchStudioScreen(
         ChoolJoinAssignmentDialog(
             candidate = candidate,
             defaultTemplate = uiState.defaultJoineryTemplate,
-            onAssignTenonMortise = { tenonId, mortiseId, template ->
-                viewModel.assignChoolJoint(tenonId, mortiseId, ChoolJointOverrideMode.CHOOL_AND_HOLE, template)
+            activeUnit = uiState.activeUnit,
+            onAssignTenonMortise = { tenonId, mortiseId, template, depthMm, widthMm, thkMm ->
+                viewModel.assignChoolJoint(
+                    tenonPartId = tenonId,
+                    mortisePartId = mortiseId,
+                    mode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
+                    template = template,
+                    customTenonDepthMm = depthMm,
+                    customTenonWidthMm = widthMm,
+                    customTenonThicknessMm = thkMm
+                )
             },
             onSetPlainButt = { idA, idB ->
                 viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT)

@@ -353,4 +353,145 @@ class FrameJoineryEngineTest {
         assertTrue(dt.tenonThicknessMm > mt.tenonThicknessMm)
         assertTrue(dt.tenonDepthMm > mt.tenonDepthMm)
     }
+
+    @Test
+    fun cardinalRotated90DegreeBoardDetectsJointAndMapsLocalTransform() {
+        val base = com.bilal.woodworks.domain.templates.FreeDesignEngine.createDefaultCustomDesign(
+            starterMode = com.bilal.woodworks.domain.model.CustomStarterMode.BLANK,
+            isScratchStudio = true
+        )
+        val (postOutcome, postId) = com.bilal.woodworks.domain.templates.FreeDesignEngine.addPrimitiveCutAndJoin(
+            design = base,
+            primitive = com.bilal.woodworks.domain.model.FreePrimitiveType.LENGTH_TIMBER,
+            lengthMm = 900.0,
+            widthMm = 75.0,
+            thicknessMm = 75.0,
+            orientation = com.bilal.woodworks.domain.model.BoardOrientation.UPRIGHT_FRONT,
+            joinSide = com.bilal.woodworks.domain.model.CarpenterJoinSide.ON_FLOOR,
+            anchorPartId = null
+        )
+        val withPost = (postOutcome as com.bilal.woodworks.domain.model.ResizeOutcome.Success).updatedDesign
+        val post = withPost.parts.first { it.id == requireNotNull(postId) }
+        val (railOutcome, railId) = com.bilal.woodworks.domain.templates.FreeDesignEngine.addPrimitiveCutAndJoin(
+            design = withPost,
+            primitive = com.bilal.woodworks.domain.model.FreePrimitiveType.LENGTH_TIMBER,
+            lengthMm = 600.0,
+            widthMm = 75.0,
+            thicknessMm = 50.0,
+            orientation = com.bilal.woodworks.domain.model.BoardOrientation.FLAT_HORIZONTAL,
+            joinSide = com.bilal.woodworks.domain.model.CarpenterJoinSide.RIGHT_SIDE,
+            anchorPartId = post.id
+        )
+        val withRail = (railOutcome as com.bilal.woodworks.domain.model.ResizeOutcome.Success).updatedDesign
+        val rail = withRail.parts.first { it.id == requireNotNull(railId) }
+
+        // Rotate rail 90° around Y (so its world elongation flips from X to Z) and place it along post's Z face
+        val rotatedRail = rail.copy(
+            tiltRotationDeg = com.bilal.woodworks.domain.model.RotationDeg(rx = 0.0, ry = 90.0, rz = 0.0),
+            positionMm = com.bilal.woodworks.domain.model.Vector3Mm(
+                x = post.positionMm.x,
+                y = rail.positionMm.y,
+                z = post.positionMm.z + 75.0 * 0.5 + 600.0 * 0.5
+            )
+        )
+        val rotatedDesign = withRail.copy(parts = listOf(post, rotatedRail))
+
+        // Must be detected in both extractFrameJoints and findAttachedJoinCandidates
+        val joints = FrameJoineryEngine.extractFrameJoints(
+            rotatedDesign,
+            com.bilal.woodworks.domain.model.JoineryConnectMode.AUTO_SMART
+        )
+        org.junit.Assert.assertEquals(1, joints.size)
+        val j = joints.first()
+        org.junit.Assert.assertEquals(com.bilal.woodworks.domain.calc.ChoolCutAxis.Z, j.cutAxis)
+        org.junit.Assert.assertEquals(rotatedRail.id, j.tenonPartId)
+        org.junit.Assert.assertEquals(post.id, j.mortisePartId)
+
+        val candidates = FrameJoineryEngine.findAttachedJoinCandidates(rotatedDesign, focusPartId = rotatedRail.id)
+        org.junit.Assert.assertEquals(1, candidates.size)
+
+        // worldToPartLocal must undo the +90° Y tilt cleanly (local cut axis maps back to X, offset X != 0)
+        val local = FrameJoineryEngine.worldToPartLocal(
+            part = rotatedRail,
+            worldCenterMm = j.centerMm,
+            worldSizeMm = j.sizeMm,
+            worldCutAxis = j.cutAxis,
+            worldDirectionSign = j.directionSign
+        )
+        org.junit.Assert.assertEquals(com.bilal.woodworks.domain.calc.ChoolCutAxis.X, local.localCutAxis)
+        assertTrue("Expected tenon offset along local X after un-rotating 90° Y", kotlin.math.abs(local.localOffsetMm.x) > 200.0)
+        org.junit.Assert.assertEquals(0.0, local.localOffsetMm.z, 0.5)
+        // Re-rotating local offset by tilt quaternion must recover exact world offset
+        val q = com.bilal.woodworks.domain.templates.FreeDesignEngine.eulerDegToQuat(0.0, 90.0, 0.0)
+        val backToWorld = com.bilal.woodworks.domain.templates.FreeDesignEngine.rotateVecByQuat(
+            q,
+            local.localOffsetMm.x,
+            local.localOffsetMm.y,
+            local.localOffsetMm.z
+        )
+        org.junit.Assert.assertEquals(j.centerMm.x - rotatedRail.positionMm.x, backToWorld.x, 0.2)
+        org.junit.Assert.assertEquals(j.centerMm.y - rotatedRail.positionMm.y, backToWorld.y, 0.2)
+        org.junit.Assert.assertEquals(j.centerMm.z - rotatedRail.positionMm.z, backToWorld.z, 0.2)
+    }
+
+    @Test
+    fun thinSixMmBoardsDetectDadoHousingAndClampDepthSafely() {
+        val side = com.bilal.woodworks.domain.model.WoodPart(
+            id = "thin_side",
+            name = "Thin Side",
+            role = com.bilal.woodworks.domain.model.PartRole.SIDE,
+            materialCategory = com.bilal.woodworks.domain.model.MaterialCategory.SHEET,
+            materialId = "ply_6mm",
+            lengthMm = 600.0,
+            widthMm = 300.0,
+            thicknessMm = 6.0,
+            quantity = 1,
+            positionMm = com.bilal.woodworks.domain.model.Vector3Mm(0.0, 300.0, 0.0),
+            rotationDeg = com.bilal.woodworks.domain.model.RotationDeg(rx = 0.0, ry = 90.0, rz = 0.0)
+        )
+        val shelf = com.bilal.woodworks.domain.model.WoodPart(
+            id = "thin_shelf",
+            name = "Thin Shelf",
+            role = com.bilal.woodworks.domain.model.PartRole.SHELF,
+            materialCategory = com.bilal.woodworks.domain.model.MaterialCategory.SHEET,
+            materialId = "ply_6mm",
+            lengthMm = 400.0,
+            widthMm = 300.0,
+            thicknessMm = 6.0,
+            quantity = 1,
+            positionMm = com.bilal.woodworks.domain.model.Vector3Mm(203.0, 300.0, 0.0),
+            rotationDeg = com.bilal.woodworks.domain.model.RotationDeg(rx = 90.0, ry = 0.0, rz = 0.0)
+        )
+        val joints = FrameJoineryEngine.extractJointsFromParts(listOf(side, shelf))
+        org.junit.Assert.assertEquals(1, joints.size)
+        val j = joints.first()
+        org.junit.Assert.assertEquals(ChoolJointType.DADO_HOUSING, j.jointType)
+        assertTrue("Dado depth (${j.tenonDepthMm}) must not pierce 6mm side", j.tenonDepthMm > 0.0 && j.tenonDepthMm <= 6.0)
+    }
+
+    @Test
+    fun sweepAndPruneSkipsFarPartsAndMatchesExpectedJointsOnLargeSet() {
+        val table = DesignTemplateGenerator.createDefaultTable()
+        val baselineCount = FrameJoineryEngine.extractFrameJoints(table).size
+        val extraFarParts = (1..80).map { idx ->
+            com.bilal.woodworks.domain.model.WoodPart(
+                id = "far_part_$idx",
+                name = "Far Part $idx",
+                role = com.bilal.woodworks.domain.model.PartRole.CUSTOM,
+                materialCategory = com.bilal.woodworks.domain.model.MaterialCategory.SOLID_WOOD,
+                materialId = "wood_default",
+                lengthMm = 200.0,
+                widthMm = 50.0,
+                thicknessMm = 25.0,
+                quantity = 1,
+                positionMm = com.bilal.woodworks.domain.model.Vector3Mm(5000.0 + idx * 500.0, 200.0, 0.0),
+                rotationDeg = com.bilal.woodworks.domain.model.RotationDeg()
+            )
+        }
+        val combined = table.copy(parts = table.parts + extraFarParts)
+        val joints = FrameJoineryEngine.extractFrameJoints(combined)
+        org.junit.Assert.assertEquals(baselineCount, joints.size)
+        val focused = FrameJoineryEngine.findAttachedJoinCandidates(combined, focusPartId = "far_part_40")
+        assertTrue(focused.isEmpty())
+    }
 }

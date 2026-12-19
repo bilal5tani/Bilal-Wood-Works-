@@ -44,6 +44,7 @@ fun ClientsOrdersScreen(
     onSelectClient: (String) -> Unit
 ) {
     var showAddClient by remember { mutableStateOf(false) }
+    var pendingDeleteClient by remember { mutableStateOf<ClientEntity?>(null) }
 
     Scaffold(
         contentWindowInsets = WindowInsets.statusBars,
@@ -103,7 +104,7 @@ fun ClientsOrdersScreen(
                                     Text(client.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     Text("${client.phone} • ${clientOrders.size} orders", style = MaterialTheme.typography.bodySmall)
                                 }
-                                IconButton(onClick = { viewModel.deleteClient(client.id) }) {
+                                IconButton(onClick = { pendingDeleteClient = client }) {
                                     Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
                                 }
                             }
@@ -136,6 +137,33 @@ fun ClientsOrdersScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAddClient = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+
+    pendingDeleteClient?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteClient = null },
+            title = { Text(stringResource(R.string.delete_client_title)) },
+            text = { Text(stringResource(R.string.delete_client_message, target.name)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteClient(target.id)
+                        pendingDeleteClient = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteClient = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             }
         )
     }
@@ -353,7 +381,7 @@ fun ClientDetailScreen(
                         value = amountStr,
                         onValueChange = { amountStr = it },
                         label = { Text("Amount") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true
                     )
                     OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note") }, singleLine = true)

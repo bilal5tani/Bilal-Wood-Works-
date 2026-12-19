@@ -591,7 +591,10 @@ data class ChoolJointAssignment(
     val tenonPartId: String,
     val mortisePartId: String,
     val mode: ChoolJointOverrideMode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
-    val template: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
+    val template: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    val customTenonDepthMm: Double? = null,
+    val customTenonWidthMm: Double? = null,
+    val customTenonThicknessMm: Double? = null
 )
 
 @Serializable

@@ -22,6 +22,7 @@ import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.model.EdgeBandingSpec
 import com.bilal.woodworks.domain.model.JoineryConnectMode
+import com.bilal.woodworks.domain.model.GrainDirection
 import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
@@ -42,6 +43,7 @@ fun EditDimensionsBottomSheet(
     onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
     currencySymbol: String = "Rs",
     onUpdateEdgeBanding: ((partId: String, EdgeBandingSpec) -> Unit)? = null,
+    onUpdateGrainDirection: ((partId: String, GrainDirection) -> Unit)? = null,
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
     defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
     onDismiss: () -> Unit
@@ -87,7 +89,15 @@ fun EditDimensionsBottomSheet(
                 var thkMm by remember(selectedPart.id, selectedPart.thicknessMm) { mutableDoubleStateOf(selectedPart.thicknessMm) }
                 var qty by remember(selectedPart.id, selectedPart.quantity) { mutableIntStateOf(selectedPart.quantity) }
 
-                val partBreakdown = remember(design, selectedPart.id, joineryConnectMode, defaultJoineryTemplate) {
+                val isCustomSpec = design.spec is com.bilal.woodworks.domain.model.ProductSpec.CustomSpec
+                val partBreakdown = remember(
+                    design.parts,
+                    design.choolJointAssignments,
+                    isCustomSpec,
+                    selectedPart.id,
+                    joineryConnectMode,
+                    defaultJoineryTemplate
+                ) {
                     FrameJoineryEngine.computePartBreakdown(
                         part = selectedPart,
                         joints = FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
@@ -194,6 +204,15 @@ fun EditDimensionsBottomSheet(
                         onResetPartColor(selectedPart.id)
                     }
                 )
+
+                if (onUpdateGrainDirection != null && supportsGrainDirection(selectedPart)) {
+                    HorizontalDivider()
+                    GrainDirectionToggleCard(
+                        currentGrain = selectedPart.grainDirection,
+                        onSelectGrain = { grain -> onUpdateGrainDirection(selectedPart.id, grain) },
+                        testTagPrefix = "sheet_grain_toggle"
+                    )
+                }
 
                 if (onUpdateEdgeBanding != null && EdgeBandingCatalog.supportsEdgeBanding(selectedPart)) {
                     HorizontalDivider()

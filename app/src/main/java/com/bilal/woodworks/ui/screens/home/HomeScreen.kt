@@ -10,7 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +53,7 @@ fun HomeScreen(
     val upcomingDeliveries = orders
         .filter { it.deliveryDateMillis != null && it.status != OrderStatus.DELIVERED }
         .sortedBy { it.deliveryDateMillis }
+    var pendingDeleteDesign by remember { mutableStateOf<DesignEntity?>(null) }
 
     LazyColumn(
         modifier = modifier
@@ -247,7 +248,7 @@ fun HomeScreen(
                 DesignRowCard(
                     design = design,
                     onClick = { onOpenDesign(design.id) },
-                    onDelete = { onDeleteDesign(design.id) }
+                    onDelete = { pendingDeleteDesign = design }
                 )
             }
         }
@@ -296,6 +297,33 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    pendingDeleteDesign?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteDesign = null },
+            title = { Text(stringResource(R.string.delete_design_title)) },
+            text = { Text(stringResource(R.string.delete_design_message, target.name)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteDesign(target.id)
+                        pendingDeleteDesign = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteDesign = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 }
 

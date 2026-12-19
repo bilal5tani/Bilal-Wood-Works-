@@ -23,8 +23,12 @@ import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -352,8 +356,24 @@ class EditorViewModel(
 ) : ViewModel() {
 
     private var history: DesignHistoryManager? = null
+    private val saveMutex = Mutex()
+    private var pendingSaveJob: Job? = null
+    private var computeJob: Job? = null
+    private var computeGeneration: Long = 0L
+    private var pendingSaveModel: DesignModel? = null
+    private val revisionForwardMap = mutableMapOf<String, String>()
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
+
+    fun latestRevisionId(designId: String): String {
+        var cur = designId
+        val visited = HashSet<String>()
+        while (visited.add(cur)) {
+            val next = revisionForwardMap[cur] ?: break
+            cur = next
+        }
+        return cur
+    }
 
     val ratesList: StateFlow<List<MaterialRateEntity>> = repository.ratesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -411,24 +431,32 @@ class EditorViewModel(
     }
 
     fun loadDesign(designId: String) {
+        pendingSaveJob?.cancel()
+        pendingSaveJob = null
+        pendingSaveModel = null
+        computeJob?.cancel()
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, blockedReason = null) }
-            val entity = repository.getDesignEntity(designId)
-            val model = entity?.let { repository.decodeDesignModel(it.designJson) }
-            if (entity == null || model == null) {
+            val loaded = withContext(Dispatchers.IO) {
+                val entity = repository.getDesignEntity(designId) ?: return@withContext null
+                val model = repository.decodeDesignModel(entity.designJson) ?: return@withContext null
+                val rebuilt = withContext(Dispatchers.Default) {
+                    DesignTemplateGenerator.rebuildDesign(model)
+                }
+                val order = entity.orderId?.let { repository.getOrderEntity(it) }
+                val client = order?.clientId?.let { repository.getClientEntity(it) }
+                val advance = order?.let {
+                    repository.observePaymentsForOrder(it.id).first().sumOf { p -> p.amount }
+                } ?: 0.0
+                LoadedDesignBundle(entity, rebuilt, order, client, advance)
+            }
+            if (loaded == null) {
                 _state.update { it.copy(isLoading = false) }
                 return@launch
             }
-            val rebuilt = DesignTemplateGenerator.rebuildDesign(model)
-            history = DesignHistoryManager(rebuilt)
+            history = DesignHistoryManager(loaded.design)
 
-            val order = entity.orderId?.let { repository.getOrderEntity(it) }
-            val client = order?.clientId?.let { repository.getClientEntity(it) }
-            val advance = order?.let {
-                repository.observePaymentsForOrder(it.id).first().sumOf { p -> p.amount }
-            } ?: 0.0
-
-            val firstCompId = when (val s = rebuilt.spec) {
+            val firstCompId = when (val s = loaded.design.spec) {
                 is ProductSpec.AlmariSpec -> s.compartments.firstOrNull()?.id
                 is ProductSpec.KitchenCabinetSpec -> s.units.firstOrNull()?.id
                 else -> null
@@ -436,54 +464,113 @@ class EditorViewModel(
             _state.update {
                 it.copy(
                     isLoading = false,
-                    designEntity = entity,
-                    design = rebuilt,
+                    designEntity = loaded.entity,
+                    design = loaded.design,
                     selectedCompartmentId = firstCompId,
-                    linkedOrder = order,
-                    linkedClient = client,
-                    advancePaid = advance,
-                    revisionNoticeNumber = if (entity.hasSavedQuotation) entity.revisionNumber + 1 else null
+                    linkedOrder = loaded.order,
+                    linkedClient = loaded.client,
+                    advancePaid = loaded.advance,
+                    revisionNoticeNumber = if (loaded.entity.hasSavedQuotation) loaded.entity.revisionNumber + 1 else null
                 )
             }
-            recalculate(rebuilt, ratesMap.value, shopRules.value, delta = 0.0)
+            recalculate(loaded.design, ratesMap.value, shopRules.value, delta = 0.0)
+        }
+    }
+
+    private data class LoadedDesignBundle(
+        val entity: DesignEntity,
+        val design: DesignModel,
+        val order: OrderEntity?,
+        val client: ClientEntity?,
+        val advance: Double
+    )
+
+    private fun scheduleSave(model: DesignModel, immediate: Boolean = false) {
+        pendingSaveModel = model
+        pendingSaveJob?.cancel()
+        pendingSaveJob = viewModelScope.launch {
+            if (!immediate) {
+                delay(SAVE_DEBOUNCE_MS)
+            }
+            val modelToSave = pendingSaveModel ?: return@launch
+            pendingSaveModel = null
+            persistDesignSerialized(modelToSave)
+        }
+    }
+
+    private suspend fun persistDesignSerialized(model: DesignModel): DesignEntity? {
+        return saveMutex.withLock {
+            val currentEntity = _state.value.designEntity
+            val modelWithId = currentEntity?.let { model.copy(id = it.id) } ?: model
+            val savedEntity = withContext(Dispatchers.IO) {
+                repository.saveDesignSafely(currentEntity, modelWithId)
+            }
+            val idChanged = currentEntity != null && savedEntity.id != currentEntity.id
+            if (idChanged && currentEntity != null) {
+                revisionForwardMap[currentEntity.id] = savedEntity.id
+            }
+            _state.update { st ->
+                val latestDesign = st.design
+                val updatedDesign = when {
+                    latestDesign == null -> modelWithId.copy(id = savedEntity.id)
+                    idChanged -> latestDesign.copy(id = savedEntity.id)
+                    else -> latestDesign
+                }
+                st.copy(
+                    designEntity = savedEntity,
+                    design = updatedDesign,
+                    revisionNoticeNumber = if (savedEntity.hasSavedQuotation) savedEntity.revisionNumber + 1 else null
+                )
+            }
+            savedEntity
         }
     }
 
     private fun applyMutation(
         newDesign: DesignModel,
-        suggestions: List<ShopRuleSuggestion> = RuleValidator.validateDesign(newDesign, shopRules.value)
+        suggestions: List<ShopRuleSuggestion>? = null
     ) {
         val prevCost = _state.value.costBreakdown?.finalTotal ?: 0.0
-        val mgr = history ?: DesignHistoryManager(newDesign).also { history = it }
-        mgr.commit(newDesign)
+        val currentId = _state.value.designEntity?.id ?: _state.value.design?.id ?: newDesign.id
+        val normalizedDesign = if (newDesign.id != currentId) newDesign.copy(id = currentId) else newDesign
+        val mgr = history ?: DesignHistoryManager(normalizedDesign).also { history = it }
+        mgr.commit(normalizedDesign)
 
-        val (cutting, breakdown) = computeAll(newDesign, ratesMap.value, shopRules.value)
-        val delta = breakdown.finalTotal - prevCost
-
+        // Immediately reflect the mutated model and undo/redo availability; compute heavy geometry/cost off Main.
         _state.update {
             it.copy(
-                design = newDesign,
-                cuttingResult = cutting,
-                costBreakdown = breakdown,
-                costDelta = delta,
+                design = normalizedDesign,
                 canUndo = mgr.canUndo,
                 canRedo = mgr.canRedo,
-                suggestions = suggestions,
+                suggestions = suggestions ?: it.suggestions,
                 blockedReason = null
             )
         }
 
-        viewModelScope.launch {
-            val currentEntity = _state.value.designEntity
-            val savedEntity = repository.saveDesignSafely(currentEntity, newDesign)
-            _state.update {
-                it.copy(
-                    designEntity = savedEntity,
-                    design = newDesign.copy(id = savedEntity.id),
-                    revisionNoticeNumber = if (savedEntity.hasSavedQuotation) savedEntity.revisionNumber + 1 else null
-                )
+        val ratesSnapshot = ratesMap.value
+        val rulesSnapshot = shopRules.value
+        val stockLenFt = _state.value.solidWoodStockLengthFt
+        val gen = ++computeGeneration
+        computeJob?.cancel()
+        computeJob = viewModelScope.launch {
+            val (cutting, breakdown, computedSuggestions) = withContext(Dispatchers.Default) {
+                val (c, b) = computeAll(normalizedDesign, ratesSnapshot, rulesSnapshot, stockLenFt)
+                val s = suggestions ?: RuleValidator.validateDesign(normalizedDesign, rulesSnapshot)
+                Triple(c, b, s)
+            }
+            if (gen == computeGeneration) {
+                _state.update {
+                    it.copy(
+                        cuttingResult = cutting,
+                        costBreakdown = breakdown,
+                        costDelta = breakdown.finalTotal - prevCost,
+                        suggestions = computedSuggestions
+                    )
+                }
             }
         }
+
+        scheduleSave(normalizedDesign)
     }
 
     private fun handleOutcome(outcome: ResizeOutcome) {
@@ -1417,7 +1504,10 @@ class EditorViewModel(
         tenonPartId: String,
         mortisePartId: String,
         mode: ChoolJointOverrideMode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
-        template: JoineryPresetTemplate = _state.value.defaultJoineryTemplate
+        template: JoineryPresetTemplate = _state.value.defaultJoineryTemplate,
+        customTenonDepthMm: Double? = null,
+        customTenonWidthMm: Double? = null,
+        customTenonThicknessMm: Double? = null
     ) {
         val current = _state.value.design ?: return
         if (tenonPartId == mortisePartId) return
@@ -1430,7 +1520,10 @@ class EditorViewModel(
             tenonPartId = tenonPartId,
             mortisePartId = mortisePartId,
             mode = mode,
-            template = template
+            template = template,
+            customTenonDepthMm = if (mode == ChoolJointOverrideMode.CHOOL_AND_HOLE) customTenonDepthMm else null,
+            customTenonWidthMm = if (mode == ChoolJointOverrideMode.CHOOL_AND_HOLE) customTenonWidthMm else null,
+            customTenonThicknessMm = if (mode == ChoolJointOverrideMode.CHOOL_AND_HOLE) customTenonThicknessMm else null
         )
         val rebuilt = DesignTemplateGenerator.rebuildDesign(
             current.copy(choolJointAssignments = filtered + entry)
@@ -1442,14 +1535,17 @@ class EditorViewModel(
     fun swapChoolJoint(tenonPartId: String, mortisePartId: String) {
         val current = _state.value.design
         val canonKey = FrameJoineryEngine.canonicalPairKey(tenonPartId, mortisePartId)
-        val existingTemplate = current?.choolJointAssignments?.firstOrNull {
+        val existing = current?.choolJointAssignments?.firstOrNull {
             FrameJoineryEngine.canonicalPairKey(it.tenonPartId, it.mortisePartId) == canonKey
-        }?.template ?: _state.value.defaultJoineryTemplate
+        }
         assignChoolJoint(
             tenonPartId = mortisePartId,
             mortisePartId = tenonPartId,
             mode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
-            template = existingTemplate
+            template = existing?.template ?: _state.value.defaultJoineryTemplate,
+            customTenonDepthMm = existing?.customTenonDepthMm,
+            customTenonWidthMm = existing?.customTenonWidthMm,
+            customTenonThicknessMm = existing?.customTenonThicknessMm
         )
     }
 
@@ -1536,46 +1632,78 @@ class EditorViewModel(
 
     fun undo() {
         val mgr = history ?: return
-        val prev = mgr.undo() ?: return
+        val prevRaw = mgr.undo() ?: return
+        val currentId = _state.value.designEntity?.id ?: prevRaw.id
+        val prev = if (prevRaw.id != currentId) prevRaw.copy(id = currentId) else prevRaw
         val prevCost = _state.value.costBreakdown?.finalTotal ?: 0.0
-        val (cutting, breakdown) = computeAll(prev, ratesMap.value, shopRules.value)
         _state.update {
             it.copy(
                 design = prev,
-                cuttingResult = cutting,
-                costBreakdown = breakdown,
-                costDelta = breakdown.finalTotal - prevCost,
                 canUndo = mgr.canUndo,
                 canRedo = mgr.canRedo,
-                suggestions = RuleValidator.validateDesign(prev, shopRules.value),
                 blockedReason = null
             )
         }
-        viewModelScope.launch {
-            _state.value.designEntity?.let { repository.saveDesignSafely(it, prev) }
+        val ratesSnapshot = ratesMap.value
+        val rulesSnapshot = shopRules.value
+        val stockLenFt = _state.value.solidWoodStockLengthFt
+        val gen = ++computeGeneration
+        computeJob?.cancel()
+        computeJob = viewModelScope.launch {
+            val (cutting, breakdown, sug) = withContext(Dispatchers.Default) {
+                val (c, b) = computeAll(prev, ratesSnapshot, rulesSnapshot, stockLenFt)
+                Triple(c, b, RuleValidator.validateDesign(prev, rulesSnapshot))
+            }
+            if (gen == computeGeneration) {
+                _state.update {
+                    it.copy(
+                        cuttingResult = cutting,
+                        costBreakdown = breakdown,
+                        costDelta = breakdown.finalTotal - prevCost,
+                        suggestions = sug
+                    )
+                }
+            }
         }
+        scheduleSave(prev)
     }
 
     fun redo() {
         val mgr = history ?: return
-        val next = mgr.redo() ?: return
+        val nextRaw = mgr.redo() ?: return
+        val currentId = _state.value.designEntity?.id ?: nextRaw.id
+        val next = if (nextRaw.id != currentId) nextRaw.copy(id = currentId) else nextRaw
         val prevCost = _state.value.costBreakdown?.finalTotal ?: 0.0
-        val (cutting, breakdown) = computeAll(next, ratesMap.value, shopRules.value)
         _state.update {
             it.copy(
                 design = next,
-                cuttingResult = cutting,
-                costBreakdown = breakdown,
-                costDelta = breakdown.finalTotal - prevCost,
                 canUndo = mgr.canUndo,
                 canRedo = mgr.canRedo,
-                suggestions = RuleValidator.validateDesign(next, shopRules.value),
                 blockedReason = null
             )
         }
-        viewModelScope.launch {
-            _state.value.designEntity?.let { repository.saveDesignSafely(it, next) }
+        val ratesSnapshot = ratesMap.value
+        val rulesSnapshot = shopRules.value
+        val stockLenFt = _state.value.solidWoodStockLengthFt
+        val gen = ++computeGeneration
+        computeJob?.cancel()
+        computeJob = viewModelScope.launch {
+            val (cutting, breakdown, sug) = withContext(Dispatchers.Default) {
+                val (c, b) = computeAll(next, ratesSnapshot, rulesSnapshot, stockLenFt)
+                Triple(c, b, RuleValidator.validateDesign(next, rulesSnapshot))
+            }
+            if (gen == computeGeneration) {
+                _state.update {
+                    it.copy(
+                        cuttingResult = cutting,
+                        costBreakdown = breakdown,
+                        costDelta = breakdown.finalTotal - prevCost,
+                        suggestions = sug
+                    )
+                }
+            }
         }
+        scheduleSave(next)
     }
 
     private fun effectiveSelectedIds(st: EditorUiState): Set<String> =
@@ -2122,12 +2250,7 @@ class EditorViewModel(
         }
         val updatedDesign = current.copy(completedCutKeys = updatedKeys)
         _state.update { it.copy(design = updatedDesign) }
-        viewModelScope.launch {
-            _state.value.designEntity?.let { entity ->
-                val saved = repository.saveDesignSafely(entity, updatedDesign)
-                _state.update { it.copy(designEntity = saved) }
-            }
-        }
+        scheduleSave(updatedDesign)
     }
 
     fun resizePartByEdgeDrag(
@@ -2204,23 +2327,37 @@ class EditorViewModel(
     }
 
     suspend fun saveQuotationSnapshot(terms: String): QuotationEntity? {
-        val entity = _state.value.designEntity ?: return null
-        val model = _state.value.design ?: return null
-        val breakdown = _state.value.costBreakdown ?: return null
-        val quote = repository.saveQuotationSnapshot(
-            designEntity = entity,
-            model = model,
-            rates = ratesList.value,
-            breakdown = breakdown,
-            terms = terms
-        )
-        _state.update {
-            it.copy(
-                designEntity = entity.copy(hasSavedQuotation = true),
-                revisionNoticeNumber = entity.revisionNumber + 1
-            )
+        // Flush any pending debounced edit first so the snapshot matches the latest design.
+        pendingSaveJob?.cancel()
+        pendingSaveJob = null
+        val flushedModel = pendingSaveModel
+        pendingSaveModel = null
+        if (flushedModel != null) {
+            persistDesignSerialized(flushedModel)
         }
-        return quote
+
+        return saveMutex.withLock {
+            val entity = _state.value.designEntity ?: return@withLock null
+            val model = _state.value.design ?: return@withLock null
+            val breakdown = _state.value.costBreakdown ?: return@withLock null
+            val ratesSnapshot = ratesList.value
+            val quote = withContext(Dispatchers.IO) {
+                repository.saveQuotationSnapshot(
+                    designEntity = entity,
+                    model = model,
+                    rates = ratesSnapshot,
+                    breakdown = breakdown,
+                    terms = terms
+                )
+            }
+            _state.update {
+                it.copy(
+                    designEntity = entity.copy(hasSavedQuotation = true),
+                    revisionNoticeNumber = entity.revisionNumber + 1
+                )
+            }
+            quote
+        }
     }
 
     suspend fun savePreviewBitmap(context: Context, bitmap: Bitmap): String? = withContext(Dispatchers.IO) {
@@ -2241,21 +2378,32 @@ class EditorViewModel(
         rules: List<ShopRule>,
         delta: Double
     ) {
-        val (cutting, breakdown) = computeAll(design, rates, rules)
-        _state.update {
-            it.copy(
-                cuttingResult = cutting,
-                costBreakdown = breakdown,
-                costDelta = delta,
-                suggestions = RuleValidator.validateDesign(design, rules)
-            )
+        val stockLenFt = _state.value.solidWoodStockLengthFt
+        val gen = ++computeGeneration
+        computeJob?.cancel()
+        computeJob = viewModelScope.launch {
+            val (cutting, breakdown, sug) = withContext(Dispatchers.Default) {
+                val (c, b) = computeAll(design, rates, rules, stockLenFt)
+                Triple(c, b, RuleValidator.validateDesign(design, rules))
+            }
+            if (gen == computeGeneration) {
+                _state.update {
+                    it.copy(
+                        cuttingResult = cutting,
+                        costBreakdown = breakdown,
+                        costDelta = delta,
+                        suggestions = sug
+                    )
+                }
+            }
         }
     }
 
     private fun computeAll(
         design: DesignModel,
         rates: Map<String, MaterialRateInfo>,
-        rules: List<ShopRule>
+        rules: List<ShopRule>,
+        solidWoodStockLengthFt: Int = _state.value.solidWoodStockLengthFt
     ): Pair<CuttingOptimizationResult, CostBreakdown> {
         val sheetRule = rules.firstOrNull { it.materialCategory == MaterialCategory.SHEET }
             ?: ShopRule("default", MaterialCategory.SHEET, 19.0)
@@ -2264,11 +2412,16 @@ class EditorViewModel(
             rates = rates,
             defaultRule = sheetRule,
             allowAutoRotateAll = design.autoRotateCutting,
-            solidWoodStockLengthFt = _state.value.solidWoodStockLengthFt,
-            lockedGrainPartIds = design.partGrainOverrides.keys
+            solidWoodStockLengthFt = solidWoodStockLengthFt,
+            lockedGrainPartIds = design.partGrainOverrides.keys,
+            choolJointAssignments = design.choolJointAssignments
         )
         val cost = CostCalculator.calculate(design, rates, cutting)
         return cutting to cost
+    }
+
+    companion object {
+        private const val SAVE_DEBOUNCE_MS = 300L
     }
 
     class Factory(private val repository: WoodCraftRepository) : ViewModelProvider.Factory {

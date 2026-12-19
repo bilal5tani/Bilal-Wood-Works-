@@ -22,6 +22,7 @@ import com.bilal.woodworks.domain.calc.TouchJoinCandidate
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.model.EdgeBandingSpec
+import com.bilal.woodworks.domain.model.GrainDirection
 import com.bilal.woodworks.domain.model.JoineryConnectMode
 import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.SnapTarget
@@ -187,6 +188,8 @@ internal fun ScaleModifierContent(
     onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
     onUpdateEdgeBanding: (partId: String, spec: EdgeBandingSpec) -> Unit,
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
+    onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
+    onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
     defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
     isChoolPeekActive: Boolean = false,
@@ -319,7 +322,15 @@ internal fun ScaleModifierContent(
         var thkMm by remember(selectedPart.id, selectedPart.thicknessMm) { mutableDoubleStateOf(selectedPart.thicknessMm) }
         var qty by remember(selectedPart.id, selectedPart.quantity) { mutableIntStateOf(selectedPart.quantity) }
 
-        val breakdown = remember(design, selectedPart.id, joineryConnectMode, defaultJoineryTemplate) {
+        val isCustomSpec = design.spec is com.bilal.woodworks.domain.model.ProductSpec.CustomSpec
+        val breakdown = remember(
+            design.parts,
+            design.choolJointAssignments,
+            isCustomSpec,
+            selectedPart.id,
+            joineryConnectMode,
+            defaultJoineryTemplate
+        ) {
             FrameJoineryEngine.computePartBreakdown(
                 part = selectedPart,
                 joints = FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
@@ -397,6 +408,16 @@ internal fun ScaleModifierContent(
             }
         )
 
+        if (supportsGrainDirection(selectedPart)) {
+            GrainDirectionToggleCard(
+                currentGrain = selectedPart.grainDirection,
+                selectedPartsCount = effectiveSelectedIds.size.coerceAtLeast(1),
+                onSelectGrain = { grain -> onSetGrainDirection(selectedPart.id, grain) },
+                onApplyToAllSelected = onApplyGrainDirectionSelection,
+                testTagPrefix = "mod_grain_toggle"
+            )
+        }
+
         if (EdgeBandingCatalog.supportsEdgeBanding(selectedPart)) {
             EdgeBandingSelectorCard(
                 part = selectedPart,
@@ -408,18 +429,6 @@ internal fun ScaleModifierContent(
                 onApplyToAllSelected = onApplyEdgeBandingSelection
             )
         }
-
-        SelectedPartChoolJoineryCard(
-            design = design,
-            selectedPart = selectedPart,
-            joineryConnectMode = joineryConnectMode,
-            defaultJoineryTemplate = defaultJoineryTemplate,
-            isPeekActive = isChoolPeekActive,
-            onTogglePeek = onToggleChoolPeek,
-            onSwapJoint = onSwapChoolJoint,
-            onSetPlainButt = onSetPlainButtChool,
-            onOpenSetupDialog = onOpenChoolSetupDialog
-        )
     } else {
         var wMm by remember(design.spec) { mutableDoubleStateOf(design.spec.overallWidthMm) }
         var hMm by remember(design.spec) { mutableDoubleStateOf(design.spec.overallHeightMm) }
@@ -519,6 +528,8 @@ internal fun UniversalGizmoModifierContent(
     onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
     onUpdateEdgeBanding: (partId: String, spec: EdgeBandingSpec) -> Unit,
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
+    onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
+    onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
     onMirrorPartX: (partId: String) -> Unit,
     onToggleLockPart: (partId: String) -> Unit,
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
@@ -569,6 +580,8 @@ internal fun UniversalGizmoModifierContent(
             onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
             onUpdateEdgeBanding = onUpdateEdgeBanding,
             onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
+            onSetGrainDirection = onSetGrainDirection,
+            onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
             joineryConnectMode = joineryConnectMode,
             defaultJoineryTemplate = defaultJoineryTemplate,
             isChoolPeekActive = isChoolPeekActive,
@@ -632,6 +645,15 @@ internal fun UniversalGizmoModifierContent(
                         onResetPartColor(selectedPart.id)
                     }
                 )
+                if (supportsGrainDirection(selectedPart)) {
+                    GrainDirectionToggleCard(
+                        currentGrain = selectedPart.grainDirection,
+                        selectedPartsCount = effectiveSelectedIds.size.coerceAtLeast(1),
+                        onSelectGrain = { grain -> onSetGrainDirection(selectedPart.id, grain) },
+                        onApplyToAllSelected = onApplyGrainDirectionSelection,
+                        testTagPrefix = "gizmo_style_grain_toggle"
+                    )
+                }
             } else {
                 Text(
                     text = stringResource(R.string.tap_part_hint),
@@ -781,6 +803,8 @@ internal fun InspectCameraModifierContent(
     onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
     onUpdateEdgeBanding: (partId: String, spec: EdgeBandingSpec) -> Unit,
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
+    onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
+    onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
     onMirrorPartX: (partId: String) -> Unit,
     onToggleLockPart: (partId: String) -> Unit,
     onOpenMaterialLibrary: () -> Unit,
@@ -844,6 +868,8 @@ internal fun InspectCameraModifierContent(
         onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
         onUpdateEdgeBanding = onUpdateEdgeBanding,
         onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
+        onSetGrainDirection = onSetGrainDirection,
+        onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
         joineryConnectMode = uiState.joineryConnectMode,
         defaultJoineryTemplate = uiState.defaultJoineryTemplate,
         isChoolPeekActive = uiState.explodedFactor > 0.05f,

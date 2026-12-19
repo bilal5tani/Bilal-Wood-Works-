@@ -629,4 +629,77 @@
     <string name="gizmo_flip_sensitivity">فلپنگ حساسیت</string>
     <string name="gizmo_rotation_sensitivity">روٹیشن حساسیت</string>
     <string name="gizmo_scaling_sensitivity">اسکیلنگ حساسیت</string>
+
+    <!-- Delete & Restore Confirmations -->
+    <string name="delete_design_title">ڈیزائن حذف کریں؟</string>
+    <string name="delete_design_message">کیا آپ واقعی "%1$s" کو حذف کرنا چاہتے ہیں؟ یہ عمل واپس نہیں ہوسکتا۔</string>
+    <string name="delete_client_title">کلائنٹ حذف کریں؟</string>
+    <string name="delete_client_message">"%1$s" کو حذف کرنے سے اس کلائنٹ کے تمام آرڈرز اور ادائیگیاں بھی مستقل طور پر حذف ہوجائیں گی۔ جاری رکھیں؟</string>
+    <string name="restore_backup_title">بیک اپ بحال کریں؟</string>
+    <string name="restore_backup_message">یہ بیک اپ بحال کرنے سے آپ کے تمام موجودہ کلائنٹس، آرڈرز، ڈیزائن، کوٹیشنز، ادائیگیاں، ریٹس اور سیٹنگز تبدیل ہوجائیں گی۔ جاری رکھیں؟</string>
+    <string name="action_restore">بحال کریں</string>
+
+    <!-- Missing Rate Warning -->
+    <string name="missing_rates_warning_title">غائب یا صفر ریٹس</string>
+    <string name="missing_rates_warning_body">درج ذیل اشیاء کا ریٹ غائب یا صفر ہے اور ان کی قیمت درست شمار نہیں ہوئی: %1$s</string>
+
+    <!-- Localized UI Strings -->
+    <string name="restore_failed_msg">بیک اپ بحال نہ ہوسکا: %1$s</string>
+    <string name="rate_with_unit_label">ریٹ (%1$s / %2$s)</string>
+    <string name="rate_currency_label">ریٹ (%1$s)</string>
+    <string name="scratch_studio_numbered_title">اسکریچ اسٹوڈیو %1$d</string>
+
+    <!-- Organized 3D Viewer Settings Sections -->
+    <string name="settings_section_workspace">ورک اسپیس اور یونٹس</string>
+    <string name="settings_section_appearance">ظاہری شکل اور روشنی</string>
+    <string name="settings_section_guides">گائیڈز اور پیمائش</string>
+    <string name="settings_section_gizmos">گزمو اور حرکت</string>
+    <string name="settings_section_joinery">جوائنری اور چول</string>
+    <string name="viewer_settings_subtitle">ویو پورٹ تھیم، گائیڈز، گزمو اور جوائنری کی ترتیبات</string>
+    <string name="viewer_grid_spacing_short">گرڈ سائز</string>
+    <string name="viewer_snap_spacing_short">سنیپ سائز</string>
+
+    <!-- 3ds Max Style Camera View Menu -->
+    <string name="view_menu_projection">پروجیکشن</string>
+    <string name="view_menu_standard_views">معیاری اینگلز</string>
+    <string name="view_menu_home_iso">ہوم (آئسو)</string>
+    <string name="view_menu_perspective">پرسپیکٹیو</string>
+    <string name="view_menu_ortho_3d">3D آرتھو</string>
+    <string name="view_menu_top">اوپر (Top)</string>
+    <string name="view_menu_bottom">نیچے (Bottom)</string>
+    <string name="view_menu_front">سامنے (Front)</string>
+    <string name="view_menu_back">پیچھے (Back)</string>
+    <string name="view_menu_left">بائیں (Left)</string>
+    <string name="view_menu_right">دائیں (Right)</string>
+
+    <!-- Wood Grain Direction Toggle -->
+    <string name="grain_direction_cut_hint">شیٹ کٹنگ آپٹیمائزیشن میں ریشے کا رخ لاک رکھتا ہے</string>
+    <string name="grain_apply_multi_btn">%1$d منتخب حصوں پر لاگو کریں</string>
+    <string name="grain_auto_hint">زیادہ سے زیادہ بچت کے لیے 90° گھمانے کی اجازت دیتا ہے</string>
+
+    <!-- 2D Sheet Cutting Layout Diagram -->
+    <string name="sheet_grain_arrow_label">شیٹ ریشہ ←</string>
+    <string name="sheet_legend_grain_locked">ریشہ</string>
+    <string name="sheet_legend_rotated">گھمایا ہوا</string>
+    <string name="sheet_legend_cut">کٹ چکا</string>
+    <string name="sheet_legend_offcut">بچا پیس</string>
+    <string name="sheet_legend_trim">کنارا ٹرم</string>
+    <string name="sheet_offcut_tag">بچت</string>
+
+    <!-- Smart Connect Joinery Dialog & Tenon Dimensions -->
+    <string name="chool_dialog_section_template">1. جوائنٹ ٹیمپلیٹ</string>
+    <string name="chool_dialog_section_direction">2. جوائنٹ کا رخ</string>
+    <string name="chool_dialog_section_tenon_dims">3. چول (Tenon) کا سائز</string>
+    <string name="chool_dialog_role_tenon">چول (Tenon)</string>
+    <string name="chool_dialog_role_mortise">سال / سوراخ (Mortise)</string>
+    <string name="chool_dialog_plain_butt_desc">بغیر چول اور سوراخ کے سیدھا جوڑ</string>
+    <string name="chool_tenon_depth">گہرائی (لمبائی)</string>
+    <string name="chool_tenon_width">چوڑائی</string>
+    <string name="chool_tenon_thickness">موٹائی</string>
+    <string name="chool_tenon_dims_hint">اپنا سائز دینے سے 3D جوائنٹ، زوم پِل اور کٹنگ اپڈیٹ ہوتی ہے</string>
+    <string name="chool_reset_auto_dims">آٹو ری سیٹ</string>
+    <string name="chool_custom_dims_badge">کسٹم</string>
+    <string name="chool_auto_dims_badge">آٹو</string>
+    <string name="chool_apply_joint_btn">جوائنٹ لگائیں</string>
+    <string name="chool_edit_dims_hint">حد: %1$s – %2$s</string>
 </resources>

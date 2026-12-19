@@ -61,6 +61,7 @@ fun SettingsScreen(
 
     val backupSuccessMsg = stringResource(R.string.backup_success)
     val restoreSuccessMsg = stringResource(R.string.restore_success)
+    val restoreFailedTemplate = stringResource(R.string.restore_failed_msg)
 
     var shopName by remember(settings.shopName) { mutableStateOf(settings.shopName) }
     var shopPhone by remember(settings.shopPhone) { mutableStateOf(settings.shopPhone) }
@@ -69,6 +70,7 @@ fun SettingsScreen(
     var terms by remember(settings.defaultTerms) { mutableStateOf(settings.defaultTerms) }
     var editingRate by remember { mutableStateOf<MaterialRateEntity?>(null) }
     var showAddRateDialog by remember { mutableStateOf(false) }
+    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -110,10 +112,7 @@ fun SettingsScreen(
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 }
                 if (json != null) {
-                    val res = viewModel.importBackup(json)
-                    snackbarHostState.showSnackbar(
-                        if (res.isSuccess) restoreSuccessMsg else "Restore failed: ${res.exceptionOrNull()?.message}"
-                    )
+                    pendingRestoreJson = json
                 }
             }
         }
@@ -243,17 +242,17 @@ fun SettingsScreen(
             // Shop Rules Editor
             item {
                 shopRules.firstOrNull()?.let { rule ->
-                    var maxDoor by remember(rule.maxDoorWidthMm) { mutableStateOf(rule.maxDoorWidthMm.roundToInt().toString()) }
-                    var maxShelf by remember(rule.maxShelfSpanMm) { mutableStateOf(rule.maxShelfSpanMm.roundToInt().toString()) }
-                    var kerf by remember(rule.sawKerfMm) { mutableStateOf(rule.sawKerfMm.toString()) }
-                    var trim by remember(rule.edgeTrimMm) { mutableStateOf(rule.edgeTrimMm.toString()) }
+                    var maxDoor by remember(rule.maxDoorWidthMm) { mutableStateOf(formatSettingDecimal(rule.maxDoorWidthMm)) }
+                    var maxShelf by remember(rule.maxShelfSpanMm) { mutableStateOf(formatSettingDecimal(rule.maxShelfSpanMm)) }
+                    var kerf by remember(rule.sawKerfMm) { mutableStateOf(formatSettingDecimal(rule.sawKerfMm)) }
+                    var trim by remember(rule.edgeTrimMm) { mutableStateOf(formatSettingDecimal(rule.edgeTrimMm)) }
 
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(stringResource(R.string.shop_rules_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(value = maxDoor, onValueChange = { maxDoor = it }, label = { Text(stringResource(R.string.max_door_width_label) + " (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                                OutlinedTextField(value = maxShelf, onValueChange = { maxShelf = it }, label = { Text(stringResource(R.string.max_shelf_span_label) + " (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = maxDoor, onValueChange = { maxDoor = it }, label = { Text(stringResource(R.string.max_door_width_label) + " (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = maxShelf, onValueChange = { maxShelf = it }, label = { Text(stringResource(R.string.max_shelf_span_label) + " (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(value = kerf, onValueChange = { kerf = it }, label = { Text(stringResource(R.string.saw_kerf_label) + " (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
@@ -388,7 +387,7 @@ fun SettingsScreen(
                                 }
                             }
                             Text(
-                                "${rate.category.name} • ${settings.currencySymbol} ${rate.rate.roundToInt()} / ${rate.unit}",
+                                "${rate.category.name} • ${settings.currencySymbol} ${formatSettingDecimal(rate.rate)} / ${rate.unit}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -406,8 +405,8 @@ fun SettingsScreen(
     }
 
     editingRate?.let { rate ->
-        var rateStr by remember(rate.id) { mutableStateOf(rate.rate.roundToInt().toString()) }
-        var wastageStr by remember(rate.id) { mutableStateOf(rate.wastagePercent.roundToInt().toString()) }
+        var rateStr by remember(rate.id) { mutableStateOf(formatSettingDecimal(rate.rate)) }
+        var wastageStr by remember(rate.id) { mutableStateOf(formatSettingDecimal(rate.wastagePercent)) }
         var colorHex by remember(rate.id) { mutableLongStateOf(rate.colorHex) }
         val factoryHex = MaterialColorCatalog.factoryDefaultHex(rate.id, rate.category)
         AlertDialog(
@@ -421,8 +420,8 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = rateStr,
                         onValueChange = { rateStr = it },
-                        label = { Text("Rate (${settings.currencySymbol} / ${rate.unit})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        label = { Text(stringResource(R.string.rate_with_unit_label, settings.currencySymbol, rate.unit)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true
                     )
                     if (rate.category == MaterialCategory.SOLID_WOOD) {
@@ -430,7 +429,7 @@ fun SettingsScreen(
                             value = wastageStr,
                             onValueChange = { wastageStr = it },
                             label = { Text(stringResource(R.string.wastage_percent)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true
                         )
                     }
@@ -498,7 +497,7 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    OutlinedTextField(value = rateStr, onValueChange = { rateStr = it }, label = { Text("Rate (${settings.currencySymbol})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(value = rateStr, onValueChange = { rateStr = it }, label = { Text(stringResource(R.string.rate_currency_label, settings.currencySymbol)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     OutlinedTextField(value = thickStr, onValueChange = { thickStr = it }, label = { Text("Default Thickness (mm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     HorizontalDivider()
                     val factoryHex = MaterialColorCatalog.factoryDefaultHex("custom", category)
@@ -536,4 +535,42 @@ fun SettingsScreen(
             }
         )
     }
+
+    pendingRestoreJson?.let { backupJson ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreJson = null },
+            title = { Text(stringResource(R.string.restore_backup_title)) },
+            text = { Text(stringResource(R.string.restore_backup_message)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingRestoreJson = null
+                        scope.launch {
+                            val res = viewModel.importBackup(backupJson)
+                            snackbarHostState.showSnackbar(
+                                if (res.isSuccess) restoreSuccessMsg
+                                else String.format(restoreFailedTemplate, res.exceptionOrNull()?.message.orEmpty())
+                            )
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(stringResource(R.string.action_restore))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreJson = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+}
+
+private fun formatSettingDecimal(value: Double): String {
+    return if (value % 1.0 == 0.0) value.toLong().toString()
+    else java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
 }

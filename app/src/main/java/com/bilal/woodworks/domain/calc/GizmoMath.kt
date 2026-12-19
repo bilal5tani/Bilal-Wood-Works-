@@ -264,6 +264,37 @@ object GizmoMath {
     }
 
     /**
+     * Resolves the reference world angle (in [0, 360)) for a multi-selected group of parts
+     * along a rotation axis so magnetic H/V (0°/90°/180°/270°) and 45° snapping align the
+     * actual world orientation of the group to the grid rather than only snapping the drag delta.
+     *
+     * Prefers the largest angular cluster (within 1.0° circular tolerance), breaking ties by
+     * picking the cluster containing the first selected part.
+     */
+    fun resolveGroupStartAngleDeg(anglesDeg: List<Double>): Double {
+        if (anglesDeg.isEmpty()) return 0.0
+        val normalized = anglesDeg.map(::normalizeAngle360)
+        if (normalized.size == 1) return normalized.first()
+
+        var bestAngle = normalized.first()
+        var bestCount = 0
+        for (candidate in normalized) {
+            var count = 0
+            for (other in normalized) {
+                val diff = abs(other - candidate)
+                if (diff <= 1.0 || diff >= 359.0) {
+                    count++
+                }
+            }
+            if (count > bestCount) {
+                bestCount = count
+                bestAngle = candidate
+            }
+        }
+        return bestAngle
+    }
+
+    /**
      * Applies light magnetic snapping to the item's ABSOLUTE world angle on the grid:
      * - Snaps to 0°/90°/180°/270° (Horizontal / Vertical alignment) within [cardinalMagnetDeg]
      * - Snaps to 45°/135°/225°/315° (Diagonal alignment) within [diagonalMagnetDeg]

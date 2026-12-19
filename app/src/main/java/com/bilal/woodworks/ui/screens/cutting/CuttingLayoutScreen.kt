@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,8 +29,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -475,6 +480,7 @@ private fun SheetDiagramCard(
 ) {
     val sheetBg = MaterialTheme.colorScheme.surfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
+    val onSurfaceVarColor = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer()
 
     val usageColor = when {
@@ -483,6 +489,15 @@ private fun SheetDiagramCard(
         else -> MaterialTheme.colorScheme.tertiary
     }
     val sheetDoneCount = sheet.placements.count { it.placementKey in completedKeys }
+    val sheetLengthLabel = UnitConverter.format(sheet.sheetLengthMm, uiState.activeUnit)
+    val sheetWidthLabel = UnitConverter.format(sheet.sheetWidthMm, uiState.activeUnit)
+    val offcutTag = stringResource(R.string.sheet_offcut_tag)
+    val grainArrowLabel = stringResource(R.string.sheet_grain_arrow_label)
+
+    // Store board transform so tapping directly on the 2D canvas highlights the matching part row
+    var lastOriginX by remember { mutableFloatStateOf(0f) }
+    var lastOriginY by remember { mutableFloatStateOf(0f) }
+    var lastScale by remember { mutableFloatStateOf(1f) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -509,43 +524,244 @@ private fun SheetDiagramCard(
             }
         }
 
-        Box(
+        // Top grain-direction banner + outer sheet dimension pill
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+            ) {
+                Text(
+                    text = grainArrowLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+            Text(
+                text = "$sheetLengthLabel × $sheetWidthLabel",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio((sheet.sheetLengthMm / sheet.sheetWidthMm).toFloat().coerceIn(1.2f, 2.5f))
-                .clip(RoundedCornerShape(8.dp))
+                .aspectRatio((sheet.sheetLengthMm / sheet.sheetWidthMm).toFloat().coerceIn(1.3f, 2.2f))
+                .testTag("sheet_diagram_canvas_${sheet.sheetNumber}")
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val scale = minOf(size.width / sheet.sheetLengthMm.toFloat(), size.height / sheet.sheetWidthMm.toFloat())
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(sheet.placements) {
+                        detectTapGestures { tap ->
+                            val hit = sheet.placements.firstOrNull { p ->
+                                val px = lastOriginX + p.xMm.toFloat() * lastScale
+                                val py = lastOriginY + p.yMm.toFloat() * lastScale
+                                val pw = p.placedLengthMm.toFloat() * lastScale
+                                val ph = p.placedWidthMm.toFloat() * lastScale
+                                tap.x in px..(px + pw) && tap.y in py..(py + ph)
+                            }
+                            if (hit != null) onHighlight(hit.placementKey)
+                        }
+                    }
+            ) {
+                val padLeft = 10.dp.toPx()
+                val padRight = 38.dp.toPx()
+                val padTop = 22.dp.toPx()
+                val padBottom = 10.dp.toPx()
+
+                val availW = (size.width - padLeft - padRight).coerceAtLeast(40f)
+                val availH = (size.height - padTop - padBottom).coerceAtLeast(40f)
+                val scale = minOf(
+                    availW / sheet.sheetLengthMm.toFloat(),
+                    availH / sheet.sheetWidthMm.toFloat()
+                )
                 val drawW = sheet.sheetLengthMm.toFloat() * scale
                 val drawH = sheet.sheetWidthMm.toFloat() * scale
+                val originX = padLeft + (availW - drawW) * 0.5f
+                val originY = padTop + (availH - drawH) * 0.5f
 
-                drawRect(color = sheetBg, size = Size(drawW, drawH))
-                // Subtle sheet grain guide lines running lengthwise along 8 ft sheet X-axis
-                var grainY = 18f
-                while (grainY < drawH - 6f) {
-                    drawLine(
-                        color = primaryColor.copy(alpha = 0.08f),
-                        start = Offset(4f, grainY),
-                        end = Offset(drawW - 4f, grainY),
-                        strokeWidth = 1f
+                lastOriginX = originX
+                lastOriginY = originY
+                lastScale = scale
+
+                // Outer Length ruler above sheet
+                val rulerY = originY - 10.dp.toPx()
+                drawLine(
+                    color = onSurfaceVarColor.copy(alpha = 0.65f),
+                    start = Offset(originX, rulerY),
+                    end = Offset(originX + drawW, rulerY),
+                    strokeWidth = 1.4f
+                )
+                drawLine(
+                    color = onSurfaceVarColor.copy(alpha = 0.65f),
+                    start = Offset(originX, rulerY - 4f),
+                    end = Offset(originX, originY - 2f),
+                    strokeWidth = 1.2f
+                )
+                drawLine(
+                    color = onSurfaceVarColor.copy(alpha = 0.65f),
+                    start = Offset(originX + drawW, rulerY - 4f),
+                    end = Offset(originX + drawW, originY - 2f),
+                    strokeWidth = 1.2f
+                )
+                val topDimMeasured = textMeasurer.measure(
+                    text = AnnotatedString(sheetLengthLabel),
+                    style = TextStyle(
+                        color = onSurfaceVarColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    grainY += 22f
-                }
-                drawRect(color = primaryColor, size = Size(drawW, drawH), style = Stroke(width = 3f))
-
-                // Trim margin guide
-                val trimPx = sheet.edgeTrimMm.toFloat() * scale
+                )
+                val topLabelX = originX + (drawW - topDimMeasured.size.width) * 0.5f
                 drawRect(
-                    color = primaryColor.copy(alpha = 0.35f),
-                    topLeft = Offset(trimPx, trimPx),
-                    size = Size((drawW - 2 * trimPx).coerceAtLeast(1f), (drawH - 2 * trimPx).coerceAtLeast(1f)),
-                    style = Stroke(width = 1.5f)
+                    color = sheetBg.copy(alpha = 0.85f),
+                    topLeft = Offset(topLabelX - 4f, rulerY - topDimMeasured.size.height * 0.5f),
+                    size = Size(topDimMeasured.size.width + 8f, topDimMeasured.size.height.toFloat())
+                )
+                drawText(
+                    topDimMeasured,
+                    topLeft = Offset(topLabelX, rulerY - topDimMeasured.size.height * 0.5f)
                 )
 
+                // Outer Width ruler on right edge
+                val rulerX = originX + drawW + 8.dp.toPx()
+                drawLine(
+                    color = onSurfaceVarColor.copy(alpha = 0.65f),
+                    start = Offset(rulerX, originY),
+                    end = Offset(rulerX, originY + drawH),
+                    strokeWidth = 1.4f
+                )
+                drawLine(
+                    color = onSurfaceVarColor.copy(alpha = 0.65f),
+                    start = Offset(originX + drawW + 2f, originY),
+                    end = Offset(rulerX + 4f, originY),
+                    strokeWidth = 1.2f
+                )
+                drawLine(
+                    color = onSurfaceVarColor.copy(alpha = 0.65f),
+                    start = Offset(originX + drawW + 2f, originY + drawH),
+                    end = Offset(rulerX + 4f, originY + drawH),
+                    strokeWidth = 1.2f
+                )
+                val sideDimMeasured = textMeasurer.measure(
+                    text = AnnotatedString(sheetWidthLabel),
+                    style = TextStyle(
+                        color = onSurfaceVarColor,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                )
+                drawText(
+                    sideDimMeasured,
+                    topLeft = Offset(
+                        (rulerX + 4.dp.toPx()).coerceAtMost(size.width - sideDimMeasured.size.width - 1f),
+                        originY + (drawH - sideDimMeasured.size.height) * 0.5f
+                    )
+                )
+
+                // Sheet base fill
+                drawRect(
+                    color = sheetBg,
+                    topLeft = Offset(originX, originY),
+                    size = Size(drawW, drawH)
+                )
+
+                // Subtle lengthwise sheet grain guide lines + small directional arrow
+                var grainY = originY + 14f
+                while (grainY < originY + drawH - 6f) {
+                    drawLine(
+                        color = primaryColor.copy(alpha = 0.09f),
+                        start = Offset(originX + 4f, grainY),
+                        end = Offset(originX + drawW - 4f, grainY),
+                        strokeWidth = 1f
+                    )
+                    grainY += 18f
+                }
+
+                // Hatched usable offcut rectangles (real leftover zones from guillotine packer)
+                val dashedEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+                sheet.offcutRects.forEach { off ->
+                    val ox = originX + off.xMm.toFloat() * scale
+                    val oy = originY + off.yMm.toFloat() * scale
+                    val ow = off.lengthMm.toFloat() * scale
+                    val oh = off.widthMm.toFloat() * scale
+                    if (ow > 8f && oh > 8f) {
+                        drawRect(
+                            color = Color(0xFF64748B).copy(alpha = 0.12f),
+                            topLeft = Offset(ox, oy),
+                            size = Size(ow, oh)
+                        )
+                        clipRect(left = ox, top = oy, right = ox + ow, bottom = oy + oh) {
+                            val step = 12f
+                            var hx = ox - oh
+                            while (hx < ox + ow + oh) {
+                                drawLine(
+                                    color = Color(0xFF64748B).copy(alpha = 0.24f),
+                                    start = Offset(hx, oy + oh),
+                                    end = Offset(hx + oh, oy),
+                                    strokeWidth = 1.1f
+                                )
+                                hx += step
+                            }
+                        }
+                        drawRect(
+                            color = Color(0xFF64748B).copy(alpha = 0.45f),
+                            topLeft = Offset(ox, oy),
+                            size = Size(ow, oh),
+                            style = Stroke(width = 1.2f, pathEffect = dashedEffect)
+                        )
+                        if (ow > 64f && oh > 28f) {
+                            val offLabel = "$offcutTag\n${UnitConverter.format(off.lengthMm, uiState.activeUnit)} × ${UnitConverter.format(off.widthMm, uiState.activeUnit)}"
+                            val offMeasured = textMeasurer.measure(
+                                text = AnnotatedString(offLabel),
+                                style = TextStyle(
+                                    color = onSurfaceVarColor.copy(alpha = 0.85f),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            )
+                            clipRect(left = ox + 2f, top = oy + 2f, right = ox + ow - 2f, bottom = oy + oh - 2f) {
+                                drawText(
+                                    offMeasured,
+                                    topLeft = Offset(
+                                        ox + (ow - offMeasured.size.width) * 0.5f,
+                                        oy + (oh - offMeasured.size.height) * 0.5f
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Dashed edge-trim margin guide
+                val trimPx = sheet.edgeTrimMm.toFloat() * scale
+                if (trimPx > 0.5f) {
+                    drawRect(
+                        color = primaryColor.copy(alpha = 0.45f),
+                        topLeft = Offset(originX + trimPx, originY + trimPx),
+                        size = Size((drawW - 2 * trimPx).coerceAtLeast(1f), (drawH - 2 * trimPx).coerceAtLeast(1f)),
+                        style = Stroke(width = 1.3f, pathEffect = dashedEffect)
+                    )
+                }
+
+                // Placed panels
                 sheet.placements.forEachIndexed { idx, p ->
-                    val px = p.xMm.toFloat() * scale
-                    val py = p.yMm.toFloat() * scale
+                    val px = originX + p.xMm.toFloat() * scale
+                    val py = originY + p.yMm.toFloat() * scale
                     val pw = p.placedLengthMm.toFloat() * scale
                     val ph = p.placedWidthMm.toFloat() * scale
                     val isCut = p.placementKey in completedKeys
@@ -554,24 +770,45 @@ private fun SheetDiagramCard(
 
                     // Base part color fill
                     drawRect(
-                        color = if (isCut) Color(0xFF16A34A).copy(alpha = 0.35f) else baseColor.copy(alpha = 0.78f),
+                        color = if (isCut) Color(0xFF16A34A).copy(alpha = 0.36f) else baseColor.copy(alpha = 0.84f),
                         topLeft = Offset(px, py),
                         size = Size(pw, ph)
                     )
 
-                    // Wood grain lines along sheet X-axis when grain direction is locked
-                    if (p.grainDirection != GrainDirection.NONE && ph > 14f && pw > 18f) {
+                    // Grain direction lines aligned horizontally with the 8 ft sheet X-axis for locked parts
+                    if (p.grainDirection != GrainDirection.NONE && ph > 12f && pw > 16f) {
                         clipRect(left = px + 2f, top = py + 2f, right = px + pw - 2f, bottom = py + ph - 2f) {
-                            var gy = py + 9f
-                            val grainColor = if (isCut) Color(0xFF14532D).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.24f)
-                            while (gy < py + ph - 4f) {
+                            var gy = py + 7f
+                            val grainColor = if (isCut) Color(0xFF14532D).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.26f)
+                            while (gy < py + ph - 3f) {
                                 drawLine(
                                     color = grainColor,
                                     start = Offset(px + 3f, gy),
                                     end = Offset(px + pw - 3f, gy),
                                     strokeWidth = 1.2f
                                 )
-                                gy += 11f
+                                gy += 10f
+                            }
+                            // Small directional grain arrow near top edge of locked panels
+                            if (pw > 40f && ph > 22f) {
+                                val ay = py + 6f
+                                val axStart = px + 6f
+                                val axEnd = (px + 24f).coerceAtMost(px + pw - 6f)
+                                val arrowColor = if (isCut) Color(0xFF14532D).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.65f)
+                                drawLine(
+                                    color = arrowColor,
+                                    start = Offset(axStart, ay),
+                                    end = Offset(axEnd, ay),
+                                    strokeWidth = 1.4f,
+                                    cap = StrokeCap.Round
+                                )
+                                val tip = Path().apply {
+                                    moveTo(axEnd, ay)
+                                    lineTo(axEnd - 4f, ay - 2.6f)
+                                    lineTo(axEnd - 4f, ay + 2.6f)
+                                    close()
+                                }
+                                drawPath(tip, color = arrowColor)
                             }
                         }
                     }
@@ -579,50 +816,52 @@ private fun SheetDiagramCard(
                     // Diagonal cut-done hatch overlay for cut pieces
                     if (isCut) {
                         clipRect(left = px, top = py, right = px + pw, bottom = py + ph) {
-                            val step = 18f
+                            val step = 16f
                             var hx = px - ph
                             while (hx < px + pw + ph) {
                                 drawLine(
-                                    color = Color(0xFF14532D).copy(alpha = 0.45f),
+                                    color = Color(0xFF14532D).copy(alpha = 0.40f),
                                     start = Offset(hx, py + ph),
                                     end = Offset(hx + ph, py),
-                                    strokeWidth = 2f
+                                    strokeWidth = 1.8f
                                 )
                                 hx += step
                             }
                         }
                     }
 
-                    // Crisp outline (highlighted amber/white glow if selected)
+                    // Crisp outline (highlighted dark ring if selected)
                     drawRect(
                         color = when {
                             isHighlighted -> Color(0xFF111827)
                             isCut -> Color(0xFF15803D)
-                            else -> Color(0xFF1F2937)
+                            else -> Color(0xFF1F2937).copy(alpha = 0.85f)
                         },
                         topLeft = Offset(px, py),
                         size = Size(pw, ph),
-                        style = Stroke(width = if (isHighlighted) 5f else 2f)
+                        style = Stroke(width = if (isHighlighted) 5f else 1.8f)
                     )
 
-                    // Label (#index + optional rotated icon + check mark) inside piece if wide enough
-                    if (pw > 26f && ph > 18f) {
+                    // Label (#index + optional rotated icon + check mark + L×W dimensions when room permits)
+                    if (pw > 24f && ph > 16f) {
                         val badge = buildString {
                             append("#${idx + 1}")
                             if (p.rotated) append(" ↻")
                             if (isCut) append(" ✓")
                         }
-                        val labelText = if (pw > 95f && ph > 36f) {
-                            "$badge ${p.partName.take(14)}"
-                        } else {
-                            badge
+                        val dimStr = "${UnitConverter.format(p.placedLengthMm, uiState.activeUnit)} × ${UnitConverter.format(p.placedWidthMm, uiState.activeUnit)}"
+                        val labelText = when {
+                            pw > 102f && ph > 44f -> "$badge ${p.partName.take(12)}\n$dimStr"
+                            pw > 78f && ph > 34f -> "$badge\n$dimStr"
+                            else -> badge
                         }
                         val measured = textMeasurer.measure(
                             text = AnnotatedString(labelText),
                             style = TextStyle(
                                 color = if (isCut) Color(0xFF052E16) else Color.White,
-                                fontSize = if (pw > 70f) 10.sp else 8.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = if (pw > 78f) 9.sp else 7.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 11.sp
                             )
                         )
                         val tx = px + ((pw - measured.size.width) / 2f).coerceAtLeast(2f)
@@ -632,7 +871,55 @@ private fun SheetDiagramCard(
                         }
                     }
                 }
+
+                // Crisp outer sheet boundary drawn last so corners stay sharp
+                drawRect(
+                    color = primaryColor,
+                    topLeft = Offset(originX, originY),
+                    size = Size(drawW, drawH),
+                    style = Stroke(width = 2.6f)
+                )
             }
+        }
+
+        // Compact visual legend row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DiagramLegendItem(
+                label = stringResource(R.string.sheet_legend_grain_locked),
+                swatchColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                isDashed = false,
+                symbol = "→"
+            )
+            DiagramLegendItem(
+                label = stringResource(R.string.sheet_legend_rotated),
+                swatchColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.75f),
+                isDashed = false,
+                symbol = "↻"
+            )
+            DiagramLegendItem(
+                label = stringResource(R.string.sheet_legend_cut),
+                swatchColor = Color(0xFF16A34A).copy(alpha = 0.45f),
+                isDashed = false,
+                symbol = "✓"
+            )
+            DiagramLegendItem(
+                label = stringResource(R.string.sheet_legend_offcut),
+                swatchColor = Color(0xFF64748B).copy(alpha = 0.25f),
+                isDashed = true,
+                symbol = null
+            )
+            DiagramLegendItem(
+                label = stringResource(R.string.sheet_legend_trim),
+                swatchColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                isDashed = true,
+                symbol = null
+            )
         }
 
         // Color-matched interactive cut checklist rows
@@ -904,6 +1191,54 @@ private fun PartGrainToggleRow(
                 )
             },
             modifier = Modifier.testTag("cut_grain_auto_${part.id}")
+        )
+    }
+}
+
+@Composable
+private fun DiagramLegendItem(
+    label: String,
+    swatchColor: Color,
+    isDashed: Boolean,
+    symbol: String?
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(14.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(swatchColor)
+                .then(
+                    if (isDashed) {
+                        Modifier.border(
+                            1.dp,
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            RoundedCornerShape(3.dp)
+                        )
+                    } else Modifier
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (symbol != null) {
+                Text(
+                    text = symbol,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = Color.White
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

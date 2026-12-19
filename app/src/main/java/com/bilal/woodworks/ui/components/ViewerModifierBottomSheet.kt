@@ -21,6 +21,7 @@ import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.calc.TouchJoinCandidate
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.EdgeBandingSpec
+import com.bilal.woodworks.domain.model.GrainDirection
 import com.bilal.woodworks.domain.model.SnapTarget
 import com.bilal.woodworks.domain.model.StudioArrayAxis
 import com.bilal.woodworks.domain.model.WoodPart
@@ -54,6 +55,8 @@ fun ViewerModifierBottomSheet(
     onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
     onUpdateEdgeBanding: (partId: String, spec: EdgeBandingSpec) -> Unit,
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
+    onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
+    onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
     onMirrorPartX: (partId: String) -> Unit,
     onToggleLockPart: (partId: String) -> Unit,
     onToggleAdditiveMarquee: () -> Unit,
@@ -139,6 +142,17 @@ fun ViewerModifierBottomSheet(
                         )
                     }
                     IconButton(
+                        onClick = onOpenHardwareCatalog,
+                        modifier = Modifier.testTag("viewer_modifier_hardware_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Build,
+                            contentDescription = stringResource(R.string.hardware_catalog_title),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
                         onClick = onClose,
                         modifier = Modifier.testTag("viewer_modifier_close_btn")
                     ) {
@@ -196,6 +210,8 @@ fun ViewerModifierBottomSheet(
                         onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
                         onUpdateEdgeBanding = onUpdateEdgeBanding,
                         onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
+                        onSetGrainDirection = onSetGrainDirection,
+                        onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
                         joineryConnectMode = uiState.joineryConnectMode,
                         defaultJoineryTemplate = uiState.defaultJoineryTemplate,
                         isChoolPeekActive = uiState.explodedFactor > 0.05f,
@@ -236,6 +252,8 @@ fun ViewerModifierBottomSheet(
                         onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
                         onUpdateEdgeBanding = onUpdateEdgeBanding,
                         onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
+                        onSetGrainDirection = onSetGrainDirection,
+                        onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
                         onMirrorPartX = onMirrorPartX,
                         onToggleLockPart = onToggleLockPart,
                         joineryConnectMode = uiState.joineryConnectMode,
@@ -279,6 +297,8 @@ fun ViewerModifierBottomSheet(
                         onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
                         onUpdateEdgeBanding = onUpdateEdgeBanding,
                         onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
+                        onSetGrainDirection = onSetGrainDirection,
+                        onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
                         onMirrorPartX = onMirrorPartX,
                         onToggleLockPart = onToggleLockPart,
                         onOpenMaterialLibrary = onOpenMaterialLibrary,
@@ -287,6 +307,41 @@ fun ViewerModifierBottomSheet(
                         onSwapChoolJoint = onSwapChoolJoint,
                         onSetPlainButtChool = onSetPlainButtChool,
                         onOpenChoolSetupDialog = onOpenChoolSetupDialog
+                    )
+                }
+
+                // Consistent Joinery section across Move, Rotate, Scale, All-in-One, Multi-Select & Inspect modes
+                if (effectiveSelectedIds.size == 2) {
+                    val pairParts = effectiveSelectedIds.mapNotNull { id ->
+                        design.parts.firstOrNull { it.id == id }
+                    }
+                    if (pairParts.size == 2) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                        MultiSelectPairJoineryCard(
+                            design = design,
+                            partA = pairParts[0],
+                            partB = pairParts[1],
+                            joineryConnectMode = uiState.joineryConnectMode,
+                            defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                            isPeekActive = uiState.explodedFactor > 0.05f,
+                            onTogglePeek = onToggleChoolPeek,
+                            onSwapJoint = onSwapChoolJoint,
+                            onSetPlainButt = onSetPlainButtChool,
+                            onOpenSetupDialog = onOpenChoolSetupDialog
+                        )
+                    }
+                } else if (effectiveSelectedIds.size <= 1 && selectedPart != null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    SelectedPartChoolJoineryCard(
+                        design = design,
+                        selectedPart = selectedPart,
+                        joineryConnectMode = uiState.joineryConnectMode,
+                        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        isPeekActive = uiState.explodedFactor > 0.05f,
+                        onTogglePeek = onToggleChoolPeek,
+                        onSwapJoint = onSwapChoolJoint,
+                        onSetPlainButt = onSetPlainButtChool,
+                        onOpenSetupDialog = onOpenChoolSetupDialog
                     )
                 }
             }

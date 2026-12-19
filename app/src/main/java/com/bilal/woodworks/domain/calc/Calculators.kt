@@ -89,7 +89,8 @@ data class CostBreakdown(
     val profitPercent: Double,
     val profitAmount: Double,
     val discountAmount: Double,
-    val finalTotal: Double
+    val finalTotal: Double,
+    val missingRateNames: List<String> = emptyList()
 )
 
 object SolidWoodCalculator {
@@ -439,19 +440,30 @@ object CostCalculator {
         rates: Map<String, MaterialRateInfo>,
         cuttingResult: CuttingOptimizationResult
     ): CostBreakdown {
+        val missingRateNames = LinkedHashSet<String>()
+
         val solidWoodLines = SolidWoodCalculator.summarizeSolidWood(
             parts = design.parts,
             rates = rates,
             wastageOverrides = design.costSettings.solidWoodWastageOverrides
         )
+        solidWoodLines.forEach { line ->
+            if (line.billableCft > 0.0 && line.ratePerCft <= 0.0) {
+                missingRateNames.add(line.materialName)
+            }
+        }
 
         // Whole sheets charged directly from optimizer (never add sheet wastage twice!)
         val sheetLines = cuttingResult.groups.map { group ->
             val rateInfo = rates[group.materialId]
             val ratePerSheet = rateInfo?.rate ?: 0.0
+            val materialName = rateInfo?.name ?: group.materialId
+            if (group.totalSheets > 0 && ratePerSheet <= 0.0) {
+                missingRateNames.add(materialName)
+            }
             SheetLineItem(
                 materialId = group.materialId,
-                materialName = rateInfo?.name ?: group.materialId,
+                materialName = materialName,
                 thicknessMm = group.thicknessMm,
                 sheetsRequired = group.totalSheets,
                 leftoverSqFt = UnitConverter.mmToSqFt(group.totalLeftoverAreaSqMm),
@@ -470,9 +482,13 @@ object CostCalculator {
                 val wastage = design.costSettings.solidWoodWastageOverrides[matId] ?: rateInfo?.wastagePercent ?: 5.0
                 val billable = netRft * (1.0 + wastage / 100.0)
                 val unitRate = rateInfo?.rate ?: 0.0
+                val materialName = rateInfo?.name ?: matId
+                if (billable > 0.0 && unitRate <= 0.0) {
+                    missingRateNames.add(materialName)
+                }
                 TrimLineItem(
                     materialId = matId,
-                    materialName = rateInfo?.name ?: matId,
+                    materialName = materialName,
                     netRft = netRft,
                     wastagePercent = wastage,
                     billableRft = billable,
@@ -482,6 +498,11 @@ object CostCalculator {
             }
 
         val edgeBandingLines = EdgeBandingCalculator.summarizeEdgeBanding(design.parts, rates)
+        edgeBandingLines.forEach { ebLine ->
+            if (ebLine.linearMeters > 0.0 && ebLine.ratePerMeter <= 0.0) {
+                missingRateNames.add(ebLine.materialName)
+            }
+        }
         val edgeMeters = edgeBandingLines.sumOf { it.linearMeters }
         val edgeRft = edgeBandingLines.sumOf { it.runningFeet }
         val edgeCost = edgeBandingLines.sumOf { it.cost }
@@ -493,6 +514,9 @@ object CostCalculator {
                 dbRate
             } else {
                 HardwareJoineryCatalog.defaultRateForHardwareItemId(item.id) ?: dbRate ?: 0.0
+            }
+            if (item.quantity > 0 && rate <= 0.0) {
+                missingRateNames.add(item.name)
             }
             HardwareLineItem(item = item, unitRate = rate, cost = item.quantity * rate)
         }
@@ -507,13 +531,21 @@ object CostCalculator {
             }
             .sumOf { part ->
                 val sqFt = UnitConverter.mmToSqFt(part.areaSqMm)
-                val rate = rates[part.materialId]?.rate ?: 0.0
+                val rateInfo = rates[part.materialId]
+                val rate = rateInfo?.rate ?: 0.0
+                if (sqFt > 0.0 && rate <= 0.0) {
+                    missingRateNames.add(rateInfo?.name ?: part.materialId)
+                }
                 sqFt * rate
             }
 
         val finishingSqFt = if (design.finishingSpec.finishType == FinishType.NONE) 0.0
         else FinishingCalculator.calculateFinishingSqFt(design.parts, design.finishingSpec.areaMultiplier)
-        val finishingRate = rates[design.finishingSpec.rateId]?.rate ?: 0.0
+        val finishingRateInfo = rates[design.finishingSpec.rateId]
+        val finishingRate = finishingRateInfo?.rate ?: 0.0
+        if (design.finishingSpec.finishType != FinishType.NONE && finishingSqFt > 0.0 && finishingRate <= 0.0) {
+            missingRateNames.add(finishingRateInfo?.name ?: design.finishingSpec.rateId)
+        }
         val finishingCost = finishingSqFt * finishingRate
 
         val totalPartAreaSqFt = UnitConverter.mmToSqFt(design.parts.sumOf { it.areaSqMm })
@@ -563,7 +595,8 @@ object CostCalculator {
             profitPercent = settings.profitPercent,
             profitAmount = profitAmount,
             discountAmount = settings.discountAmount,
-            finalTotal = finalTotal
+            finalTotal = finalTotal,
+            missingRateNames = missingRateNames.toList()
         )
     }
 }

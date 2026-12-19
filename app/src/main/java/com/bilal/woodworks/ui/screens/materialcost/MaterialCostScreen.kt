@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -78,6 +79,41 @@ fun MaterialCostScreen(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (cost.missingRateNames.isNotEmpty()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth().testTag("missing_rates_warning_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.missing_rates_warning_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.missing_rates_warning_body,
+                                    cost.missingRateNames.joinToString(", ")
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+            }
+
             // Solid Wood Section
             if (cost.solidWoodLines.isNotEmpty()) {
                 SectionCard(title = stringResource(R.string.solid_wood_section)) {
@@ -96,7 +132,7 @@ fun MaterialCostScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             var wastText by remember(line.materialId, line.wastagePercent) {
-                                mutableStateOf(line.wastagePercent.roundToInt().toString())
+                                mutableStateOf(formatCostDecimal(line.wastagePercent))
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
@@ -110,7 +146,7 @@ fun MaterialCostScreen(
                                         }
                                     },
                                     label = { Text(stringResource(R.string.wastage_percent)) },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
                                     modifier = Modifier.width(130.dp)
                                 )
@@ -484,7 +520,7 @@ private fun NumericCostField(
     onValueChange: (Double) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var text by remember(value) { mutableStateOf(if (value == 0.0) "0" else value.roundToInt().toString()) }
+    var text by remember(value) { mutableStateOf(formatCostDecimal(value)) }
     OutlinedTextField(
         value = text,
         onValueChange = {
@@ -492,8 +528,13 @@ private fun NumericCostField(
             it.toDoubleOrNull()?.let(onValueChange)
         },
         label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
         modifier = modifier
     )
+}
+
+private fun formatCostDecimal(value: Double): String {
+    return if (value % 1.0 == 0.0) value.toLong().toString()
+    else java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
 }

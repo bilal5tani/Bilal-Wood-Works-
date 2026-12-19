@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.model.ProductType
 
@@ -40,7 +42,7 @@ class RoomConverters {
         ShopRuleEntity::class
     ],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 @TypeConverters(RoomConverters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -53,12 +55,23 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun shopRuleDao(): ShopRuleDao
 
     companion object {
+        // Future schema migrations go here and get registered in ALL_MIGRATIONS when version increments.
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Placeholder for future v1 -> v2 schema changes.
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = emptyArray()
+
         fun build(context: Context): AppDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
                 "woodcraft_3d.db"
-            ).build()
+            )
+                .addMigrations(*ALL_MIGRATIONS)
+                .build()
         }
     }
 }

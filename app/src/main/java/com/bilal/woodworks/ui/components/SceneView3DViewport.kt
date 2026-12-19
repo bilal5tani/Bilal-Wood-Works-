@@ -84,6 +84,7 @@ import com.bilal.woodworks.domain.calc.TapeMeasurement
 import com.bilal.woodworks.domain.calc.Vec3Mm
 import com.bilal.woodworks.domain.calc.ViewCubeBasis
 import com.bilal.woodworks.domain.calc.ViewCubeCameraPose
+import com.bilal.woodworks.domain.calc.ViewCubeFace
 import com.bilal.woodworks.domain.calc.ViewCubeMath
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.JoineryConnectMode
@@ -735,6 +736,63 @@ fun SceneView3DViewport(
         }
     }
 
+    fun snapToCameraView(
+        targetPose: ViewCubeCameraPose,
+        targetPerspectiveFov: Boolean,
+        resetTargetAndDist: Boolean = true
+    ) {
+        snapAnimJob?.cancel()
+        fovAnimJob?.cancel()
+        val startYaw = cameraManipulator.yawRad
+        val startPitch = cameraManipulator.pitchRad
+        val startRoll = cameraManipulator.rollRad
+        val startTarget = cameraManipulator.target
+        val startDist = cameraManipulator.distance
+        val startFov = activeFovDeg
+        val targetFov = if (targetPerspectiveFov) 52.0 else 22.0
+        usePerspectiveFov = targetPerspectiveFov
+
+        val goalTarget = Float3(0f, centerY, 0f)
+        val goalDist = if (resetTargetAndDist) {
+            if (targetPerspectiveFov) {
+                (maxDimM * 1.42f).coerceIn(0.30f, cameraManipulator.maxDist)
+            } else {
+                (maxDimM * 2.30f).coerceIn(0.40f, cameraManipulator.maxDist)
+            }
+        } else {
+            val startHalfTan = tan(Math.toRadians(startFov * 0.5))
+            val targetHalfTan = tan(Math.toRadians(targetFov * 0.5)).coerceAtLeast(1e-3)
+            (startDist * (startHalfTan / targetHalfTan).toFloat())
+                .coerceIn(cameraManipulator.minDist, cameraManipulator.maxDist)
+        }
+
+        snapAnimJob = snapScope.launch {
+            val anim = Animatable(0f)
+            anim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+            ) {
+                val t = value
+                val curFov = startFov + (targetFov - startFov) * t.toDouble()
+                activeFovDeg = curFov
+                cameraManipulator.yawRad = ViewCubeMath.lerpAngle(startYaw, targetPose.yawRad, t)
+                cameraManipulator.pitchRad = startPitch + (targetPose.pitchRad - startPitch) * t
+                cameraManipulator.rollRad = ViewCubeMath.lerpAngle(startRoll, targetPose.rollRad, t)
+                if (resetTargetAndDist) {
+                    cameraManipulator.target = Float3(
+                        startTarget.x + (goalTarget.x - startTarget.x) * t,
+                        startTarget.y + (goalTarget.y - startTarget.y) * t,
+                        startTarget.z + (goalTarget.z - startTarget.z) * t
+                    )
+                }
+                cameraManipulator.distance = startDist + (goalDist - startDist) * t
+                cameraNode.transform = cameraManipulator.getTransform()
+                applyProjectionFov(curFov, viewportSize.width, viewportSize.height)
+                projectedTick++
+            }
+        }
+    }
+
     // Sync camera presets & manual Reset View trigger
     LaunchedEffect(cameraPreset, resetCameraTrigger, design.id) {
         snapAnimJob?.cancel()
@@ -803,31 +861,28 @@ fun SceneView3DViewport(
         add(backLightNode)
     }
 
-    // Shared wireframe materials so we avoid allocating per-part wireframe materials unnecessarily
-    val wireSelectedMat = remember(materialLoader) {
-        materialLoader.createColorInstance(
-            color = Color(0xFFE8A33D),
-            metallic = 0f,
-            roughness = 0.9f,
-            reflectance = 0.1f
-        )
+    // Theme-balanced wireframe palette & cached Filament materials (zero leaks, instant theme switching)
+    val wirePalette = remember(viewportTheme) { wireframeThemePalette(viewportTheme) }
+    val wireMatsByTheme = remember(materialLoader) { mutableMapOf<ViewportTheme, WireframeMaterialSet>() }
+    val wireMats = remember(materialLoader, viewportTheme) {
+        wireMatsByTheme.getOrPut(viewportTheme) {
+            val p = wireframeThemePalette(viewportTheme)
+            WireframeMaterialSet(
+                selected = materialLoader.createColorInstance(p.selectedEdge, metallic = 0f, roughness = 0.9f, reflectance = 0.1f),
+                comp = materialLoader.createColorInstance(p.compEdge, metallic = 0f, roughness = 0.9f, reflectance = 0.1f),
+                default = materialLoader.createColorInstance(p.defaultEdge, metallic = 0f, roughness = 0.9f, reflectance = 0.1f),
+                choolSelected = materialLoader.createColorInstance(p.choolSelected, metallic = 0f, roughness = 0.9f, reflectance = 0.1f),
+                choolMortise = materialLoader.createColorInstance(p.choolMortise, metallic = 0f, roughness = 0.9f, reflectance = 0.1f),
+                choolHalfLap = materialLoader.createColorInstance(p.choolHalfLap, metallic = 0f, roughness = 0.9f, reflectance = 0.1f),
+                choolDovetail = materialLoader.createColorInstance(p.choolDovetail, metallic = 0f, roughness = 0.9f, reflectance = 0.1f),
+                choolDado = materialLoader.createColorInstance(p.choolDado, metallic = 0f, roughness = 0.9f, reflectance = 0.1f),
+                choolShoulder = materialLoader.createColorInstance(p.choolShoulder, metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
+            )
+        }
     }
-    val wireCompMat = remember(materialLoader) {
-        materialLoader.createColorInstance(
-            color = Color(0xFF0284C7),
-            metallic = 0f,
-            roughness = 0.9f,
-            reflectance = 0.1f
-        )
-    }
-    val wireDefaultMat = remember(materialLoader) {
-        materialLoader.createColorInstance(
-            color = Color(0xFF1F4E79),
-            metallic = 0f,
-            roughness = 0.9f,
-            reflectance = 0.1f
-        )
-    }
+    val wireSelectedMat = wireMats.selected
+    val wireCompMat = wireMats.comp
+    val wireDefaultMat = wireMats.default
     val axisXMat = remember(materialLoader) {
         materialLoader.createColorInstance(color = Color(0xFFEF4444), metallic = 0f, roughness = 0.95f, reflectance = 0f)
     }
@@ -837,24 +892,12 @@ fun SceneView3DViewport(
     val axisZMat = remember(materialLoader) {
         materialLoader.createColorInstance(color = Color(0xFF2563EB), metallic = 0f, roughness = 0.95f, reflectance = 0f)
     }
-    val choolSelectedMat = remember(materialLoader) {
-        materialLoader.createColorInstance(color = Color(0xFFEA580C), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
-    }
-    val choolMortiseMat = remember(materialLoader) {
-        materialLoader.createColorInstance(color = Color(0xFFD97706), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
-    }
-    val choolHalfLapMat = remember(materialLoader) {
-        materialLoader.createColorInstance(color = Color(0xFF10B981), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
-    }
-    val choolDovetailMat = remember(materialLoader) {
-        materialLoader.createColorInstance(color = Color(0xFF8B5CF6), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
-    }
-    val choolDadoMat = remember(materialLoader) {
-        materialLoader.createColorInstance(color = Color(0xFF0EA5E9), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
-    }
-    val choolShoulderMat = remember(materialLoader) {
-        materialLoader.createColorInstance(color = Color(0xFFDC2626), metallic = 0f, roughness = 0.9f, reflectance = 0.1f)
-    }
+    val choolSelectedMat = wireMats.choolSelected
+    val choolMortiseMat = wireMats.choolMortise
+    val choolHalfLapMat = wireMats.choolHalfLap
+    val choolDovetailMat = wireMats.choolDovetail
+    val choolDadoMat = wireMats.choolDado
+    val choolShoulderMat = wireMats.choolShoulder
     val tenonEdgeMat = remember(materialLoader) {
         materialLoader.createColorInstance(color = Color(0xFF4A2E1B), metallic = 0f, roughness = 0.9f, reflectance = 0.05f)
     }
@@ -898,7 +941,13 @@ fun SceneView3DViewport(
     var mortiseBindings by remember { mutableStateOf<List<MortiseNodeBinding>>(emptyList()) }
     var hardwareBindings by remember { mutableStateOf<List<HardwareNodeBinding>>(emptyList()) }
     var leafBoundsState by remember { mutableStateOf<Map<String, Pair<Float, Float>>>(emptyMap()) }
-    val choolJoints = remember(design, joineryConnectMode, defaultJoineryTemplate) {
+    val choolJoints = remember(
+        design.parts,
+        design.choolJointAssignments,
+        design.spec is ProductSpec.CustomSpec,
+        joineryConnectMode,
+        defaultJoineryTemplate
+    ) {
         FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
     }
 
@@ -918,11 +967,15 @@ fun SceneView3DViewport(
                 runCatching { materialLoader.destroyMaterialInstance(selectionGlowPair.second) }
                 runCatching { engine.destroyTexture(tex) }
             }
+            wireMatsByTheme.values.forEach { set ->
+                set.all().forEach { mat -> runCatching { materialLoader.destroyMaterialInstance(mat) } }
+            }
+            wireMatsByTheme.clear()
         }
     }
 
     // Manage 3D Floor Grid and X/Y/Z Origin Axes
-    LaunchedEffect(showGrid, gridSpacingMm, showAxes, viewportTheme, maxDimM) {
+    LaunchedEffect(showGrid, gridSpacingMm, showAxes, viewportTheme, maxDimM, isWireframeMode) {
         if (gridNodes.isNotEmpty()) {
             childNodes.removeAll(gridNodes.toSet())
             gridNodes.clear()
@@ -932,10 +985,14 @@ fun SceneView3DViewport(
         val halfExtent = halfCells * stepM
 
         if (showGrid) {
-            val (minorColor, majorColor) = when (viewportTheme) {
-                ViewportTheme.WARM_STUDIO -> Color(0xFFC9BCA9) to Color(0xFF9C8B75)
-                ViewportTheme.LIGHT_CAD -> Color(0xFFCBD5E1) to Color(0xFF94A3B8)
-                ViewportTheme.DARK_STUDIO -> Color(0xFF394252) to Color(0xFF5A687D)
+            val (minorColor, majorColor) = if (isWireframeMode) {
+                wirePalette.gridMinor to wirePalette.gridMajor
+            } else {
+                when (viewportTheme) {
+                    ViewportTheme.WARM_STUDIO -> Color(0xFFC9BCA9) to Color(0xFF9C8B75)
+                    ViewportTheme.LIGHT_CAD -> Color(0xFFCBD5E1) to Color(0xFF94A3B8)
+                    ViewportTheme.DARK_STUDIO -> Color(0xFF394252) to Color(0xFF5A687D)
+                }
             }
             val minorMat = materialLoader.createColorInstance(minorColor, metallic = 0f, roughness = 0.95f, reflectance = 0f)
             val majorMat = materialLoader.createColorInstance(majorColor, metallic = 0f, roughness = 0.95f, reflectance = 0f)
@@ -973,8 +1030,8 @@ fun SceneView3DViewport(
         }
     }
 
-    // Rebuild 3D geometry nodes only when design, materials, wireframe toggle, or joinery change (NOT on selection changes)
-    LaunchedEffect(design, rates, isWireframeMode, choolJoints) {
+    // Rebuild 3D geometry nodes when design, materials, wireframe toggle, joinery, or theme change (NOT on selection changes)
+    LaunchedEffect(design.parts, design.hardwareAttachments, rates, isWireframeMode, choolJoints, viewportTheme) {
         val oldNodes = (partNodesMap.keys + extraPartNodes).distinct()
         partNodesMap.clear()
         extraPartNodes.clear()
@@ -1200,14 +1257,21 @@ fun SceneView3DViewport(
         choolJoints.forEach { joint ->
             val parentBinding = bindingByPartId[joint.tenonPartId] ?: return@forEach
             val tenonPart = parentBinding.part
-            val localOffsetM = Float3(
-                ((joint.centerMm.x - tenonPart.positionMm.x) / 1000.0).toFloat(),
-                ((joint.centerMm.y - tenonPart.positionMm.y) / 1000.0).toFloat(),
-                ((joint.centerMm.z - tenonPart.positionMm.z) / 1000.0).toFloat()
+            val tenonLocal = FrameJoineryEngine.worldToPartLocal(
+                part = tenonPart,
+                worldCenterMm = joint.centerMm,
+                worldSizeMm = joint.sizeMm,
+                worldCutAxis = joint.cutAxis,
+                worldDirectionSign = joint.directionSign
             )
-            val sx = (joint.sizeMm.x / 1000.0).toFloat().coerceAtLeast(0.004f)
-            val sy = (joint.sizeMm.y / 1000.0).toFloat().coerceAtLeast(0.004f)
-            val sz = (joint.sizeMm.z / 1000.0).toFloat().coerceAtLeast(0.004f)
+            val localOffsetM = Float3(
+                (tenonLocal.localOffsetMm.x / 1000.0).toFloat(),
+                (tenonLocal.localOffsetMm.y / 1000.0).toFloat(),
+                (tenonLocal.localOffsetMm.z / 1000.0).toFloat()
+            )
+            val sx = (tenonLocal.localSizeMm.x / 1000.0).toFloat().coerceAtLeast(0.004f)
+            val sy = (tenonLocal.localSizeMm.y / 1000.0).toFloat().coerceAtLeast(0.004f)
+            val sz = (tenonLocal.localSizeMm.z / 1000.0).toFloat().coerceAtLeast(0.004f)
 
             val tenonNode: Node
             var shoulderNode: Node? = null
@@ -1220,7 +1284,7 @@ fun SceneView3DViewport(
                     ChoolJointType.DADO_HOUSING -> choolDadoMat
                 }
                 val boxGeom = if (joint.jointType == ChoolJointType.DOVETAIL) {
-                    buildDashedDovetailBoxGeometry(engine, sx, sy, sz, joint.cutAxis, joint.directionSign)
+                    buildDashedDovetailBoxGeometry(engine, sx, sy, sz, tenonLocal.localCutAxis, tenonLocal.localDirectionSign)
                 } else {
                     buildDashedChoolBoxGeometry(engine, sx, sy, sz)
                 }
@@ -1229,7 +1293,7 @@ fun SceneView3DViewport(
                     geometry = boxGeom,
                     materialInstance = lineMat
                 )
-                val ringGeom = buildDashedShoulderRingGeometry(engine, sx, sy, sz, joint.cutAxis, joint.directionSign)
+                val ringGeom = buildDashedShoulderRingGeometry(engine, sx, sy, sz, tenonLocal.localCutAxis, tenonLocal.localDirectionSign)
                 shoulderNode = GeometryNode(
                     engine = engine,
                     geometry = ringGeom,
@@ -1269,7 +1333,7 @@ fun SceneView3DViewport(
                 tenonNode = if (joint.jointType == ChoolJointType.DOVETAIL) {
                     GeometryNode(
                         engine = engine,
-                        geometry = buildDovetailWedgeGeometry(engine, sx, sy, sz, joint.cutAxis, joint.directionSign),
+                        geometry = buildDovetailWedgeGeometry(engine, sx, sy, sz, tenonLocal.localCutAxis, tenonLocal.localDirectionSign),
                         materialInstance = matInstance
                     )
                 } else {
@@ -1281,7 +1345,7 @@ fun SceneView3DViewport(
                 }
                 partNodesMap[tenonNode] = tenonPart.id
                 val tenonEdgeGeom = if (joint.jointType == ChoolJointType.DOVETAIL) {
-                    buildDovetailWireframeGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f, joint.cutAxis, joint.directionSign)
+                    buildDovetailWireframeGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f, tenonLocal.localCutAxis, tenonLocal.localDirectionSign)
                 } else {
                     buildWireframeBoxGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f)
                 }
@@ -1295,13 +1359,29 @@ fun SceneView3DViewport(
                 }
             }
 
+            var choolSx = 0f
+            var choolSy = 0f
+            var choolSz = 0f
+            var choolCutAxisLocal = ChoolCutAxis.X
+            var choolDirSignLocal = 1f
+            choolSx = sx
+            choolSy = sy
+            choolSz = sz
+            choolCutAxisLocal = tenonLocal.localCutAxis
+            choolDirSignLocal = tenonLocal.localDirectionSign
+
             val cb = ChoolNodeBinding(
                 node = tenonNode,
                 shoulderNode = shoulderNode,
                 outlineNode = outlineNode,
                 joint = joint,
                 tenonPart = tenonPart,
-                localOffsetM = localOffsetM
+                localOffsetM = localOffsetM,
+                sizeX = choolSx,
+                sizeY = choolSy,
+                sizeZ = choolSz,
+                localCutAxis = choolCutAxisLocal,
+                localDirectionSign = choolDirSignLocal
             )
             applyChoolTransform(cb, parentBinding)
             extraPartNodes.add(tenonNode)
@@ -1311,42 +1391,41 @@ fun SceneView3DViewport(
             val mortiseBinding = bindingByPartId[joint.mortisePartId]
             if (mortiseBinding != null) {
                 val mortisePart = mortiseBinding.part
-                val mortiseLocalOffsetM: Float3
-                val msx: Float
-                val msy: Float
-                val msz: Float
-                when (joint.cutAxis) {
-                    ChoolCutAxis.X -> {
-                        mortiseLocalOffsetM = Float3(
-                            ((joint.shoulderPlanePosMm - mortisePart.positionMm.x) / 1000.0).toFloat() - joint.directionSign * 0.0006f,
-                            ((joint.centerMm.y - mortisePart.positionMm.y) / 1000.0).toFloat(),
-                            ((joint.centerMm.z - mortisePart.positionMm.z) / 1000.0).toFloat()
-                        )
-                        msx = 0.0014f
-                        msy = sy
-                        msz = sz
-                    }
-                    ChoolCutAxis.Y -> {
-                        mortiseLocalOffsetM = Float3(
-                            ((joint.centerMm.x - mortisePart.positionMm.x) / 1000.0).toFloat(),
-                            ((joint.shoulderPlanePosMm - mortisePart.positionMm.y) / 1000.0).toFloat() - joint.directionSign * 0.0006f,
-                            ((joint.centerMm.z - mortisePart.positionMm.z) / 1000.0).toFloat()
-                        )
-                        msx = sx
-                        msy = 0.0014f
-                        msz = sz
-                    }
-                    ChoolCutAxis.Z -> {
-                        mortiseLocalOffsetM = Float3(
-                            ((joint.centerMm.x - mortisePart.positionMm.x) / 1000.0).toFloat(),
-                            ((joint.centerMm.y - mortisePart.positionMm.y) / 1000.0).toFloat(),
-                            ((joint.shoulderPlanePosMm - mortisePart.positionMm.z) / 1000.0).toFloat() - joint.directionSign * 0.0006f
-                        )
-                        msx = sx
-                        msy = sy
-                        msz = 0.0014f
-                    }
+                val worldMortiseCenter = when (joint.cutAxis) {
+                    ChoolCutAxis.X -> Vector3Mm(
+                        joint.shoulderPlanePosMm - joint.directionSign * 0.6,
+                        joint.centerMm.y,
+                        joint.centerMm.z
+                    )
+                    ChoolCutAxis.Y -> Vector3Mm(
+                        joint.centerMm.x,
+                        joint.shoulderPlanePosMm - joint.directionSign * 0.6,
+                        joint.centerMm.z
+                    )
+                    ChoolCutAxis.Z -> Vector3Mm(
+                        joint.centerMm.x,
+                        joint.centerMm.y,
+                        joint.shoulderPlanePosMm - joint.directionSign * 0.6
+                    )
                 }
+                val mortiseLocal = FrameJoineryEngine.worldToPartLocal(
+                    part = mortisePart,
+                    worldCenterMm = worldMortiseCenter,
+                    worldSizeMm = joint.sizeMm,
+                    worldCutAxis = joint.cutAxis,
+                    worldDirectionSign = joint.directionSign
+                )
+                val mortiseLocalOffsetM = Float3(
+                    (mortiseLocal.localOffsetMm.x / 1000.0).toFloat(),
+                    (mortiseLocal.localOffsetMm.y / 1000.0).toFloat(),
+                    (mortiseLocal.localOffsetMm.z / 1000.0).toFloat()
+                )
+                val mBaseX = (mortiseLocal.localSizeMm.x / 1000.0).toFloat().coerceAtLeast(0.004f)
+                val mBaseY = (mortiseLocal.localSizeMm.y / 1000.0).toFloat().coerceAtLeast(0.004f)
+                val mBaseZ = (mortiseLocal.localSizeMm.z / 1000.0).toFloat().coerceAtLeast(0.004f)
+                val msx = if (mortiseLocal.localCutAxis == ChoolCutAxis.X) 0.0014f else mBaseX
+                val msy = if (mortiseLocal.localCutAxis == ChoolCutAxis.Y) 0.0014f else mBaseY
+                val msz = if (mortiseLocal.localCutAxis == ChoolCutAxis.Z) 0.0014f else mBaseZ
 
                 val mb: MortiseNodeBinding
                 if (isWireframeMode) {
@@ -1366,7 +1445,10 @@ fun SceneView3DViewport(
                         rimNode = null,
                         joint = joint,
                         mortisePart = mortisePart,
-                        localOffsetM = mortiseLocalOffsetM
+                        localOffsetM = mortiseLocalOffsetM,
+                        sizeX = msx,
+                        sizeY = msy,
+                        sizeZ = msz
                     )
                     extraPartNodes.add(mortiseNode)
                     nodesToAdd.add(mortiseNode)
@@ -1463,7 +1545,7 @@ fun SceneView3DViewport(
     }
 
     // O(1) selection highlighting: toggle thick outline nodes & swap wireframe materials in-place without rebuilding scene nodes
-    LaunchedEffect(partBindings, choolBindings, mortiseBindings, effectiveSelectedIds, selectedCompartmentId, isWireframeMode) {
+    LaunchedEffect(partBindings, choolBindings, mortiseBindings, effectiveSelectedIds, selectedCompartmentId, isWireframeMode, viewportTheme) {
         if (partBindings.isEmpty()) return@LaunchedEffect
         val newHighlights = mutableListOf<Node>()
         partBindings.forEach { binding ->
@@ -1893,6 +1975,10 @@ fun SceneView3DViewport(
     }
     val currentStationaryBoundsMm by rememberUpdatedState(stationaryBoundsMm)
     val currentSmartGuidesEnabled by rememberUpdatedState(smartGuidesEnabled)
+    val customSpecForSnap = design.spec as? ProductSpec.CustomSpec
+    val currentSnapGridMm by rememberUpdatedState(
+        if (customSpecForSnap?.snapEnabled == true) customSpecForSnap.snapGridMm else 0.0
+    )
     val currentGizmoSize by rememberUpdatedState(gizmoSize)
     val currentGizmoFlipSensitivity by rememberUpdatedState(gizmoFlipSensitivity)
     val currentGizmoRotationSensitivity by rememberUpdatedState(gizmoRotationSensitivity)
@@ -2179,7 +2265,17 @@ fun SceneView3DViewport(
                                                 StudioArrayAxis.Y -> curTilt.ry
                                                 StudioArrayAxis.Z -> curTilt.rz
                                             }
-                                        } else 0.0
+                                        } else {
+                                            GizmoMath.resolveGroupStartAngleDeg(
+                                                selParts.map { p ->
+                                                    when (rotAxis) {
+                                                        StudioArrayAxis.X -> p.tiltRotationDeg.rx
+                                                        StudioArrayAxis.Y -> p.tiltRotationDeg.ry
+                                                        StudioArrayAxis.Z -> p.tiltRotationDeg.rz
+                                                    }
+                                                }
+                                            )
+                                        }
                                         val originPx = projectWorldToPx(curOrigin)
                                         val arcMidFrac = if (curGizmoMode == GizmoToolMode.ROTATE_ONLY) {
                                             ROTATE_ONLY_ARC_MID_FRAC
@@ -2296,7 +2392,7 @@ fun SceneView3DViewport(
                                     rawCoords[2], rawCoords[3],
                                     rawCoords[4], rawCoords[5]
                                 )
-                                if (currentSmartGuidesEnabled && currentStationaryBoundsMm.isNotEmpty()) {
+                                if (currentSmartGuidesEnabled) {
                                     val snapThresh = (cameraManipulator.distance * 10.0).coerceIn(8.0, 22.0)
                                     val startMm = PartBoundsMm(
                                         "start", "Selection",
@@ -2322,7 +2418,8 @@ fun SceneView3DViewport(
                                         draggedMaxZ = handle.sz > 0,
                                         minDimMm = minDimM * 1000.0,
                                         uniformProportional = currentUniformResizerCorner && handle.kind == ResizerHandleKind.CORNER,
-                                        snapThresholdMm = snapThresh
+                                        snapThresholdMm = snapThresh,
+                                        gridStepMm = currentSnapGridMm
                                     )
                                     nextBox = BoxMeters(
                                         (guideRes.snappedBoxMm.minX / 1000.0).toFloat(),
@@ -2333,7 +2430,7 @@ fun SceneView3DViewport(
                                         (guideRes.snappedBoxMm.maxZ / 1000.0).toFloat()
                                     )
                                     activeSmartGuides = guideRes
-                                    val sig = "${guideRes.alignments.size}:${guideRes.spacings.size}:${guideRes.alignments.firstOrNull()?.coordMm?.roundToInt()}"
+                                    val sig = "${guideRes.alignments.size}:${guideRes.spacings.size}:${guideRes.alignments.firstOrNull()?.kind}:${guideRes.alignments.firstOrNull()?.coordMm?.roundToInt()}"
                                     if (guideRes.didSnap && sig != lastSmartGuideHapticSig && (guideRes.alignments.isNotEmpty() || guideRes.spacings.isNotEmpty())) {
                                         lastSmartGuideHapticSig = sig
                                         hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2423,7 +2520,7 @@ fun SceneView3DViewport(
                                     }
                                 }
                                 val sOff = touchState.startMoveOffset
-                                var nextOff = if (currentSmartGuidesEnabled && currentStationaryBoundsMm.isNotEmpty()) {
+                                var nextOff = if (currentSmartGuidesEnabled) {
                                     val b = currentBaseEditBox
                                     val activeAxes = when (handle) {
                                         MoveAxisHandle.X -> setOf(SmartGuideAxis.X)
@@ -2445,10 +2542,11 @@ fun SceneView3DViewport(
                                         rawDeltaYMm = (sOff.y + worldDelta.y) * 1000.0,
                                         rawDeltaZMm = (sOff.z + worldDelta.z) * 1000.0,
                                         activeAxes = activeAxes,
-                                        snapThresholdMm = snapThresh
+                                        snapThresholdMm = snapThresh,
+                                        gridStepMm = currentSnapGridMm
                                     )
                                     activeSmartGuides = guideRes
-                                    val sig = "${guideRes.alignments.size}:${guideRes.spacings.size}:${guideRes.alignments.firstOrNull()?.coordMm?.roundToInt()}"
+                                    val sig = "${guideRes.alignments.size}:${guideRes.spacings.size}:${guideRes.alignments.firstOrNull()?.kind}:${guideRes.alignments.firstOrNull()?.coordMm?.roundToInt()}"
                                     if (guideRes.didSnap && sig != lastSmartGuideHapticSig && (guideRes.alignments.isNotEmpty() || guideRes.spacings.isNotEmpty())) {
                                         lastSmartGuideHapticSig = sig
                                         hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2629,7 +2727,7 @@ fun SceneView3DViewport(
                                             else -> Float3(0f, 0f, 0f)
                                         }
                                         val sOff = touchState.startMoveOffset
-                                        nextOff = if (currentSmartGuidesEnabled && currentStationaryBoundsMm.isNotEmpty()) {
+                                        nextOff = if (currentSmartGuidesEnabled) {
                                             val b = currentBaseEditBox
                                             val activeAxes = when (handle) {
                                                 UniversalGizmoHandle.MOVE_X -> setOf(SmartGuideAxis.X)
@@ -2654,10 +2752,11 @@ fun SceneView3DViewport(
                                                 rawDeltaYMm = (sOff.y + worldDelta.y) * 1000.0,
                                                 rawDeltaZMm = (sOff.z + worldDelta.z) * 1000.0,
                                                 activeAxes = activeAxes,
-                                                snapThresholdMm = snapThresh
+                                                snapThresholdMm = snapThresh,
+                                                gridStepMm = currentSnapGridMm
                                             )
                                             activeSmartGuides = guideRes
-                                            val sig = "${guideRes.alignments.size}:${guideRes.spacings.size}:${guideRes.alignments.firstOrNull()?.coordMm?.roundToInt()}"
+                                            val sig = "${guideRes.alignments.size}:${guideRes.spacings.size}:${guideRes.alignments.firstOrNull()?.kind}:${guideRes.alignments.firstOrNull()?.coordMm?.roundToInt()}"
                                             if (guideRes.didSnap && sig != lastSmartGuideHapticSig && (guideRes.alignments.isNotEmpty() || guideRes.spacings.isNotEmpty())) {
                                                 lastSmartGuideHapticSig = sig
                                                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2701,7 +2800,7 @@ fun SceneView3DViewport(
                                             }
                                             else -> sBox
                                         }
-                                        if (currentSmartGuidesEnabled && currentStationaryBoundsMm.isNotEmpty()) {
+                                        if (currentSmartGuidesEnabled) {
                                             val snapThresh = (cameraManipulator.distance * 10.0).coerceIn(8.0, 22.0)
                                             val startMm = PartBoundsMm(
                                                 "start", "Selection",
@@ -2726,19 +2825,18 @@ fun SceneView3DViewport(
                                                 draggedMinZ = handle == UniversalGizmoHandle.SCALE_Z,
                                                 draggedMaxZ = handle == UniversalGizmoHandle.SCALE_Z,
                                                 minDimMm = minDimM * 1000.0,
-                                                snapThresholdMm = snapThresh
+                                                snapThresholdMm = snapThresh,
+                                                gridStepMm = currentSnapGridMm
                                             )
                                             activeSmartGuides = guideRes
-                                            if (handle == UniversalGizmoHandle.SCALE_Y) {
-                                                candidateBox = BoxMeters(
-                                                    candidateBox.minX,
-                                                    candidateBox.maxX,
-                                                    (guideRes.snappedBoxMm.minY / 1000.0).toFloat(),
-                                                    (guideRes.snappedBoxMm.maxY / 1000.0).toFloat(),
-                                                    candidateBox.minZ,
-                                                    candidateBox.maxZ
-                                                )
-                                            }
+                                            candidateBox = BoxMeters(
+                                                if (handle == UniversalGizmoHandle.SCALE_X) (guideRes.snappedBoxMm.minX / 1000.0).toFloat() else candidateBox.minX,
+                                                if (handle == UniversalGizmoHandle.SCALE_X) (guideRes.snappedBoxMm.maxX / 1000.0).toFloat() else candidateBox.maxX,
+                                                if (handle == UniversalGizmoHandle.SCALE_Y) (guideRes.snappedBoxMm.minY / 1000.0).toFloat() else candidateBox.minY,
+                                                if (handle == UniversalGizmoHandle.SCALE_Y) (guideRes.snappedBoxMm.maxY / 1000.0).toFloat() else candidateBox.maxY,
+                                                if (handle == UniversalGizmoHandle.SCALE_Z) (guideRes.snappedBoxMm.minZ / 1000.0).toFloat() else candidateBox.minZ,
+                                                if (handle == UniversalGizmoHandle.SCALE_Z) (guideRes.snappedBoxMm.maxZ / 1000.0).toFloat() else candidateBox.maxZ
+                                            )
                                         }
                                         nextBox = candidateBox
                                         previewBox = nextBox
@@ -3909,18 +4007,18 @@ fun SceneView3DViewport(
             collectHitIndices = ::collectMarqueePartIndices
         )
 
-        // Wireframe Mode: 2D Dimension Pill Badges for Chool Joints
-        if (isWireframeMode && choolBindings.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
+        // Wireframe Mode: Crisp theme-balanced vector overlay for parts & chool joints + zoom-triggered chool dimension pills
+        if (isWireframeMode && viewportSize.width > 10 && viewportSize.height > 10) {
             val vpW = viewportSize.width.toFloat()
             val vpH = viewportSize.height.toFloat()
             val choolMeasurer = rememberTextMeasurer()
-            val choolFrameTick = projectedTick
+            val wireFrameTick = projectedTick
             val choolBadgeLabelPrefix = stringResource(R.string.chool_wireframe_badge)
             val halfLapBadgeLabel = stringResource(R.string.joinery_template_half_lap)
             val dovetailBadgeLabel = stringResource(R.string.joinery_template_dovetail)
             val dadoBadgeLabel = stringResource(R.string.joinery_template_dado)
 
-            fun projectChoolPt(worldPos: Float3): Offset? {
+            fun projectWirePt(worldPos: Float3): Offset? {
                 return try {
                     val uv = cameraNode.worldToView(worldPos)
                     val sx = uv.x * vpW
@@ -3931,10 +4029,169 @@ fun SceneView3DViewport(
                 }
             }
 
+            fun boxCornersWorld(
+                cx: Float,
+                cy: Float,
+                cz: Float,
+                hx: Float,
+                hy: Float,
+                hz: Float,
+                q: FreeDesignEngine.Quat4
+            ): Array<Offset?> {
+                val out = arrayOfNulls<Offset>(8)
+                var idx = 0
+                for (sySign in -1..1 step 2) {
+                    val ly = sySign * hy
+                    for (szSign in -1..1 step 2) {
+                        val lz = szSign * hz
+                        for (sxSign in -1..1 step 2) {
+                            val lx = sxSign * hx
+                            val r = FreeDesignEngine.rotateVecByQuat(
+                                q,
+                                lx.toDouble(),
+                                ly.toDouble(),
+                                lz.toDouble()
+                            )
+                            out[idx++] = projectWirePt(
+                                Float3(cx + r.x.toFloat(), cy + r.y.toFloat(), cz + r.z.toFloat())
+                            )
+                        }
+                    }
+                }
+                return out
+            }
+
+            val boxEdges = remember {
+                intArrayOf(
+                    0, 1, 1, 3, 3, 2, 2, 0, // bottom face
+                    4, 5, 5, 7, 7, 6, 6, 4, // top face
+                    0, 4, 1, 5, 2, 6, 3, 7  // vertical edges
+                )
+            }
+            val boxFaces = remember {
+                arrayOf(
+                    intArrayOf(0, 1, 3, 2),
+                    intArrayOf(4, 5, 7, 6),
+                    intArrayOf(0, 1, 5, 4),
+                    intArrayOf(2, 3, 7, 6),
+                    intArrayOf(0, 2, 6, 4),
+                    intArrayOf(1, 3, 7, 5)
+                )
+            }
+
             Canvas(modifier = Modifier.fillMaxSize()) {
                 @Suppress("UNUSED_VARIABLE")
-                val tickGuard = choolFrameTick
-                val shoulderDash = PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f)
+                val tickGuard = wireFrameTick
+                val partStrokeW = 1.25.dp.toPx()
+                val selStrokeW = 2.1.dp.toPx()
+                val jointStrokeW = 1.9.dp.toPx()
+                val jointSelStrokeW = 2.4.dp.toPx()
+                val mortiseDash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                val leaderDash = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f)
+                val fadeStartPx = 40.dp.toPx()
+                val fadeFullPx = 66.dp.toPx()
+
+                fun drawOrientedBox(
+                    corners: Array<Offset?>,
+                    edgeColor: Color,
+                    strokeWidthPx: Float,
+                    fillColor: Color? = null,
+                    pathEffect: PathEffect? = null
+                ) {
+                    if (fillColor != null) {
+                        val fPath = androidx.compose.ui.graphics.Path()
+                        boxFaces.forEach { face ->
+                            val p0 = corners[face[0]] ?: return@forEach
+                            val p1 = corners[face[1]] ?: return@forEach
+                            val p2 = corners[face[2]] ?: return@forEach
+                            val p3 = corners[face[3]] ?: return@forEach
+                            fPath.reset()
+                            fPath.moveTo(p0.x, p0.y)
+                            fPath.lineTo(p1.x, p1.y)
+                            fPath.lineTo(p2.x, p2.y)
+                            fPath.lineTo(p3.x, p3.y)
+                            fPath.close()
+                            drawPath(path = fPath, color = fillColor)
+                        }
+                    }
+                    var i = 0
+                    while (i < boxEdges.size) {
+                        val a = corners[boxEdges[i]]
+                        val b = corners[boxEdges[i + 1]]
+                        if (a != null && b != null) {
+                            drawLine(
+                                color = edgeColor,
+                                start = a,
+                                end = b,
+                                strokeWidth = strokeWidthPx,
+                                pathEffect = pathEffect
+                            )
+                        }
+                        i += 2
+                    }
+                }
+
+                // 1. Crisp balanced vector wireframes for all wood parts (unselected first, selected on top)
+                val orderedParts = partBindings.sortedBy { if (it.isSelected) 1 else 0 }
+                orderedParts.forEach { b ->
+                    val isComp = selectedCompartmentId != null && b.part.groupId == selectedCompartmentId
+                    val edgeColor = when {
+                        b.isSelected -> wirePalette.selectedEdge
+                        isComp -> wirePalette.compEdge
+                        else -> wirePalette.defaultEdge
+                    }
+                    val fillColor = when {
+                        b.isSelected -> wirePalette.selectedFill
+                        else -> wirePalette.partFill
+                    }
+                    val corners = boxCornersWorld(
+                        cx = b.worldX,
+                        cy = b.worldY,
+                        cz = b.worldZ,
+                        hx = b.boxW * 0.5f,
+                        hy = b.boxH * 0.5f,
+                        hz = b.boxD * 0.5f,
+                        q = b.totalQuat
+                    )
+                    drawOrientedBox(
+                        corners = corners,
+                        edgeColor = edgeColor,
+                        strokeWidthPx = if (b.isSelected) selStrokeW else partStrokeW,
+                        fillColor = fillColor
+                    )
+                }
+
+                // 2. Mortise pockets (dashed, theme-balanced so holes are unmistakable)
+                mortiseBindings.forEach { mb ->
+                    if (mb.sizeX <= 0f || mb.sizeY <= 0f || mb.sizeZ <= 0f) return@forEach
+                    val j = mb.joint
+                    val isSelJoint = j.tenonPartId in effectiveSelectedIds || j.mortisePartId in effectiveSelectedIds
+                    val mColor = when {
+                        isSelJoint -> wirePalette.choolSelected
+                        j.jointType == ChoolJointType.MORTISE_TENON -> wirePalette.choolMortise
+                        j.jointType == ChoolJointType.HALF_LAP -> wirePalette.choolHalfLap
+                        j.jointType == ChoolJointType.DOVETAIL -> wirePalette.choolDovetail
+                        else -> wirePalette.choolDado
+                    }
+                    val corners = boxCornersWorld(
+                        cx = mb.worldX,
+                        cy = mb.worldY,
+                        cz = mb.worldZ,
+                        hx = mb.sizeX * 0.5f,
+                        hy = mb.sizeY * 0.5f,
+                        hz = mb.sizeZ * 0.5f,
+                        q = mb.totalQuat
+                    )
+                    drawOrientedBox(
+                        corners = corners,
+                        edgeColor = mColor.copy(alpha = if (isSelJoint) 0.95f else 0.78f),
+                        strokeWidthPx = if (isSelJoint) 1.9.dp.toPx() else 1.4.dp.toPx(),
+                        fillColor = mColor.copy(alpha = if (isSelJoint) 0.14f else 0.08f),
+                        pathEffect = mortiseDash
+                    )
+                }
+
+                // 3. Chool / Tenon / Half-Lap / Dovetail / Dado solid-tint wireframes + zoom-only dimension pills
                 val placedBadgeCenters = mutableListOf<Offset>()
                 val candidateBindings = choolBindings.sortedByDescending { cb ->
                     val j = cb.joint
@@ -3945,64 +4202,114 @@ fun SceneView3DViewport(
                     val joint = cb.joint
                     val isSelectedJoint = joint.tenonPartId in effectiveSelectedIds || joint.mortisePartId in effectiveSelectedIds
                     val lineColor = when {
-                        isSelectedJoint -> Color(0xFFEA580C)
-                        joint.jointType == ChoolJointType.MORTISE_TENON -> Color(0xFFD97706)
-                        joint.jointType == ChoolJointType.HALF_LAP -> Color(0xFF10B981)
-                        joint.jointType == ChoolJointType.DOVETAIL -> Color(0xFF8B5CF6)
-                        else -> Color(0xFF0EA5E9)
+                        isSelectedJoint -> wirePalette.choolSelected
+                        joint.jointType == ChoolJointType.MORTISE_TENON -> wirePalette.choolMortise
+                        joint.jointType == ChoolJointType.HALF_LAP -> wirePalette.choolHalfLap
+                        joint.jointType == ChoolJointType.DOVETAIL -> wirePalette.choolDovetail
+                        else -> wirePalette.choolDado
                     }
 
-                    val cPx = projectChoolPt(Float3(cb.worldX, cb.worldY, cb.worldZ))
-                    if (cPx != null &&
-                        cPx.x in 30f..(vpW - 30f) &&
-                        cPx.y in 60f..(vpH - 60f) &&
-                        placedBadgeCenters.size < 8 &&
-                        placedBadgeCenters.none { hypot(it.x - cPx.x, it.y - cPx.y) < 110f }
-                    ) {
-                        placedBadgeCenters += cPx
-                        val dTxt = UnitConverter.format(joint.tenonDepthMm, unitSystem)
-                        val wTxt = UnitConverter.format(joint.tenonWidthMm, unitSystem)
-                        val tTxt = UnitConverter.format(joint.tenonThicknessMm, unitSystem)
-                        val typePrefix = when (joint.jointType) {
-                            ChoolJointType.MORTISE_TENON -> choolBadgeLabelPrefix
-                            ChoolJointType.HALF_LAP -> halfLapBadgeLabel
-                            ChoolJointType.DOVETAIL -> dovetailBadgeLabel
-                            ChoolJointType.DADO_HOUSING -> dadoBadgeLabel
+                    val hasLocalDims = cb.sizeX > 0f && cb.sizeY > 0f && cb.sizeZ > 0f
+                    var screenSpanPx = 0f
+                    if (hasLocalDims) {
+                        val corners = boxCornersWorld(
+                            cx = cb.worldX,
+                            cy = cb.worldY,
+                            cz = cb.worldZ,
+                            hx = cb.sizeX * 0.5f,
+                            hy = cb.sizeY * 0.5f,
+                            hz = cb.sizeZ * 0.5f,
+                            q = cb.totalQuat
+                        )
+                        drawOrientedBox(
+                            corners = corners,
+                            edgeColor = lineColor,
+                            strokeWidthPx = if (isSelectedJoint) jointSelStrokeW else jointStrokeW,
+                            fillColor = lineColor.copy(alpha = if (isSelectedJoint) 0.28f else 0.19f)
+                        )
+                        var minSx = Float.POSITIVE_INFINITY
+                        var maxSx = Float.NEGATIVE_INFINITY
+                        var minSy = Float.POSITIVE_INFINITY
+                        var maxSy = Float.NEGATIVE_INFINITY
+                        corners.forEach { pt ->
+                            if (pt != null) {
+                                if (pt.x < minSx) minSx = pt.x
+                                if (pt.x > maxSx) maxSx = pt.x
+                                if (pt.y < minSy) minSy = pt.y
+                                if (pt.y > maxSy) maxSy = pt.y
+                            }
                         }
-                        val badgeText = "$typePrefix $dTxt×$wTxt×$tTxt"
-                        val measured = choolMeasurer.measure(
-                            text = AnnotatedString(badgeText),
-                            style = TextStyle(
-                                color = Color.White,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        )
-                        val padH = 5.dp.toPx()
-                        val padV = 2.5.dp.toPx()
-                        val bw = measured.size.width + padH * 2f
-                        val bh = measured.size.height + padV * 2f
-                        val badgeX = (cPx.x - bw * 0.5f).coerceIn(8f, (vpW - bw - 8f).coerceAtLeast(8f))
-                        val badgeY = (cPx.y - bh - 12f).coerceIn(48f, (vpH - bh - 48f).coerceAtLeast(48f))
+                        if (maxSx > minSx || maxSy > minSy) {
+                            screenSpanPx = hypot(maxSx - minSx, maxSy - minSy)
+                        }
+                    }
 
-                        drawLine(
-                            color = lineColor.copy(alpha = 0.85f),
-                            start = cPx,
-                            end = Offset(badgeX + bw * 0.5f, badgeY + bh),
-                            strokeWidth = 2f,
-                            pathEffect = shoulderDash
-                        )
-                        drawCircle(color = lineColor, radius = 3.5.dp.toPx(), center = cPx)
-                        drawRoundRect(
-                            color = Color(0xFF1F2937).copy(alpha = 0.88f),
-                            topLeft = Offset(badgeX, badgeY),
-                            size = androidx.compose.ui.geometry.Size(bw, bh),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                        )
-                        drawText(
-                            textLayoutResult = measured,
-                            topLeft = Offset(badgeX + padH, badgeY + padV)
-                        )
+                    // Show Chool dimension pill ONLY when zoomed in close on the chool
+                    val pillAlpha = ((screenSpanPx - fadeStartPx) / (fadeFullPx - fadeStartPx)).coerceIn(0f, 1f)
+                    if (pillAlpha > 0.05f) {
+                        val cPx = projectWirePt(Float3(cb.worldX, cb.worldY, cb.worldZ))
+                        if (cPx != null &&
+                            cPx.x in 30f..(vpW - 30f) &&
+                            cPx.y in 60f..(vpH - 60f) &&
+                            placedBadgeCenters.size < 6 &&
+                            placedBadgeCenters.none { hypot(it.x - cPx.x, it.y - cPx.y) < 115f }
+                        ) {
+                            placedBadgeCenters += cPx
+                            val dTxt = UnitConverter.format(joint.tenonDepthMm, unitSystem)
+                            val wTxt = UnitConverter.format(joint.tenonWidthMm, unitSystem)
+                            val tTxt = UnitConverter.format(joint.tenonThicknessMm, unitSystem)
+                            val typePrefix = when (joint.jointType) {
+                                ChoolJointType.MORTISE_TENON -> choolBadgeLabelPrefix
+                                ChoolJointType.HALF_LAP -> halfLapBadgeLabel
+                                ChoolJointType.DOVETAIL -> dovetailBadgeLabel
+                                ChoolJointType.DADO_HOUSING -> dadoBadgeLabel
+                            }
+                            val badgeText = "$typePrefix $dTxt×$wTxt×$tTxt"
+                            val measured = choolMeasurer.measure(
+                                text = AnnotatedString(badgeText),
+                                style = TextStyle(
+                                    color = wirePalette.pillText.copy(alpha = pillAlpha),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            val padH = 6.dp.toPx()
+                            val padV = 3.dp.toPx()
+                            val bw = measured.size.width + padH * 2f
+                            val bh = measured.size.height + padV * 2f
+                            val badgeX = (cPx.x - bw * 0.5f).coerceIn(8f, (vpW - bw - 8f).coerceAtLeast(8f))
+                            val badgeY = (cPx.y - bh - 18.dp.toPx()).coerceIn(52f, (vpH - bh - 52f).coerceAtLeast(52f))
+
+                            drawLine(
+                                color = lineColor.copy(alpha = 0.85f * pillAlpha),
+                                start = cPx,
+                                end = Offset(badgeX + bw * 0.5f, badgeY + bh),
+                                strokeWidth = 1.5.dp.toPx(),
+                                pathEffect = leaderDash
+                            )
+                            drawCircle(
+                                color = lineColor.copy(alpha = pillAlpha),
+                                radius = 3.5.dp.toPx(),
+                                center = cPx
+                            )
+                            drawRoundRect(
+                                color = wirePalette.pillBg.copy(alpha = 0.90f * pillAlpha),
+                                topLeft = Offset(badgeX, badgeY),
+                                size = androidx.compose.ui.geometry.Size(bw, bh),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = lineColor.copy(alpha = 0.72f * pillAlpha),
+                                topLeft = Offset(badgeX, badgeY),
+                                size = androidx.compose.ui.geometry.Size(bw, bh),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                                style = Stroke(width = 1.dp.toPx())
+                            )
+                            drawText(
+                                textLayoutResult = measured,
+                                topLeft = Offset(badgeX + padH, badgeY + padV)
+                            )
+                        }
                     }
                 }
             }
@@ -4024,12 +4331,13 @@ fun SceneView3DViewport(
                     snapCameraSmooth(targetPose, resetTargetAndDist = false)
                 },
                 onResetHome = {
-                    snapCameraSmooth(
+                    snapToCameraView(
                         targetPose = ViewCubeCameraPose(
                             ViewCubeMath.HOME_YAW_RAD,
                             ViewCubeMath.HOME_PITCH_RAD,
                             ViewCubeMath.HOME_ROLL_RAD
                         ),
+                        targetPerspectiveFov = usePerspectiveFov,
                         resetTargetAndDist = true
                     )
                 },
@@ -4041,6 +4349,45 @@ fun SceneView3DViewport(
                 },
                 onTogglePerspectiveFov = {
                     toggleFovSmoothly(!usePerspectiveFov)
+                },
+                onSelectCameraFace = { face ->
+                    snapToCameraView(
+                        targetPose = ViewCubeMath.poseForFace(face),
+                        targetPerspectiveFov = false,
+                        resetTargetAndDist = true
+                    )
+                },
+                onSelectProjectionMode = { wantPersp ->
+                    val aligned = ViewCubeMath.detectAlignedFace(
+                        ViewCubeCameraPose(
+                            cameraManipulator.yawRad,
+                            cameraManipulator.pitchRad,
+                            cameraManipulator.rollRad
+                        )
+                    )
+                    if (wantPersp && aligned != null) {
+                        snapToCameraView(
+                            targetPose = ViewCubeCameraPose(
+                                ViewCubeMath.HOME_YAW_RAD,
+                                ViewCubeMath.HOME_PITCH_RAD,
+                                ViewCubeMath.HOME_ROLL_RAD
+                            ),
+                            targetPerspectiveFov = true,
+                            resetTargetAndDist = true
+                        )
+                    } else if (!wantPersp && aligned != null) {
+                        snapToCameraView(
+                            targetPose = ViewCubeCameraPose(
+                                ViewCubeMath.HOME_YAW_RAD,
+                                ViewCubeMath.HOME_PITCH_RAD,
+                                ViewCubeMath.HOME_ROLL_RAD
+                            ),
+                            targetPerspectiveFov = false,
+                            resetTargetAndDist = true
+                        )
+                    } else {
+                        toggleFovSmoothly(wantPersp)
+                    }
                 },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -4134,6 +4481,95 @@ private class PartNodeBinding(
     var totalQuat: FreeDesignEngine.Quat4 = FreeDesignEngine.Quat4(0f, 0f, 0f, 1f)
 )
 
+private data class WireframeThemePalette(
+    val defaultEdge: Color,
+    val partFill: Color,
+    val compEdge: Color,
+    val selectedEdge: Color,
+    val selectedFill: Color,
+    val choolSelected: Color,
+    val choolMortise: Color,
+    val choolHalfLap: Color,
+    val choolDovetail: Color,
+    val choolDado: Color,
+    val choolShoulder: Color,
+    val gridMinor: Color,
+    val gridMajor: Color,
+    val pillBg: Color,
+    val pillText: Color
+)
+
+private class WireframeMaterialSet(
+    val selected: MaterialInstance,
+    val comp: MaterialInstance,
+    val default: MaterialInstance,
+    val choolSelected: MaterialInstance,
+    val choolMortise: MaterialInstance,
+    val choolHalfLap: MaterialInstance,
+    val choolDovetail: MaterialInstance,
+    val choolDado: MaterialInstance,
+    val choolShoulder: MaterialInstance
+) {
+    fun all(): List<MaterialInstance> = listOf(
+        selected, comp, default, choolSelected, choolMortise,
+        choolHalfLap, choolDovetail, choolDado, choolShoulder
+    )
+}
+
+private fun wireframeThemePalette(theme: ViewportTheme): WireframeThemePalette = when (theme) {
+    ViewportTheme.WARM_STUDIO -> WireframeThemePalette(
+        defaultEdge = Color(0xFF3A2C22),
+        partFill = Color(0xFF8C6239).copy(alpha = 0.08f),
+        compEdge = Color(0xFF0369A1),
+        selectedEdge = Color(0xFFB45309),
+        selectedFill = Color(0xFFF59E0B).copy(alpha = 0.14f),
+        choolSelected = Color(0xFFC2410C),
+        choolMortise = Color(0xFFC2410C),
+        choolHalfLap = Color(0xFF047857),
+        choolDovetail = Color(0xFF6D28D9),
+        choolDado = Color(0xFF0369A1),
+        choolShoulder = Color(0xFFB91C1C),
+        gridMinor = Color(0xFFD9CEBC),
+        gridMajor = Color(0xFFB8A68E),
+        pillBg = Color(0xFF2B211A),
+        pillText = Color(0xFFFFFBF5)
+    )
+    ViewportTheme.LIGHT_CAD -> WireframeThemePalette(
+        defaultEdge = Color(0xFF1E293B),
+        partFill = Color(0xFF2563EB).copy(alpha = 0.05f),
+        compEdge = Color(0xFF0284C7),
+        selectedEdge = Color(0xFFD97706),
+        selectedFill = Color(0xFFF59E0B).copy(alpha = 0.12f),
+        choolSelected = Color(0xFFEA580C),
+        choolMortise = Color(0xFFEA580C),
+        choolHalfLap = Color(0xFF059669),
+        choolDovetail = Color(0xFF7C3AED),
+        choolDado = Color(0xFF0284C7),
+        choolShoulder = Color(0xFFDC2626),
+        gridMinor = Color(0xFFDCE5EF),
+        gridMajor = Color(0xFFB2C2D4),
+        pillBg = Color(0xFF0F172A),
+        pillText = Color(0xFFF8FAFC)
+    )
+    ViewportTheme.DARK_STUDIO -> WireframeThemePalette(
+        defaultEdge = Color(0xFFE2E8F0),
+        partFill = Color(0xFF94A3B8).copy(alpha = 0.09f),
+        compEdge = Color(0xFF38BDF8),
+        selectedEdge = Color(0xFFFBBF24),
+        selectedFill = Color(0xFFFBBF24).copy(alpha = 0.14f),
+        choolSelected = Color(0xFFFB923C),
+        choolMortise = Color(0xFFFB923C),
+        choolHalfLap = Color(0xFF34D399),
+        choolDovetail = Color(0xFFA78BFA),
+        choolDado = Color(0xFF38BDF8),
+        choolShoulder = Color(0xFFF87171),
+        gridMinor = Color(0xFF303846),
+        gridMajor = Color(0xFF475569),
+        pillBg = Color(0xFF0F172A),
+        pillText = Color(0xFFF8FAFC)
+    )
+}
+
 private class ChoolNodeBinding(
     val node: Node,
     val shoulderNode: Node? = null,
@@ -4141,9 +4577,15 @@ private class ChoolNodeBinding(
     val joint: FrameChoolJoint,
     val tenonPart: WoodPart,
     val localOffsetM: Float3,
+    val sizeX: Float = 0f,
+    val sizeY: Float = 0f,
+    val sizeZ: Float = 0f,
+    val localCutAxis: ChoolCutAxis = ChoolCutAxis.X,
+    val localDirectionSign: Float = 1f,
     var worldX: Float = 0f,
     var worldY: Float = 0f,
-    var worldZ: Float = 0f
+    var worldZ: Float = 0f,
+    var totalQuat: FreeDesignEngine.Quat4 = FreeDesignEngine.Quat4(0f, 0f, 0f, 1f)
 )
 
 private class MortiseNodeBinding(
@@ -4152,7 +4594,14 @@ private class MortiseNodeBinding(
     val joint: FrameChoolJoint,
     val mortisePart: WoodPart,
     val localOffsetM: Float3,
-    val alwaysShowInSolid: Boolean = false
+    val alwaysShowInSolid: Boolean = false,
+    val sizeX: Float = 0f,
+    val sizeY: Float = 0f,
+    val sizeZ: Float = 0f,
+    var worldX: Float = 0f,
+    var worldY: Float = 0f,
+    var worldZ: Float = 0f,
+    var totalQuat: FreeDesignEngine.Quat4 = FreeDesignEngine.Quat4(0f, 0f, 0f, 1f)
 )
 
 private fun addDashedSegment3D(
@@ -5255,6 +5704,7 @@ private fun applyChoolTransform(
         binding.worldX = pos.x
         binding.worldY = pos.y
         binding.worldZ = pos.z
+        binding.totalQuat = parentBinding.totalQuat
         val q = Quaternion(
             parentBinding.totalQuat.x,
             parentBinding.totalQuat.y,
@@ -5272,6 +5722,7 @@ private fun applyChoolTransform(
         binding.worldX = wx
         binding.worldY = wy
         binding.worldZ = wz
+        binding.totalQuat = FreeDesignEngine.Quat4(0f, 0f, 0f, 1f)
         val pos = Position(wx, wy, wz)
         binding.node.position = pos
         binding.shoulderNode?.let { it.position = pos }
@@ -5293,6 +5744,10 @@ private fun applyMortiseTransform(
             binding.localOffsetM.z * parentScale.z
         )
         val pos = transformLocalToWorld(parentBinding, scaledOffset)
+        binding.worldX = pos.x
+        binding.worldY = pos.y
+        binding.worldZ = pos.z
+        binding.totalQuat = parentBinding.totalQuat
         val q = Quaternion(
             parentBinding.totalQuat.x,
             parentBinding.totalQuat.y,

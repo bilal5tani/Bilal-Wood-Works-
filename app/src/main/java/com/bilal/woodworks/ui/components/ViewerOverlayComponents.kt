@@ -763,7 +763,15 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
 
                 // Chool Inspection summary pill when single Chool part is selected
                 if (!isGroupMulti && selectedPart != null) {
-                    val breakdown = remember(design, selectedPart.id, uiState.joineryConnectMode, uiState.defaultJoineryTemplate) {
+                    val isCustomSpec = design.spec is com.bilal.woodworks.domain.model.ProductSpec.CustomSpec
+                    val breakdown = remember(
+                        design.parts,
+                        design.choolJointAssignments,
+                        isCustomSpec,
+                        selectedPart.id,
+                        uiState.joineryConnectMode,
+                        uiState.defaultJoineryTemplate
+                    ) {
                         FrameJoineryEngine.computePartBreakdown(
                             part = selectedPart,
                             joints = FrameJoineryEngine.extractFrameJoints(design, uiState.joineryConnectMode, uiState.defaultJoineryTemplate)

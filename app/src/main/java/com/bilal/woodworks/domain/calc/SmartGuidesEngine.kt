@@ -14,7 +14,8 @@ enum class SmartGuideAlignmentKind {
     MAX_TO_MAX,
     CENTER_TO_CENTER,
     ABUT_FLUSH,
-    FLOOR_ZERO
+    FLOOR_ZERO,
+    WORLD_ORIGIN_ZERO
 }
 
 data class PartBoundsMm(
@@ -149,7 +150,8 @@ object SmartGuidesEngine {
         rawDeltaYMm: Double,
         rawDeltaZMm: Double,
         activeAxes: Set<SmartGuideAxis> = setOf(SmartGuideAxis.X, SmartGuideAxis.Y, SmartGuideAxis.Z),
-        snapThresholdMm: Double = 14.0
+        snapThresholdMm: Double = 14.0,
+        gridStepMm: Double = 0.0
     ): SmartGuidesResult {
         val rawBox = movingStartBoxMm.shifted(rawDeltaXMm, rawDeltaYMm, rawDeltaZMm)
         if (activeAxes.isEmpty()) {
@@ -214,6 +216,22 @@ object SmartGuidesEngine {
                 }
             }
 
+            // World origin axis alignment (X=0 / Z=0) at priority 1 (below direct part alignment)
+            if (axis != SmartGuideAxis.Y) {
+                val originMin = -rawMin
+                if (abs(originMin) <= snapThresholdMm) {
+                    candidates += AxisSnapCandidate(originMin, 1, SmartGuideAlignmentKind.WORLD_ORIGIN_ZERO to null)
+                }
+                val originCenter = -rawCenter
+                if (abs(originCenter) <= snapThresholdMm) {
+                    candidates += AxisSnapCandidate(originCenter, 1, SmartGuideAlignmentKind.WORLD_ORIGIN_ZERO to null)
+                }
+                val originMax = -rawMax
+                if (abs(originMax) <= snapThresholdMm) {
+                    candidates += AxisSnapCandidate(originMax, 1, SmartGuideAlignmentKind.WORLD_ORIGIN_ZERO to null)
+                }
+            }
+
             // Equal-spacing candidates (midpoint between L and R, + matching reference gap)
             val spacingCands = findMoveSpacingCandidates(
                 axis = axis,
@@ -225,6 +243,22 @@ object SmartGuidesEngine {
                 snapThresholdMm = snapThresholdMm
             )
             candidates.addAll(spacingCands)
+
+            // Grid step snap fallback (priority 2): keeps multi-selected group spacing intact
+            if (gridStepMm > 0.1) {
+                val gridThresh = min(snapThresholdMm, gridStepMm * 0.45)
+                val gridSnaps = listOf(
+                    (kotlin.math.round(rawMin / gridStepMm) * gridStepMm) - rawMin,
+                    (kotlin.math.round(rawCenter / gridStepMm) * gridStepMm) - rawCenter,
+                    (kotlin.math.round(rawMax / gridStepMm) * gridStepMm) - rawMax
+                )
+                val bestGridCorr = gridSnaps
+                    .filter { abs(it) <= gridThresh && (axis != SmartGuideAxis.Y || rawMin + it >= -0.01) }
+                    .minByOrNull { abs(it) }
+                if (bestGridCorr != null) {
+                    candidates += AxisSnapCandidate(bestGridCorr, 2)
+                }
+            }
 
             val best = candidates.minWithOrNull(
                 compareBy<AxisSnapCandidate> { it.priority }.thenBy { abs(it.correctionMm) }
@@ -285,7 +319,8 @@ object SmartGuidesEngine {
         draggedMaxZ: Boolean,
         minDimMm: Double = 20.0,
         uniformProportional: Boolean = false,
-        snapThresholdMm: Double = 14.0
+        snapThresholdMm: Double = 14.0,
+        gridStepMm: Double = 0.0
     ): SmartGuidesResult {
         var minX = rawBoxMm.minX
         var maxX = rawBoxMm.maxX
@@ -338,6 +373,27 @@ object SmartGuidesEngine {
                     bestTarget = targetBoundary
                 }
             }
+            // World origin axis (X=0 / Z=0) fallback when no part boundary snapped
+            if (bestTarget == null && axis != SmartGuideAxis.Y && abs(rawBoundary) <= snapThresholdMm) {
+                val valid = if (isMinEdge) (oppositeBoundary - 0.0) >= minDimMm else (0.0 - oppositeBoundary) >= minDimMm
+                if (valid) {
+                    bestTarget = 0.0
+                    bestDist = abs(rawBoundary)
+                }
+            }
+
+            // Grid step snap fallback when no part/origin boundary snapped
+            if (bestTarget == null && gridStepMm > 0.1) {
+                val gridThresh = min(snapThresholdMm, gridStepMm * 0.45)
+                val snappedGrid = kotlin.math.round(rawBoundary / gridStepMm) * gridStepMm
+                val d = abs(snappedGrid - rawBoundary)
+                val validSize = if (isMinEdge) (oppositeBoundary - snappedGrid) >= minDimMm else (snappedGrid - oppositeBoundary) >= minDimMm
+                val validFloor = axis != SmartGuideAxis.Y || snappedGrid >= 0.0
+                if (d <= gridThresh && validSize && validFloor) {
+                    bestTarget = snappedGrid
+                    bestDist = d
+                }
+            }
             return bestTarget
         }
 
@@ -351,6 +407,19 @@ object SmartGuidesEngine {
             bestBoundarySnap(minX, SmartGuideAxis.X, true, maxX)?.let { minX = it; anySnapped = true }
         } else if (draggedMaxX && !draggedMinX) {
             bestBoundarySnap(maxX, SmartGuideAxis.X, false, minX)?.let { maxX = it; anySnapped = true }
+        } else if (draggedMinX && draggedMaxX) {
+            val cx = (minX + maxX) * 0.5
+            val minSnap = bestBoundarySnap(minX, SmartGuideAxis.X, true, maxX)
+            val maxSnap = bestBoundarySnap(maxX, SmartGuideAxis.X, false, minX)
+            val chosenHalf = listOfNotNull(
+                minSnap?.let { cx - it },
+                maxSnap?.let { it - cx }
+            ).filter { it * 2.0 >= minDimMm }.minByOrNull { abs(it - (maxX - cx)) }
+            if (chosenHalf != null) {
+                minX = cx - chosenHalf
+                maxX = cx + chosenHalf
+                anySnapped = true
+            }
         }
 
         if (draggedMinY && !draggedMaxY) {
@@ -363,6 +432,19 @@ object SmartGuidesEngine {
             bestBoundarySnap(minZ, SmartGuideAxis.Z, true, maxZ)?.let { minZ = it; anySnapped = true }
         } else if (draggedMaxZ && !draggedMinZ) {
             bestBoundarySnap(maxZ, SmartGuideAxis.Z, false, minZ)?.let { maxZ = it; anySnapped = true }
+        } else if (draggedMinZ && draggedMaxZ) {
+            val cz = (minZ + maxZ) * 0.5
+            val minSnap = bestBoundarySnap(minZ, SmartGuideAxis.Z, true, maxZ)
+            val maxSnap = bestBoundarySnap(maxZ, SmartGuideAxis.Z, false, minZ)
+            val chosenHalf = listOfNotNull(
+                minSnap?.let { cz - it },
+                maxSnap?.let { it - cz }
+            ).filter { it * 2.0 >= minDimMm }.minByOrNull { abs(it - (maxZ - cz)) }
+            if (chosenHalf != null) {
+                minZ = cz - chosenHalf
+                maxZ = cz + chosenHalf
+                anySnapped = true
+            }
         }
 
         // Enforce uniform scale lock if requested and dragging a corner
@@ -677,6 +759,45 @@ object SmartGuidesEngine {
                     emitted++
                 }
             }
+            if (axis == SmartGuideAxis.Y && abs(box.minY) <= toleranceMm) {
+                val pad = 80.0
+                out += SmartGuideAlignment(
+                    axis = SmartGuideAxis.Y,
+                    coordMm = 0.0,
+                    startMm = Vector3Mm(box.minX - pad, 0.0, box.centerZ),
+                    endMm = Vector3Mm(box.maxX + pad, 0.0, box.centerZ),
+                    kind = SmartGuideAlignmentKind.FLOOR_ZERO,
+                    targetPartName = "Floor"
+                )
+            } else if (axis == SmartGuideAxis.X && emitted < 2) {
+                val hitsOrigin = abs(box.minX) <= toleranceMm || abs(box.maxX) <= toleranceMm || abs(box.centerX) <= toleranceMm
+                if (hitsOrigin) {
+                    val pad = 100.0
+                    val y = box.maxY.coerceAtLeast(10.0)
+                    out += SmartGuideAlignment(
+                        axis = SmartGuideAxis.X,
+                        coordMm = 0.0,
+                        startMm = Vector3Mm(0.0, y, box.minZ - pad),
+                        endMm = Vector3Mm(0.0, y, box.maxZ + pad),
+                        kind = SmartGuideAlignmentKind.WORLD_ORIGIN_ZERO,
+                        targetPartName = "Origin X"
+                    )
+                }
+            } else if (axis == SmartGuideAxis.Z && emitted < 2) {
+                val hitsOrigin = abs(box.minZ) <= toleranceMm || abs(box.maxZ) <= toleranceMm || abs(box.centerZ) <= toleranceMm
+                if (hitsOrigin) {
+                    val pad = 100.0
+                    val y = box.maxY.coerceAtLeast(10.0)
+                    out += SmartGuideAlignment(
+                        axis = SmartGuideAxis.Z,
+                        coordMm = 0.0,
+                        startMm = Vector3Mm(box.minX - pad, y, 0.0),
+                        endMm = Vector3Mm(box.maxX + pad, y, 0.0),
+                        kind = SmartGuideAlignmentKind.WORLD_ORIGIN_ZERO,
+                        targetPartName = "Origin Z"
+                    )
+                }
+            }
         }
         return out
     }
@@ -713,6 +834,17 @@ object SmartGuidesEngine {
         if (draggedMaxX) checkBoundary(SmartGuideAxis.X, box.maxX, false)
         if (draggedMinY) checkBoundary(SmartGuideAxis.Y, box.minY, true)
         if (draggedMaxY) checkBoundary(SmartGuideAxis.Y, box.maxY, false)
+        if (draggedMinY && abs(box.minY) <= toleranceMm) {
+            val pad = 80.0
+            out += SmartGuideAlignment(
+                axis = SmartGuideAxis.Y,
+                coordMm = 0.0,
+                startMm = Vector3Mm(box.minX - pad, 0.0, box.centerZ),
+                endMm = Vector3Mm(box.maxX + pad, 0.0, box.centerZ),
+                kind = SmartGuideAlignmentKind.FLOOR_ZERO,
+                targetPartName = "Floor"
+            )
+        }
         if (draggedMinZ) checkBoundary(SmartGuideAxis.Z, box.minZ, true)
         if (draggedMaxZ) checkBoundary(SmartGuideAxis.Z, box.maxZ, false)
         return out

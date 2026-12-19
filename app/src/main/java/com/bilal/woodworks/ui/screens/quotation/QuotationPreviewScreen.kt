@@ -4,11 +4,13 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -50,7 +53,12 @@ fun QuotationPreviewScreen(
 
     var pdfType by remember { mutableStateOf(QuotationPdfType.CLIENT) }
     var terms by remember(settings.defaultTerms) { mutableStateOf(settings.defaultTerms) }
-    var advanceInput by remember(uiState.advancePaid) { mutableStateOf(uiState.advancePaid.roundToInt().toString()) }
+    var advanceInput by remember(uiState.advancePaid) {
+        mutableStateOf(
+            if (uiState.advancePaid % 1.0 == 0.0) uiState.advancePaid.toLong().toString()
+            else java.math.BigDecimal.valueOf(uiState.advancePaid).stripTrailingZeros().toPlainString()
+        )
+    }
     var isGenerating by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -85,6 +93,41 @@ fun QuotationPreviewScreen(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (cost.missingRateNames.isNotEmpty()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth().testTag("quotation_missing_rates_warning")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.missing_rates_warning_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.missing_rates_warning_body,
+                                    cost.missingRateNames.joinToString(", ")
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+            }
+
             // Mode Switcher: Client PDF vs Workshop PDF
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -358,6 +401,7 @@ fun QuotationPreviewScreen(
                     value = advanceInput,
                     onValueChange = { advanceInput = it },
                     label = { Text(stringResource(R.string.advance_amount)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

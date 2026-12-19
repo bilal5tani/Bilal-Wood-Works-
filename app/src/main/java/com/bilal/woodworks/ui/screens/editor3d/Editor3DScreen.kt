@@ -638,6 +638,12 @@ fun Editor3DScreen(
                             onApplyEdgeBandingSelection = { ebSpec ->
                                 viewModel.applyEdgeBandingToSelection(ebSpec)
                             },
+                            onSetGrainDirection = { partId, grain ->
+                                viewModel.updatePartOverride(partId = partId, grainDirection = grain)
+                            },
+                            onApplyGrainDirectionSelection = { grain ->
+                                viewModel.setSelectionGrainDirection(grain)
+                            },
                             onMirrorPartX = { partId ->
                                 viewModel.mirrorFreePartX(partId)
                             },
@@ -838,6 +844,9 @@ fun Editor3DScreen(
             onUpdateEdgeBanding = { partId, ebSpec ->
                 viewModel.updatePartOverride(partId = partId, edgeBanding = ebSpec)
             },
+            onUpdateGrainDirection = { partId, grain ->
+                viewModel.updatePartOverride(partId = partId, grainDirection = grain)
+            },
             joineryConnectMode = uiState.joineryConnectMode,
             defaultJoineryTemplate = uiState.defaultJoineryTemplate,
             onDismiss = { showEditDimensionsSheet = false }
@@ -848,8 +857,17 @@ fun Editor3DScreen(
         ChoolJoinAssignmentDialog(
             candidate = candidate,
             defaultTemplate = uiState.defaultJoineryTemplate,
-            onAssignTenonMortise = { tenonId, mortiseId, template ->
-                viewModel.assignChoolJoint(tenonId, mortiseId, ChoolJointOverrideMode.CHOOL_AND_HOLE, template)
+            activeUnit = uiState.activeUnit,
+            onAssignTenonMortise = { tenonId, mortiseId, template, depthMm, widthMm, thkMm ->
+                viewModel.assignChoolJoint(
+                    tenonPartId = tenonId,
+                    mortisePartId = mortiseId,
+                    mode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
+                    template = template,
+                    customTenonDepthMm = depthMm,
+                    customTenonWidthMm = widthMm,
+                    customTenonThicknessMm = thkMm
+                )
             },
             onSetPlainButt = { idA, idB ->
                 viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT)
@@ -1210,28 +1228,22 @@ private fun ColumnScope.EditorControlsPane(
                     }
                 )
 
-                // Grain Direction
-                Text(stringResource(R.string.grain_direction_label), style = MaterialTheme.typography.labelMedium)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    GrainDirection.entries.forEach { grain ->
-                        FilterChip(
-                            selected = selectedPart.grainDirection == grain,
-                            onClick = {
-                                viewModel.updatePartOverride(selectedPart.id, grainDirection = grain)
-                            },
-                            label = {
-                                Text(
-                                    grain.name.replace('_', ' '),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        )
-                    }
+                // Wood Grain Direction (Horizontal / Vertical / Auto) for accurate cut list optimization
+                if (supportsGrainDirection(selectedPart)) {
+                    val effectiveSelectedCount = if (uiState.selectedPartIds.isNotEmpty()) {
+                        uiState.selectedPartIds.size
+                    } else 1
+                    GrainDirectionToggleCard(
+                        currentGrain = selectedPart.grainDirection,
+                        selectedPartsCount = effectiveSelectedCount,
+                        onSelectGrain = { grain ->
+                            viewModel.updatePartOverride(selectedPart.id, grainDirection = grain)
+                        },
+                        onApplyToAllSelected = { grain ->
+                            viewModel.setSelectionGrainDirection(grain)
+                        },
+                        testTagPrefix = "editor_grain_toggle"
+                    )
                 }
 
                 // Edge Banding (PVC / Wood Veneer Strip & Sides Selector)

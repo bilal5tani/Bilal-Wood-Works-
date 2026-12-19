@@ -658,6 +658,8 @@
     <string name="chool_pair_butt_badge">Plain Butt: %1$s + %2$s</string>
     <string name="chool_pair_unassigned_badge">Touching %1$s (No joint yet)</string>
     <string name="chool_no_touching_hint">Move or attach this wood piece against another piece to cut a joint</string>
+    <string name="chool_pair_multi_title">Selected Pair Joinery</string>
+    <string name="chool_pair_not_touching">Move %1$s and %2$s together to cut a joint between them</string>
 
     <!-- ViewCube Camera HUD -->
     <string name="view_back">Back</string>
@@ -754,4 +756,77 @@
     <string name="distribute_z">Space Z</string>
     <string name="align_done_toast">Aligned %1$s (%2$d parts)</string>
     <string name="distribute_done_toast">Distributed along %1$s (%2$d parts)</string>
+
+    <!-- Delete & Restore Confirmations -->
+    <string name="delete_design_title">Delete Design?</string>
+    <string name="delete_design_message">Are you sure you want to delete "%1$s"? This action cannot be undone.</string>
+    <string name="delete_client_title">Delete Client?</string>
+    <string name="delete_client_message">Deleting "%1$s" will also permanently delete all of this client\'s orders and payments. Continue?</string>
+    <string name="restore_backup_title">Restore Backup?</string>
+    <string name="restore_backup_message">Restoring this backup will replace all current clients, orders, designs, quotations, payments, rates, and settings. Continue?</string>
+    <string name="action_restore">Restore</string>
+
+    <!-- Missing Rate Warning -->
+    <string name="missing_rates_warning_title">Missing or Zero Rates</string>
+    <string name="missing_rates_warning_body">The following items have missing or zero rates and are not priced accurately: %1$s</string>
+
+    <!-- Localized UI Strings -->
+    <string name="restore_failed_msg">Restore failed: %1$s</string>
+    <string name="rate_with_unit_label">Rate (%1$s / %2$s)</string>
+    <string name="rate_currency_label">Rate (%1$s)</string>
+    <string name="scratch_studio_numbered_title">Scratch Studio %1$d</string>
+
+    <!-- Organized 3D Viewer Settings Sections -->
+    <string name="settings_section_workspace">Workspace &amp; Units</string>
+    <string name="settings_section_appearance">Appearance &amp; Lighting</string>
+    <string name="settings_section_guides">Guides &amp; Dimensions</string>
+    <string name="settings_section_gizmos">Gizmos &amp; Transform</string>
+    <string name="settings_section_joinery">Joinery &amp; Chool</string>
+    <string name="viewer_settings_subtitle">Configure viewport look, guides, gizmos &amp; joinery</string>
+    <string name="viewer_grid_spacing_short">Grid Step</string>
+    <string name="viewer_snap_spacing_short">Snap Step</string>
+
+    <!-- 3ds Max Style Camera View Menu -->
+    <string name="view_menu_projection">Projection</string>
+    <string name="view_menu_standard_views">Standard Views</string>
+    <string name="view_menu_home_iso">Home (Iso)</string>
+    <string name="view_menu_perspective">Perspective</string>
+    <string name="view_menu_ortho_3d">3D Ortho</string>
+    <string name="view_menu_top">Top</string>
+    <string name="view_menu_bottom">Bottom</string>
+    <string name="view_menu_front">Front</string>
+    <string name="view_menu_back">Back</string>
+    <string name="view_menu_left">Left</string>
+    <string name="view_menu_right">Right</string>
+
+    <!-- Wood Grain Direction Toggle -->
+    <string name="grain_direction_cut_hint">Locks grain orientation during sheet cutting optimization</string>
+    <string name="grain_apply_multi_btn">Apply to %1$d Selected Parts</string>
+    <string name="grain_auto_hint">Allows 90° rotation for maximum sheet yield</string>
+
+    <!-- 2D Sheet Cutting Layout Diagram -->
+    <string name="sheet_grain_arrow_label">Sheet Grain →</string>
+    <string name="sheet_legend_grain_locked">Grain</string>
+    <string name="sheet_legend_rotated">Rotated</string>
+    <string name="sheet_legend_cut">Cut Done</string>
+    <string name="sheet_legend_offcut">Offcut</string>
+    <string name="sheet_legend_trim">Edge Trim</string>
+    <string name="sheet_offcut_tag">Offcut</string>
+
+    <!-- Smart Connect Joinery Dialog & Tenon Dimensions -->
+    <string name="chool_dialog_section_template">1. Joint Template</string>
+    <string name="chool_dialog_section_direction">2. Joint Direction</string>
+    <string name="chool_dialog_section_tenon_dims">3. Tenon (Chool) Dimensions</string>
+    <string name="chool_dialog_role_tenon">Tenon (Chool)</string>
+    <string name="chool_dialog_role_mortise">Mortise (Pocket)</string>
+    <string name="chool_dialog_plain_butt_desc">Keep flat contact with no chool or pocket cut</string>
+    <string name="chool_tenon_depth">Depth (Length)</string>
+    <string name="chool_tenon_width">Width</string>
+    <string name="chool_tenon_thickness">Thickness</string>
+    <string name="chool_tenon_dims_hint">Custom size updates 3D joint, zoom pill &amp; cut allowance</string>
+    <string name="chool_reset_auto_dims">Reset Auto</string>
+    <string name="chool_custom_dims_badge">Custom</string>
+    <string name="chool_auto_dims_badge">Auto</string>
+    <string name="chool_apply_joint_btn">Apply Joint</string>
+    <string name="chool_edit_dims_hint">Range: %1$s – %2$s</string>
 </resources>

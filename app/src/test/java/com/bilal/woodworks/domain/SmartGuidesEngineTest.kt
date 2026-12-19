@@ -235,4 +235,67 @@ class SmartGuidesEngineTest {
         assertEquals(400.0, scaledDims.heightY, 0.5)
         assertEquals(100.0, scaledDims.depthZ, 0.5)
     }
+
+    @Test
+    fun computeMoveSmartGuides_withEmptyStationary_snapsToFloorOriginAndGridStep() {
+        // Multi-selection where all parts are selected -> stationaryParts is empty
+        val group = box("group", minX = 110.0, maxX = 310.0, minY = 8.0, maxY = 208.0, minZ = 10.0, maxZ = 210.0)
+
+        // Move slightly down -> snaps to floor Y=0 and emits FLOOR_ZERO guide
+        val floorRes = SmartGuidesEngine.computeMoveSmartGuides(
+            stationaryParts = emptyList(),
+            movingStartBoxMm = group,
+            rawDeltaXMm = 0.0,
+            rawDeltaYMm = -2.0, // rawMinY = 6mm within 14mm threshold
+            rawDeltaZMm = -5.0, // rawMinZ = 5mm -> snaps to Z=0 origin
+            activeAxes = setOf(SmartGuideAxis.Y, SmartGuideAxis.Z),
+            snapThresholdMm = 14.0
+        )
+        assertTrue(floorRes.didSnap)
+        assertEquals(0.0, floorRes.snappedBoxMm.minY, 0.01)
+        assertEquals(0.0, floorRes.snappedBoxMm.minZ, 0.01)
+        assertTrue(floorRes.alignments.any { it.kind == SmartGuideAlignmentKind.FLOOR_ZERO && it.axis == SmartGuideAxis.Y })
+        assertTrue(floorRes.alignments.any { it.kind == SmartGuideAlignmentKind.WORLD_ORIGIN_ZERO && it.axis == SmartGuideAxis.Z })
+
+        // Far from origin with gridStepMm = 25.0 -> snaps X cleanly to nearest 25mm multiple
+        val gridRes = SmartGuidesEngine.computeMoveSmartGuides(
+            stationaryParts = emptyList(),
+            movingStartBoxMm = group,
+            rawDeltaXMm = 19.0, // rawMinX = 129 -> snaps to 125 (-4mm)
+            rawDeltaYMm = 0.0,
+            rawDeltaZMm = 0.0,
+            activeAxes = setOf(SmartGuideAxis.X),
+            snapThresholdMm = 14.0,
+            gridStepMm = 25.0
+        )
+        assertTrue(gridRes.didSnap)
+        assertEquals(125.0, gridRes.snappedBoxMm.minX, 0.01)
+        assertEquals(325.0, gridRes.snappedBoxMm.maxX, 0.01)
+    }
+
+    @Test
+    fun computeResizeSmartGuides_symmetricXZ_snapsToNeighborAndGrid() {
+        val wall = box("wall", minX = 300.0, maxX = 320.0, minY = 0.0, maxY = 400.0)
+        // Symmetric X scale centered at X=100: raw [ -92 .. 292 ] -> +X face 8mm from wall.minX=300
+        val startBox = box("sel", minX = 0.0, maxX = 200.0, minY = 0.0, maxY = 200.0)
+        val rawBox = box("sel", minX = -92.0, maxX = 292.0, minY = 0.0, maxY = 200.0)
+
+        val res = SmartGuidesEngine.computeResizeSmartGuides(
+            stationaryParts = listOf(wall),
+            startBoxMm = startBox,
+            rawBoxMm = rawBox,
+            draggedMinX = true,
+            draggedMaxX = true,
+            draggedMinY = false,
+            draggedMaxY = false,
+            draggedMinZ = false,
+            draggedMaxZ = false,
+            snapThresholdMm = 14.0
+        )
+
+        assertTrue(res.didSnap)
+        assertEquals(300.0, res.snappedBoxMm.maxX, 0.01)
+        assertEquals(-100.0, res.snappedBoxMm.minX, 0.01) // symmetric around center X=100!
+        assertEquals(100.0, res.snappedBoxMm.centerX, 0.01)
+    }
 }

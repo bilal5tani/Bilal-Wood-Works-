@@ -105,7 +105,11 @@ internal fun SmartGuidesOverlay(
                     placedLabels.none { hypot(it.x - mid.x, it.y - mid.y) < 75f }
                 ) {
                     placedLabels += mid
-                    val badgeText = "Align ${align.axis.name}"
+                    val badgeText = when (align.kind) {
+                        com.bilal.woodworks.domain.calc.SmartGuideAlignmentKind.FLOOR_ZERO -> "Floor 0"
+                        com.bilal.woodworks.domain.calc.SmartGuideAlignmentKind.WORLD_ORIGIN_ZERO -> "${align.axis.name} = 0"
+                        else -> "Align ${align.axis.name}"
+                    }
                     val measured = textMeasurer.measure(
                         text = AnnotatedString(badgeText),
                         style = TextStyle(color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)

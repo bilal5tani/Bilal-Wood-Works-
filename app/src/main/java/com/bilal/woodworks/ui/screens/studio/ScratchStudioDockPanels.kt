@@ -33,8 +33,10 @@ import com.bilal.woodworks.domain.model.*
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.components.EdgeBandingSelectorCard
+import com.bilal.woodworks.ui.components.GrainDirectionToggleCard
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.components.MaterialColorSelectorBlock
+import com.bilal.woodworks.ui.components.supportsGrainDirection
 import com.bilal.woodworks.ui.components.UnitDimensionInput
 import com.bilal.woodworks.ui.components.UnitSelectorRow
 import com.bilal.woodworks.ui.screens.compartment.FreePartGeometryControls
@@ -739,6 +741,21 @@ fun ScratchStudioModifyTab(
                 viewModel.updatePartOverride(selectedPart.id, clearCustomColor = true)
             }
         )
+
+        if (supportsGrainDirection(selectedPart)) {
+            val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
+            GrainDirectionToggleCard(
+                currentGrain = selectedPart.grainDirection,
+                selectedPartsCount = selectedCount,
+                onSelectGrain = { grain ->
+                    viewModel.updatePartOverride(selectedPart.id, grainDirection = grain)
+                },
+                onApplyToAllSelected = { grain ->
+                    viewModel.setSelectionGrainDirection(grain)
+                },
+                testTagPrefix = "studio_grain_toggle"
+            )
+        }
 
         if (EdgeBandingCatalog.supportsEdgeBanding(selectedPart)) {
             val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
