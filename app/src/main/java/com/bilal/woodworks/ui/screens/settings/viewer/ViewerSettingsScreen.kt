@@ -1,0 +1,1014 @@
+package com.bilal.woodworks.ui.screens.settings.viewer
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Transform
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bilal.woodworks.R
+import com.bilal.woodworks.data.local.prefs.ViewportTheme
+import com.bilal.woodworks.domain.calc.GizmoSize
+import com.bilal.woodworks.domain.calc.GizmoToolMode
+import com.bilal.woodworks.domain.model.JoineryConnectMode
+import com.bilal.woodworks.domain.model.JoineryPresetTemplate
+import com.bilal.woodworks.domain.units.UnitSystem
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Single source of truth for Reset, Reset all, and Reset-text visibility.
+ */
+object ViewerSettingsDefaults {
+    val unit: UnitSystem = UnitSystem.FEET_INCHES_SUTAR
+    val theme: ViewportTheme = ViewportTheme.DARK_STUDIO
+    const val brightness: Float = 0.92f
+    const val orbitSpeed: Float = 1.0f
+    const val showGrid: Boolean = true
+    const val gridSpacingMm: Int = 150
+    const val showAxes: Boolean = true
+    const val smartGuidesEnabled: Boolean = true
+    const val showDimensions: Boolean = true
+    const val showAllPartsDimensions: Boolean = false
+    val gizmoSize: GizmoSize = GizmoSize.SMALL
+    val gizmoToolMode: GizmoToolMode = GizmoToolMode.ALL_IN_ONE
+    const val gizmoFlipSensitivity: Float = 0.5f
+    const val gizmoRotationSensitivity: Float = 0.7f
+    const val gizmoScalingSensitivity: Float = 0.7f
+    val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART
+    val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
+
+    // Existing slider ranges (unchanged from SettingsDataStore / ViewerSettingsBottomSheet)
+    val brightnessRange: ClosedFloatingPointRange<Float> = 0.6f..1.5f
+    val orbitSpeedRange: ClosedFloatingPointRange<Float> = 0.5f..1.8f
+    val flipSensitivityRange: ClosedFloatingPointRange<Float> = 0.2f..2.0f
+    val rotationSensitivityRange: ClosedFloatingPointRange<Float> = 0.3f..2.5f
+    val scalingSensitivityRange: ClosedFloatingPointRange<Float> = 0.3f..2.5f
+}
+
+/**
+ * Immutable UI state for the 3D Viewer Settings screen.
+ */
+data class ViewerSettingsUiState(
+    val unit: UnitSystem = ViewerSettingsDefaults.unit,
+    val theme: ViewportTheme = ViewerSettingsDefaults.theme,
+    val brightness: Float = ViewerSettingsDefaults.brightness,
+    val orbitSpeed: Float = ViewerSettingsDefaults.orbitSpeed,
+    val showGrid: Boolean = ViewerSettingsDefaults.showGrid,
+    val gridSpacingMm: Int = ViewerSettingsDefaults.gridSpacingMm,
+    val showAxes: Boolean = ViewerSettingsDefaults.showAxes,
+    val smartGuidesEnabled: Boolean = ViewerSettingsDefaults.smartGuidesEnabled,
+    val showDimensions: Boolean = ViewerSettingsDefaults.showDimensions,
+    val showAllPartsDimensions: Boolean = ViewerSettingsDefaults.showAllPartsDimensions,
+    val snapEnabled: Boolean? = null,
+    val snapGridMm: Double = 12.7,
+    val gizmoSize: GizmoSize = ViewerSettingsDefaults.gizmoSize,
+    val gizmoToolMode: GizmoToolMode = ViewerSettingsDefaults.gizmoToolMode,
+    val gizmoFlipSensitivity: Float = ViewerSettingsDefaults.gizmoFlipSensitivity,
+    val gizmoRotationSensitivity: Float = ViewerSettingsDefaults.gizmoRotationSensitivity,
+    val gizmoScalingSensitivity: Float = ViewerSettingsDefaults.gizmoScalingSensitivity,
+    val joineryConnectMode: JoineryConnectMode = ViewerSettingsDefaults.joineryConnectMode,
+    val defaultJoineryTemplate: JoineryPresetTemplate = ViewerSettingsDefaults.defaultJoineryTemplate
+) {
+    fun toExportJson(): String = JSONObject().apply {
+        put("unit", unit.name)
+        put("viewerTheme", theme.name)
+        put("viewerLightingBrightness", brightness.toDouble())
+        put("viewerCameraSensitivity", orbitSpeed.toDouble())
+        put("viewerShowGrid", showGrid)
+        put("viewerGridSpacingMm", gridSpacingMm)
+        put("viewerShowAxes", showAxes)
+        put("viewerSmartGuidesEnabled", smartGuidesEnabled)
+        put("viewerShowDimensions", showDimensions)
+        put("viewerShowAllDimensions", showAllPartsDimensions)
+        put("viewerGizmoSize", gizmoSize.name)
+        put("viewerGizmoToolMode", gizmoToolMode.name)
+        put("viewerGizmoFlipSensitivity", gizmoFlipSensitivity.toDouble())
+        put("viewerGizmoRotationSensitivity", gizmoRotationSensitivity.toDouble())
+        put("viewerGizmoScalingSensitivity", gizmoScalingSensitivity.toDouble())
+        put("joineryConnectMode", joineryConnectMode.name)
+        put("defaultJoineryTemplate", defaultJoineryTemplate.name)
+    }.toString(2)
+}
+
+private enum class ViewerSettingsPicker {
+    GRID_STEP,
+    SNAP_STEP,
+    GIZMO_TOOL,
+    CHOOL_MODE,
+    JOINERY_TEMPLATE
+}
+
+private const val SLIDER_RESET_EPSILON = 0.015f
+
+/**
+ * Stateful entry point collecting a [StateFlow] of [ViewerSettingsUiState] via lifecycle-aware collection.
+ */
+@Composable
+fun ViewerSettingsScreen(
+    uiStateFlow: StateFlow<ViewerSettingsUiState>,
+    onBack: () -> Unit,
+    onSelectUnit: (UnitSystem) -> Unit,
+    onSetTheme: (ViewportTheme) -> Unit,
+    onSetBrightness: (Float) -> Unit,
+    onSetOrbitSpeed: (Float) -> Unit,
+    onSetShowGrid: (Boolean) -> Unit,
+    onSetGridSpacingMm: (Int) -> Unit,
+    onSetShowAxes: (Boolean) -> Unit,
+    onSetSmartGuidesEnabled: (Boolean) -> Unit,
+    onSetShowDimensions: (Boolean) -> Unit,
+    onSetShowAllPartsDimensions: (Boolean) -> Unit,
+    onSetSnapEnabled: ((Boolean) -> Unit)? = null,
+    onSetSnapGridMm: ((Double) -> Unit)? = null,
+    onSetGizmoSize: (GizmoSize) -> Unit,
+    onSelectGizmoToolMode: (GizmoToolMode) -> Unit,
+    onSetGizmoFlipSensitivity: (Float) -> Unit,
+    onSetGizmoRotationSensitivity: (Float) -> Unit,
+    onSetGizmoScalingSensitivity: (Float) -> Unit,
+    onSetJoineryConnectMode: (JoineryConnectMode) -> Unit,
+    onSetDefaultJoineryTemplate: (JoineryPresetTemplate) -> Unit,
+    onApplyJoineryToTouching: (() -> Unit)? = null
+) {
+    val uiState by uiStateFlow.collectAsStateWithLifecycle()
+    ViewerSettingsScreenContent(
+        uiState = uiState,
+        onBack = onBack,
+        onSelectUnit = onSelectUnit,
+        onSetTheme = onSetTheme,
+        onSetBrightness = onSetBrightness,
+        onSetOrbitSpeed = onSetOrbitSpeed,
+        onSetShowGrid = onSetShowGrid,
+        onSetGridSpacingMm = onSetGridSpacingMm,
+        onSetShowAxes = onSetShowAxes,
+        onSetSmartGuidesEnabled = onSetSmartGuidesEnabled,
+        onSetShowDimensions = onSetShowDimensions,
+        onSetShowAllPartsDimensions = onSetShowAllPartsDimensions,
+        onSetSnapEnabled = onSetSnapEnabled,
+        onSetSnapGridMm = onSetSnapGridMm,
+        onSetGizmoSize = onSetGizmoSize,
+        onSelectGizmoToolMode = onSelectGizmoToolMode,
+        onSetGizmoFlipSensitivity = onSetGizmoFlipSensitivity,
+        onSetGizmoRotationSensitivity = onSetGizmoRotationSensitivity,
+        onSetGizmoScalingSensitivity = onSetGizmoScalingSensitivity,
+        onSetJoineryConnectMode = onSetJoineryConnectMode,
+        onSetDefaultJoineryTemplate = onSetDefaultJoineryTemplate,
+        onApplyJoineryToTouching = onApplyJoineryToTouching
+    )
+}
+
+/**
+ * Pure flat dark industrial 3D Viewer Settings screen built around a single LazyColumn.
+ */
+@Composable
+fun ViewerSettingsScreenContent(
+    uiState: ViewerSettingsUiState,
+    onBack: () -> Unit,
+    onSelectUnit: (UnitSystem) -> Unit,
+    onSetTheme: (ViewportTheme) -> Unit,
+    onSetBrightness: (Float) -> Unit,
+    onSetOrbitSpeed: (Float) -> Unit,
+    onSetShowGrid: (Boolean) -> Unit,
+    onSetGridSpacingMm: (Int) -> Unit,
+    onSetShowAxes: (Boolean) -> Unit,
+    onSetSmartGuidesEnabled: (Boolean) -> Unit,
+    onSetShowDimensions: (Boolean) -> Unit,
+    onSetShowAllPartsDimensions: (Boolean) -> Unit,
+    onSetSnapEnabled: ((Boolean) -> Unit)? = null,
+    onSetSnapGridMm: ((Double) -> Unit)? = null,
+    onSetGizmoSize: (GizmoSize) -> Unit,
+    onSelectGizmoToolMode: (GizmoToolMode) -> Unit,
+    onSetGizmoFlipSensitivity: (Float) -> Unit,
+    onSetGizmoRotationSensitivity: (Float) -> Unit,
+    onSetGizmoScalingSensitivity: (Float) -> Unit,
+    onSetJoineryConnectMode: (JoineryConnectMode) -> Unit,
+    onSetDefaultJoineryTemplate: (JoineryPresetTemplate) -> Unit,
+    onApplyJoineryToTouching: (() -> Unit)? = null
+) {
+    BackHandler(onBack = onBack)
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resetDoneMsg = stringResource(R.string.vs_reset_done)
+    val exportChooserTitle = stringResource(R.string.vs_export_chooser)
+
+    var searchQuery by remember { mutableStateOf("") }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var activePicker by remember { mutableStateOf<ViewerSettingsPicker?>(null) }
+
+    // Default section expand states: Appearance open, Guides open, Gizmos closed, Joinery closed
+    var appearanceExpanded by remember { mutableStateOf(true) }
+    var guidesExpanded by remember { mutableStateOf(true) }
+    var gizmosExpanded by remember { mutableStateOf(false) }
+    var joineryExpanded by remember { mutableStateOf(false) }
+
+    val q = searchQuery.trim().lowercase(Locale.ROOT)
+    val isSearching = q.isNotEmpty()
+
+    // Keyword filters for live search across sections & rows
+    val unitsMatches = !isSearching || matchesAny(q, "units", "ft", "feet", "in", "inch", "mm", "cm", "sutar")
+    val appearanceMatches = !isSearching || matchesAny(
+        q, "appearance", "theme", "warm studio", "clean cad", "dark studio",
+        "brightness", "light", "orbit", "pan", "speed", "camera"
+    )
+    val guidesMatches = !isSearching || matchesAny(
+        q, "guides", "floor grid", "grid", "grid step", "origin axes", "axes",
+        "smart guides", "snap", "edges", "centers", "cad dimensions",
+        "dimensions", "autocad", "callouts", "all parts", "selected"
+    )
+    val gizmosMatches = !isSearching || matchesAny(
+        q, "gizmo", "gizmos", "size", "tool", "all-in-one", "move", "rotate",
+        "scale", "flip", "rotation", "scaling", "sensitivity"
+    )
+    val joineryMatches = !isSearching || matchesAny(
+        q, "joinery", "chool", "mode", "auto smart", "manual", "template",
+        "mortise", "tenon", "half-lap", "dovetail", "dado", "apply", "touching"
+    )
+    val anyMatches = appearanceMatches || guidesMatches || gizmosMatches || joineryMatches || (isSearching && unitsMatches)
+
+    val effectiveAppearanceOpen = if (isSearching) appearanceMatches else appearanceExpanded
+    val effectiveGuidesOpen = if (isSearching) guidesMatches else guidesExpanded
+    val effectiveGizmosOpen = if (isSearching) gizmosMatches else gizmosExpanded
+    val effectiveJoineryOpen = if (isSearching) joineryMatches else joineryExpanded
+
+    val themeLabel = when (uiState.theme) {
+        ViewportTheme.WARM_STUDIO -> stringResource(R.string.vs_theme_warm)
+        ViewportTheme.LIGHT_CAD -> stringResource(R.string.vs_theme_cad)
+        ViewportTheme.DARK_STUDIO -> stringResource(R.string.vs_theme_dark)
+    }
+    val brightnessPct = "${(uiState.brightness * 100f).roundToInt()}%"
+    val orbitText = "${String.format(Locale.US, "%.1f", uiState.orbitSpeed)}x"
+    val flipText = "${String.format(Locale.US, "%.1f", uiState.gizmoFlipSensitivity)}x"
+    val rotText = "${String.format(Locale.US, "%.1f", uiState.gizmoRotationSensitivity)}x"
+    val scaleText = "${String.format(Locale.US, "%.1f", uiState.gizmoScalingSensitivity)}x"
+
+    val gridStepOptions = listOf(
+        50 to stringResource(R.string.vs_grid_50),
+        100 to stringResource(R.string.vs_grid_100),
+        150 to stringResource(R.string.vs_grid_150),
+        305 to stringResource(R.string.vs_grid_305)
+    )
+    val gridStepLabel = gridStepOptions.firstOrNull { it.first == uiState.gridSpacingMm }?.second
+        ?: "${uiState.gridSpacingMm} mm"
+
+    val snapStepOptions = listOf(
+        6.35 to stringResource(R.string.vs_snap_6),
+        12.7 to stringResource(R.string.vs_snap_13),
+        25.4 to stringResource(R.string.vs_snap_25)
+    )
+    val snapStepLabel = snapStepOptions.firstOrNull { abs(it.first - uiState.snapGridMm) < 1.0 }?.second
+        ?: "${uiState.snapGridMm.roundToInt()} mm"
+
+    val gizmoSizeShort = when (uiState.gizmoSize) {
+        GizmoSize.SMALL -> stringResource(R.string.vs_gizmo_s)
+        GizmoSize.MEDIUM -> stringResource(R.string.vs_gizmo_m)
+        GizmoSize.LARGE -> stringResource(R.string.vs_gizmo_l)
+    }
+    val gizmoToolOptions = listOf(
+        GizmoToolMode.ALL_IN_ONE to stringResource(R.string.vs_tool_all_in_one),
+        GizmoToolMode.MOVE_ONLY to stringResource(R.string.vs_tool_move),
+        GizmoToolMode.ROTATE_ONLY to stringResource(R.string.vs_tool_rotate),
+        GizmoToolMode.SCALE_ONLY to stringResource(R.string.vs_tool_scale)
+    )
+    val gizmoToolLabel = gizmoToolOptions.first { it.first == uiState.gizmoToolMode }.second
+
+    val choolModeOptions = listOf(
+        JoineryConnectMode.AUTO_SMART to stringResource(R.string.vs_mode_auto_smart),
+        JoineryConnectMode.MANUAL to stringResource(R.string.vs_mode_manual_ask)
+    )
+    val choolModeLabel = choolModeOptions.first { it.first == uiState.joineryConnectMode }.second
+
+    val templateOptions = listOf(
+        JoineryPresetTemplate.AUTO_SMART to stringResource(R.string.vs_tpl_auto_smart),
+        JoineryPresetTemplate.MORTISE_TENON to stringResource(R.string.vs_tpl_mortise_tenon),
+        JoineryPresetTemplate.HALF_LAP to stringResource(R.string.vs_tpl_half_lap),
+        JoineryPresetTemplate.DOVETAIL to stringResource(R.string.vs_tpl_dovetail),
+        JoineryPresetTemplate.DADO_HOUSING to stringResource(R.string.vs_tpl_dado)
+    )
+    val templateLabel = templateOptions.first { it.first == uiState.defaultJoineryTemplate }.second
+
+    fun resetAllToDefaults() {
+        onSelectUnit(ViewerSettingsDefaults.unit)
+        onSetTheme(ViewerSettingsDefaults.theme)
+        onSetBrightness(ViewerSettingsDefaults.brightness)
+        onSetOrbitSpeed(ViewerSettingsDefaults.orbitSpeed)
+        onSetShowGrid(ViewerSettingsDefaults.showGrid)
+        onSetGridSpacingMm(ViewerSettingsDefaults.gridSpacingMm)
+        onSetShowAxes(ViewerSettingsDefaults.showAxes)
+        onSetSmartGuidesEnabled(ViewerSettingsDefaults.smartGuidesEnabled)
+        onSetShowDimensions(ViewerSettingsDefaults.showDimensions)
+        onSetShowAllPartsDimensions(ViewerSettingsDefaults.showAllPartsDimensions)
+        onSetGizmoSize(ViewerSettingsDefaults.gizmoSize)
+        onSelectGizmoToolMode(ViewerSettingsDefaults.gizmoToolMode)
+        onSetGizmoFlipSensitivity(ViewerSettingsDefaults.gizmoFlipSensitivity)
+        onSetGizmoRotationSensitivity(ViewerSettingsDefaults.gizmoRotationSensitivity)
+        onSetGizmoScalingSensitivity(ViewerSettingsDefaults.gizmoScalingSensitivity)
+        onSetJoineryConnectMode(ViewerSettingsDefaults.joineryConnectMode)
+        onSetDefaultJoineryTemplate(ViewerSettingsDefaults.defaultJoineryTemplate)
+        scope.launch { snackbarHostState.showSnackbar(resetDoneMsg) }
+    }
+
+    fun exportSettings() {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_SUBJECT, exportChooserTitle)
+            putExtra(Intent.EXTRA_TEXT, uiState.toExportJson())
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(sendIntent, exportChooserTitle))
+        }
+    }
+
+    Scaffold(
+        containerColor = ViewerSettingsColors.screenBg,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ViewerSettingsColors.screenBg)
+                    .statusBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(ViewerSettingsDimens.topBarHeight)
+                        .padding(horizontal = ViewerSettingsDimens.halfGrid),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("viewer_settings_back_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.vs_back_cd),
+                            tint = ViewerSettingsColors.textPrimary
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.vs_title),
+                        color = ViewerSettingsColors.textPrimary,
+                        fontSize = ViewerSettingsDimens.topBarTitleSize,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = ViewerSettingsDimens.halfGrid)
+                    )
+                    Box {
+                        IconButton(
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier.testTag("viewer_settings_overflow_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.vs_more_cd),
+                                tint = ViewerSettingsColors.textPrimary
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                            containerColor = ViewerSettingsColors.surface
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.vs_reset_all),
+                                        color = ViewerSettingsColors.textPrimary,
+                                        fontSize = ViewerSettingsDimens.titleSize
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    resetAllToDefaults()
+                                },
+                                modifier = Modifier.testTag("viewer_settings_reset_all_item")
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.vs_export_settings),
+                                        color = ViewerSettingsColors.textPrimary,
+                                        fontSize = ViewerSettingsDimens.titleSize
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    exportSettings()
+                                },
+                                modifier = Modifier.testTag("viewer_settings_export_item")
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(
+                    thickness = ViewerSettingsDimens.dividerThickness,
+                    color = ViewerSettingsColors.divider
+                )
+            }
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ViewerSettingsColors.screenBg)
+                .padding(innerPadding)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = ViewerSettingsDimens.listBottomPadding)
+        ) {
+            // 2. Search bar
+            item(key = "search") {
+                Spacer(Modifier.height(ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid))
+                SettingsSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = stringResource(R.string.vs_search_placeholder)
+                )
+                Spacer(Modifier.height(ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid))
+            }
+
+            if (isSearching && !anyMatches) {
+                item(key = "empty_search") {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = ViewerSettingsDimens.topBarHeight)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.vs_no_settings_found),
+                            color = ViewerSettingsColors.textSecondary,
+                            fontSize = ViewerSettingsDimens.titleSize
+                        )
+                    }
+                }
+            } else {
+                // 3. Live preview strip (hidden only when search yields specific non-preview sections? Keep visible cleanly!)
+                if (!isSearching) {
+                    item(key = "preview") {
+                        ViewerPreviewStrip(
+                            theme = uiState.theme,
+                            showGrid = uiState.showGrid,
+                            gridSpacingMm = uiState.gridSpacingMm,
+                            showAxes = uiState.showAxes,
+                            brightness = uiState.brightness
+                        )
+                        Spacer(Modifier.height(ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid))
+                    }
+                }
+
+                // 4. Units row (segmented ft | in | mm | cm)
+                if (unitsMatches) {
+                    item(key = "units") {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = ViewerSettingsDimens.sidePadding,
+                                        vertical = ViewerSettingsDimens.grid
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.vs_units_label),
+                                    color = ViewerSettingsColors.textSecondary,
+                                    fontSize = ViewerSettingsDimens.subtitleSize,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                SettingsSegmented(
+                                    options = listOf(
+                                        UnitSystem.FEET_INCHES_SUTAR to stringResource(R.string.vs_unit_ft),
+                                        UnitSystem.INCHES_SUTAR to stringResource(R.string.vs_unit_in),
+                                        UnitSystem.MM to stringResource(R.string.vs_unit_mm),
+                                        UnitSystem.CM to stringResource(R.string.vs_unit_cm)
+                                    ),
+                                    selected = uiState.unit,
+                                    onSelect = onSelectUnit,
+                                    testTagPrefix = "viewer_settings_unit"
+                                )
+                            }
+                            HorizontalDivider(
+                                thickness = ViewerSettingsDimens.dividerThickness,
+                                color = ViewerSettingsColors.divider
+                            )
+                        }
+                    }
+                }
+
+                // 5a. Appearance section (default OPEN)
+                if (appearanceMatches) {
+                    item(key = "section_appearance") {
+                        SettingsSection(
+                            icon = Icons.Default.Palette,
+                            title = stringResource(R.string.vs_section_appearance),
+                            summary = "$themeLabel · $brightnessPct",
+                            expanded = effectiveAppearanceOpen,
+                            onToggleExpand = { appearanceExpanded = !appearanceExpanded },
+                            testTag = "viewer_section_appearance"
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = ViewerSettingsDimens.sidePadding,
+                                        vertical = ViewerSettingsDimens.grid
+                                    ),
+                                horizontalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)
+                            ) {
+                                ThemeTile(
+                                    label = stringResource(R.string.vs_theme_warm),
+                                    selected = uiState.theme == ViewportTheme.WARM_STUDIO,
+                                    bgColor = ViewerSettingsColors.tileWarmBg,
+                                    gridColor = ViewerSettingsColors.tileWarmGrid,
+                                    wireColor = ViewerSettingsColors.tileWarmWire,
+                                    onClick = { onSetTheme(ViewportTheme.WARM_STUDIO) },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "viewer_theme_warm_card"
+                                )
+                                ThemeTile(
+                                    label = stringResource(R.string.vs_theme_cad),
+                                    selected = uiState.theme == ViewportTheme.LIGHT_CAD,
+                                    bgColor = ViewerSettingsColors.tileCadBg,
+                                    gridColor = ViewerSettingsColors.tileCadGrid,
+                                    wireColor = ViewerSettingsColors.tileCadWire,
+                                    onClick = { onSetTheme(ViewportTheme.LIGHT_CAD) },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "viewer_theme_light_card"
+                                )
+                                ThemeTile(
+                                    label = stringResource(R.string.vs_theme_dark),
+                                    selected = uiState.theme == ViewportTheme.DARK_STUDIO,
+                                    bgColor = ViewerSettingsColors.tileDarkBg,
+                                    gridColor = ViewerSettingsColors.tileDarkGrid,
+                                    wireColor = ViewerSettingsColors.tileDarkWire,
+                                    onClick = { onSetTheme(ViewportTheme.DARK_STUDIO) },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "viewer_theme_dark_card"
+                                )
+                            }
+
+                            HorizontalDivider(
+                                thickness = ViewerSettingsDimens.dividerThickness,
+                                color = ViewerSettingsColors.divider,
+                                modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                            )
+
+                            SettingsSliderRow(
+                                title = stringResource(R.string.vs_brightness),
+                                valueText = brightnessPct,
+                                value = uiState.brightness,
+                                valueRange = ViewerSettingsDefaults.brightnessRange,
+                                isModified = abs(uiState.brightness - ViewerSettingsDefaults.brightness) > SLIDER_RESET_EPSILON,
+                                onValueChange = onSetBrightness,
+                                onReset = { onSetBrightness(ViewerSettingsDefaults.brightness) },
+                                sliderTestTag = "viewer_brightness_slider",
+                                resetTestTag = "viewer_brightness_reset"
+                            )
+
+                            SettingsSliderRow(
+                                title = stringResource(R.string.vs_orbit_speed),
+                                valueText = orbitText,
+                                value = uiState.orbitSpeed,
+                                valueRange = ViewerSettingsDefaults.orbitSpeedRange,
+                                isModified = abs(uiState.orbitSpeed - ViewerSettingsDefaults.orbitSpeed) > SLIDER_RESET_EPSILON,
+                                onValueChange = onSetOrbitSpeed,
+                                onReset = { onSetOrbitSpeed(ViewerSettingsDefaults.orbitSpeed) },
+                                showDivider = false,
+                                sliderTestTag = "viewer_orbit_speed_slider",
+                                resetTestTag = "viewer_orbit_speed_reset"
+                            )
+                        }
+                    }
+                }
+
+                // 5b. Guides section (default OPEN)
+                if (guidesMatches) {
+                    item(key = "section_guides") {
+                        val guidesSummary = buildList {
+                            if (uiState.showGrid) add(stringResource(R.string.vs_grid_chip, uiState.gridSpacingMm))
+                            if (uiState.showAxes) add(stringResource(R.string.vs_origin_axes))
+                        }.take(2).joinToString(" · ")
+
+                        SettingsSection(
+                            icon = Icons.Default.GridOn,
+                            title = stringResource(R.string.vs_section_guides),
+                            summary = guidesSummary,
+                            expanded = effectiveGuidesOpen,
+                            onToggleExpand = { guidesExpanded = !guidesExpanded },
+                            testTag = "viewer_section_guides"
+                        ) {
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.vs_floor_grid),
+                                checked = uiState.showGrid,
+                                onCheckedChange = onSetShowGrid,
+                                switchTestTag = "viewer_setting_grid_switch"
+                            )
+
+                            AnimatedVisibility(
+                                visible = uiState.showGrid,
+                                enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+                                exit = shrinkVertically(tween(180)) + fadeOut(tween(180))
+                            ) {
+                                SettingsValueRow(
+                                    title = stringResource(R.string.vs_grid_step),
+                                    valueText = gridStepLabel,
+                                    onClick = { activePicker = ViewerSettingsPicker.GRID_STEP },
+                                    startIndent = ViewerSettingsDimens.sidePadding + ViewerSettingsDimens.subRowIndent,
+                                    testTag = "viewer_grid_step_row"
+                                )
+                            }
+
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.vs_origin_axes),
+                                checked = uiState.showAxes,
+                                onCheckedChange = onSetShowAxes,
+                                switchTestTag = "viewer_setting_axes_switch"
+                            )
+
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.vs_smart_guides),
+                                subtitle = stringResource(R.string.vs_smart_guides_sub),
+                                checked = uiState.smartGuidesEnabled,
+                                onCheckedChange = onSetSmartGuidesEnabled,
+                                switchTestTag = "viewer_setting_smart_guides_switch"
+                            )
+
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.vs_cad_dims),
+                                subtitle = stringResource(R.string.vs_cad_dims_sub),
+                                checked = uiState.showDimensions,
+                                onCheckedChange = onSetShowDimensions,
+                                showDivider = uiState.showDimensions || (uiState.snapEnabled != null && onSetSnapEnabled != null),
+                                switchTestTag = "viewer_setting_dims_switch"
+                            )
+
+                            AnimatedVisibility(
+                                visible = uiState.showDimensions,
+                                enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+                                exit = shrinkVertically(tween(180)) + fadeOut(tween(180))
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(
+                                                start = ViewerSettingsDimens.sidePadding + ViewerSettingsDimens.subRowIndent,
+                                                end = ViewerSettingsDimens.sidePadding,
+                                                top = ViewerSettingsDimens.grid,
+                                                bottom = ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid
+                                            ),
+                                        verticalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.vs_callouts),
+                                            color = ViewerSettingsColors.textSecondary,
+                                            fontSize = ViewerSettingsDimens.subtitleSize,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        SettingsSegmented(
+                                            options = listOf(
+                                                true to stringResource(R.string.vs_callouts_all),
+                                                false to stringResource(R.string.vs_callouts_selected)
+                                            ),
+                                            selected = uiState.showAllPartsDimensions,
+                                            onSelect = onSetShowAllPartsDimensions,
+                                            testTagPrefix = "marking_scope"
+                                        )
+                                    }
+                                    if (uiState.snapEnabled != null && onSetSnapEnabled != null) {
+                                        HorizontalDivider(
+                                            thickness = ViewerSettingsDimens.dividerThickness,
+                                            color = ViewerSettingsColors.divider,
+                                            modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Keep existing CustomSpec snap-to-grid setting intact
+                            if (uiState.snapEnabled != null && onSetSnapEnabled != null) {
+                                SettingsSwitchRow(
+                                    title = stringResource(R.string.vs_snap_to_grid),
+                                    checked = uiState.snapEnabled,
+                                    onCheckedChange = onSetSnapEnabled,
+                                    showDivider = uiState.snapEnabled,
+                                    switchTestTag = "viewer_setting_snap_switch"
+                                )
+                                AnimatedVisibility(
+                                    visible = uiState.snapEnabled && onSetSnapGridMm != null,
+                                    enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+                                    exit = shrinkVertically(tween(180)) + fadeOut(tween(180))
+                                ) {
+                                    SettingsValueRow(
+                                        title = stringResource(R.string.vs_snap_step),
+                                        valueText = snapStepLabel,
+                                        onClick = { activePicker = ViewerSettingsPicker.SNAP_STEP },
+                                        startIndent = ViewerSettingsDimens.sidePadding + ViewerSettingsDimens.subRowIndent,
+                                        showDivider = false,
+                                        testTag = "viewer_snap_step_row"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5c. Gizmos section (default CLOSED)
+                if (gizmosMatches) {
+                    item(key = "section_gizmos") {
+                        SettingsSection(
+                            icon = Icons.Default.Transform,
+                            title = stringResource(R.string.vs_section_gizmos),
+                            summary = "$gizmoSizeShort · $gizmoToolLabel",
+                            expanded = effectiveGizmosOpen,
+                            onToggleExpand = { gizmosExpanded = !gizmosExpanded },
+                            testTag = "viewer_section_gizmos"
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = ViewerSettingsDimens.sidePadding,
+                                        vertical = ViewerSettingsDimens.grid
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.vs_gizmo_size),
+                                    color = ViewerSettingsColors.textSecondary,
+                                    fontSize = ViewerSettingsDimens.subtitleSize,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                SettingsSegmented(
+                                    options = listOf(
+                                        GizmoSize.SMALL to stringResource(R.string.vs_gizmo_s),
+                                        GizmoSize.MEDIUM to stringResource(R.string.vs_gizmo_m),
+                                        GizmoSize.LARGE to stringResource(R.string.vs_gizmo_l)
+                                    ),
+                                    selected = uiState.gizmoSize,
+                                    onSelect = onSetGizmoSize,
+                                    testTagPrefix = "gizmo_size"
+                                )
+                            }
+                            HorizontalDivider(
+                                thickness = ViewerSettingsDimens.dividerThickness,
+                                color = ViewerSettingsColors.divider,
+                                modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                            )
+
+                            SettingsValueRow(
+                                title = stringResource(R.string.vs_gizmo_tool),
+                                valueText = gizmoToolLabel,
+                                onClick = { activePicker = ViewerSettingsPicker.GIZMO_TOOL },
+                                testTag = "gizmo_tool_row"
+                            )
+
+                            SettingsSliderRow(
+                                title = stringResource(R.string.vs_flip_sensitivity),
+                                valueText = flipText,
+                                value = uiState.gizmoFlipSensitivity,
+                                valueRange = ViewerSettingsDefaults.flipSensitivityRange,
+                                isModified = abs(uiState.gizmoFlipSensitivity - ViewerSettingsDefaults.gizmoFlipSensitivity) > SLIDER_RESET_EPSILON,
+                                onValueChange = onSetGizmoFlipSensitivity,
+                                onReset = { onSetGizmoFlipSensitivity(ViewerSettingsDefaults.gizmoFlipSensitivity) },
+                                sliderTestTag = "gizmo_flip_sensitivity_slider",
+                                resetTestTag = "gizmo_flip_reset"
+                            )
+
+                            SettingsSliderRow(
+                                title = stringResource(R.string.vs_rotation_sensitivity),
+                                valueText = rotText,
+                                value = uiState.gizmoRotationSensitivity,
+                                valueRange = ViewerSettingsDefaults.rotationSensitivityRange,
+                                isModified = abs(uiState.gizmoRotationSensitivity - ViewerSettingsDefaults.gizmoRotationSensitivity) > SLIDER_RESET_EPSILON,
+                                onValueChange = onSetGizmoRotationSensitivity,
+                                onReset = { onSetGizmoRotationSensitivity(ViewerSettingsDefaults.gizmoRotationSensitivity) },
+                                sliderTestTag = "gizmo_rotation_sensitivity_slider",
+                                resetTestTag = "gizmo_rotation_reset"
+                            )
+
+                            SettingsSliderRow(
+                                title = stringResource(R.string.vs_scaling_sensitivity),
+                                valueText = scaleText,
+                                value = uiState.gizmoScalingSensitivity,
+                                valueRange = ViewerSettingsDefaults.scalingSensitivityRange,
+                                isModified = abs(uiState.gizmoScalingSensitivity - ViewerSettingsDefaults.gizmoScalingSensitivity) > SLIDER_RESET_EPSILON,
+                                onValueChange = onSetGizmoScalingSensitivity,
+                                onReset = { onSetGizmoScalingSensitivity(ViewerSettingsDefaults.gizmoScalingSensitivity) },
+                                showDivider = false,
+                                sliderTestTag = "gizmo_scaling_sensitivity_slider",
+                                resetTestTag = "gizmo_scaling_reset"
+                            )
+                        }
+                    }
+                }
+
+                // 5d. Joinery section (default CLOSED)
+                if (joineryMatches) {
+                    item(key = "section_joinery") {
+                        SettingsSection(
+                            icon = Icons.Default.Build,
+                            title = stringResource(R.string.vs_section_joinery),
+                            summary = "$choolModeLabel · $templateLabel",
+                            expanded = effectiveJoineryOpen,
+                            onToggleExpand = { joineryExpanded = !joineryExpanded },
+                            testTag = "viewer_section_joinery"
+                        ) {
+                            SettingsValueRow(
+                                title = stringResource(R.string.vs_chool_mode),
+                                valueText = choolModeLabel,
+                                onClick = { activePicker = ViewerSettingsPicker.CHOOL_MODE },
+                                testTag = "joinery_mode_row"
+                            )
+
+                            SettingsValueRow(
+                                title = stringResource(R.string.vs_preset_template),
+                                valueText = templateLabel,
+                                onClick = { activePicker = ViewerSettingsPicker.JOINERY_TEMPLATE },
+                                showDivider = onApplyJoineryToTouching != null,
+                                testTag = "joinery_template_row"
+                            )
+
+                            if (onApplyJoineryToTouching != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = ViewerSettingsDimens.sidePadding,
+                                            vertical = ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid
+                                        )
+                                ) {
+                                    Button(
+                                        onClick = onApplyJoineryToTouching,
+                                        shape = RoundedCornerShape(ViewerSettingsDimens.buttonRadius),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = ViewerSettingsColors.accent,
+                                            contentColor = ViewerSettingsColors.onAccent
+                                        ),
+                                        elevation = ButtonDefaults.buttonElevation(
+                                            defaultElevation = ViewerSettingsDimens.grid * 0,
+                                            pressedElevation = ViewerSettingsDimens.grid * 0
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = ViewerSettingsDimens.buttonHeight)
+                                            .testTag("joinery_auto_connect_all_btn")
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.vs_apply_touching),
+                                            fontSize = ViewerSettingsDimens.titleSize,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Material 3 ModalBottomSheet Pickers
+    when (activePicker) {
+        ViewerSettingsPicker.GRID_STEP -> PickerBottomSheet(
+            title = stringResource(R.string.vs_grid_step),
+            options = gridStepOptions,
+            selected = uiState.gridSpacingMm,
+            onSelect = onSetGridSpacingMm,
+            onDismiss = { activePicker = null }
+        )
+        ViewerSettingsPicker.SNAP_STEP -> if (onSetSnapGridMm != null) {
+            PickerBottomSheet(
+                title = stringResource(R.string.vs_snap_step),
+                options = snapStepOptions,
+                selected = snapStepOptions.minByOrNull { abs(it.first - uiState.snapGridMm) }?.first ?: 12.7,
+                onSelect = onSetSnapGridMm,
+                onDismiss = { activePicker = null }
+            )
+        }
+        ViewerSettingsPicker.GIZMO_TOOL -> PickerBottomSheet(
+            title = stringResource(R.string.vs_gizmo_tool),
+            options = gizmoToolOptions,
+            selected = uiState.gizmoToolMode,
+            onSelect = onSelectGizmoToolMode,
+            onDismiss = { activePicker = null }
+        )
+        ViewerSettingsPicker.CHOOL_MODE -> PickerBottomSheet(
+            title = stringResource(R.string.vs_chool_mode),
+            options = choolModeOptions,
+            selected = uiState.joineryConnectMode,
+            onSelect = onSetJoineryConnectMode,
+            onDismiss = { activePicker = null }
+        )
+        ViewerSettingsPicker.JOINERY_TEMPLATE -> PickerBottomSheet(
+            title = stringResource(R.string.vs_preset_template),
+            options = templateOptions,
+            selected = uiState.defaultJoineryTemplate,
+            onSelect = onSetDefaultJoineryTemplate,
+            onDismiss = { activePicker = null }
+        )
+        null -> Unit
+    }
+}
+
+private fun matchesAny(query: String, vararg keywords: String): Boolean =
+    keywords.any { it.contains(query, ignoreCase = true) }
+
+@Preview(showBackground = true, backgroundColor = 0xFF16110C, heightDp = 820, widthDp = 390)
+@Composable
+private fun ViewerSettingsScreenPreview() {
+    ViewerSettingsScreenContent(
+        uiState = ViewerSettingsUiState(
+            brightness = 1.1f,
+            showGrid = true,
+            gridSpacingMm = 150,
+            showAxes = true,
+            showDimensions = true,
+            showAllPartsDimensions = false
+        ),
+        onBack = {},
+        onSelectUnit = {},
+        onSetTheme = {},
+        onSetBrightness = {},
+        onSetOrbitSpeed = {},
+        onSetShowGrid = {},
+        onSetGridSpacingMm = {},
+        onSetShowAxes = {},
+        onSetSmartGuidesEnabled = {},
+        onSetShowDimensions = {},
+        onSetShowAllPartsDimensions = {},
+        onSetGizmoSize = {},
+        onSelectGizmoToolMode = {},
+        onSetGizmoFlipSensitivity = {},
+        onSetGizmoRotationSensitivity = {},
+        onSetGizmoScalingSensitivity = {},
+        onSetJoineryConnectMode = {},
+        onSetDefaultJoineryTemplate = {},
+        onApplyJoineryToTouching = {}
+    )
+}

@@ -365,6 +365,36 @@ class EditorViewModel(
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
 
+    val viewerSettingsUiState: StateFlow<com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsUiState> =
+        _state.map { st ->
+            val customSpec = st.design?.spec as? ProductSpec.CustomSpec
+            com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsUiState(
+                unit = st.activeUnit,
+                theme = st.viewerTheme,
+                brightness = st.viewerLightingBrightness,
+                orbitSpeed = st.viewerCameraSensitivity,
+                showGrid = st.viewerShowGrid,
+                gridSpacingMm = st.viewerGridSpacingMm,
+                showAxes = st.viewerShowAxes,
+                smartGuidesEnabled = st.viewerSmartGuidesEnabled,
+                showDimensions = st.showDimensions,
+                showAllPartsDimensions = st.showAllPartsDimensions,
+                snapEnabled = customSpec?.snapEnabled,
+                snapGridMm = customSpec?.snapGridMm ?: 12.7,
+                gizmoSize = st.viewerGizmoSize,
+                gizmoToolMode = st.viewerGizmoToolMode,
+                gizmoFlipSensitivity = st.viewerGizmoFlipSensitivity,
+                gizmoRotationSensitivity = st.viewerGizmoRotationSensitivity,
+                gizmoScalingSensitivity = st.viewerGizmoScalingSensitivity,
+                joineryConnectMode = st.joineryConnectMode,
+                defaultJoineryTemplate = st.defaultJoineryTemplate
+            )
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsUiState()
+        )
+
     fun latestRevisionId(designId: String): String {
         var cur = designId
         val visited = HashSet<String>()
