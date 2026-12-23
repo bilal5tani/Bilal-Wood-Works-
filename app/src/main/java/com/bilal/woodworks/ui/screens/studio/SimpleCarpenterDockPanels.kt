@@ -568,6 +568,21 @@ fun SimpleCarpenterJoinTab(
             )
         }
 
+        if (com.bilal.woodworks.ui.components.supportsWoodJointType(selectedPart)) {
+            val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
+            com.bilal.woodworks.ui.components.WoodJointSelectorCard(
+                currentJoint = selectedPart.jointType,
+                selectedPartsCount = selectedCount,
+                onSelectJoint = { joint ->
+                    viewModel.updatePartOverride(selectedPart.id, jointType = joint)
+                },
+                onApplyToAllSelected = { joint ->
+                    viewModel.setSelectionJointType(joint)
+                },
+                testTagPrefix = "carpenter_joint_selector"
+            )
+        }
+
         if (EdgeBandingCatalog.supportsEdgeBanding(selectedPart)) {
             val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
             EdgeBandingSelectorCard(

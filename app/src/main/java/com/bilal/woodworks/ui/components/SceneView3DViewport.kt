@@ -266,7 +266,7 @@ private class WoodCraftCameraManipulator(
     var pitchRad = ViewCubeMath.HOME_PITCH_RAD
     var rollRad = ViewCubeMath.HOME_ROLL_RAD
     var minDist = 0.20f
-    var maxDist = 20f
+    var maxDist = 80f
     var sensitivity = 1.0f
     var forcePanMode = false
 
@@ -278,13 +278,13 @@ private class WoodCraftCameraManipulator(
     private var isGrabbing = false
     private var lastScrollDelta = 0f
 
-    fun resetToPreset(preset: CameraPreset, maxDimM: Float, centerY: Float) {
-        target = Float3(0f, centerY, 0f)
-        maxDist = (maxDimM * 14f).coerceAtLeast(20f)
-        distance = if (preset == CameraPreset.PERSPECTIVE) {
-            (maxDimM * 1.42f).coerceIn(0.30f, maxDist)
-        } else {
-            (maxDimM * 2.30f).coerceIn(0.40f, maxDist)
+    fun resetToPreset(preset: CameraPreset, maxDimM: Float, centerTarget: Float3, use2dOrtho: Boolean = false) {
+        target = centerTarget
+        maxDist = (maxDimM * 45f).coerceAtLeast(80f)
+        distance = when {
+            use2dOrtho -> (maxDimM * 5.8f).coerceIn(1.2f, maxDist)
+            preset == CameraPreset.PERSPECTIVE -> (maxDimM * 1.42f).coerceIn(0.30f, maxDist)
+            else -> (maxDimM * 2.30f).coerceIn(0.40f, maxDist)
         }
         rollRad = 0f
         when (preset) {
@@ -343,12 +343,18 @@ private class WoodCraftCameraManipulator(
         )
     }
 
+    var orthoHalfHeightM: Float = 0f
+
     fun panByScreenDelta(dxPx: Float, dyPx: Float) {
         val b = basis()
         val right = Float3(b.right.x, b.right.y, b.right.z)
         val camUp = Float3(b.up.x, b.up.y, b.up.z)
         val h = viewportH.coerceAtLeast(240).toFloat()
-        val metersPerPx = ((distance * 0.95f) / h) * sensitivity
+        val metersPerPx = if (orthoHalfHeightM > 0f) {
+            (orthoHalfHeightM * 2f) / h
+        } else {
+            ((distance * 0.95f) / h) * sensitivity
+        }
         target = Float3(
             target.x - right.x * dxPx * metersPerPx + camUp.x * dyPx * metersPerPx,
             (target.y - right.y * dxPx * metersPerPx + camUp.y * dyPx * metersPerPx).coerceIn(-2f, 5f),
@@ -460,6 +466,8 @@ fun SceneView3DViewport(
     selectedCompartmentId: String?,
     doorsOpen: Boolean,
     explodedFactor: Float,
+    assemblyVisiblePartIds: Set<String>? = null,
+    assemblyHighlightPartIds: Set<String> = emptySet(),
     showDimensions: Boolean,
     showAllPartsDimensions: Boolean = true,
     cameraPreset: CameraPreset,
@@ -467,6 +475,7 @@ fun SceneView3DViewport(
     onPartTapped: (String?) -> Unit,
     onEmptySpaceTapped: () -> Unit = {},
     onPartLongPressed: (String) -> Unit = {},
+    onEmptySpaceLongPressed: () -> Unit = {},
     onSnapshotReady: ((() -> Unit) -> Unit)? = null,
     onBitmapCaptured: (Bitmap) -> Unit = {},
     isFullScreen: Boolean = false,
@@ -492,6 +501,11 @@ fun SceneView3DViewport(
     showAxes: Boolean = true,
     viewportTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
     lightingBrightness: Float = 1.0f,
+    lightingPreset: com.bilal.woodworks.data.local.prefs.LightingPreset = com.bilal.woodworks.data.local.prefs.LightingPreset.STUDIO,
+    shadowsEnabled: Boolean = true,
+    lightAzimuthDeg: Float = 38f,
+    lightElevationDeg: Float = 52f,
+    shadowIntensity: Float = 0.65f,
     cameraSensitivity: Float = 1.0f,
     smartGuidesEnabled: Boolean = true,
     gizmoSize: GizmoSize = GizmoSize.MEDIUM,
@@ -502,6 +516,7 @@ fun SceneView3DViewport(
     viewCubeTopPadding: Dp = 90.dp,
     focusPartTrigger: Int = 0,
     resetCameraTrigger: Int = 0,
+    cameraPresetTrigger: Int = 0,
     onMarqueeSelected: (partIds: Set<String>, additive: Boolean) -> Unit = { _, _ -> },
     onCommitEdgeResize: (
         partId: String?,
@@ -564,60 +579,25 @@ fun SceneView3DViewport(
     val materialLoader = rememberMaterialLoader(engine)
     val environmentLoader = rememberEnvironmentLoader(engine)
     val mainLightNode = rememberMainLightNode(engine) {
-        intensity = 85_000.0f
-        lightDirection = Float3(-0.35f, -0.75f, -0.55f)
-        isShadowCaster = false
+        intensity = 95_000.0f
+        lightDirection = resolveKeyLightDirection(38f, 52f)
+        isShadowCaster = true
     }
     val fillLightNode = remember(engine) {
         LightNode(engine = engine, type = LightManager.Type.DIRECTIONAL) {
             direction(0.65f, -0.25f, -0.60f)
-            color(0.98f, 0.98f, 1.0f)
-            intensity(55_000.0f)
+            color(0.92f, 0.96f, 1.0f)
+            intensity(42_000.0f)
             castShadows(false)
         }
     }
     val backLightNode = remember(engine) {
         LightNode(engine = engine, type = LightManager.Type.DIRECTIONAL) {
             direction(0.15f, -0.40f, 0.85f)
-            color(1.0f, 0.96f, 0.92f)
-            intensity(50_000.0f)
+            color(1.0f, 0.95f, 0.88f)
+            intensity(38_000.0f)
             castShadows(false)
         }
-    }
-
-    LaunchedEffect(lightingBrightness) {
-        val mult = lightingBrightness.coerceIn(0.6f, 1.5f)
-        mainLightNode.intensity = 85_000.0f * mult
-        fillLightNode.intensity = 55_000.0f * mult
-        backLightNode.intensity = 50_000.0f * mult
-    }
-
-    val studioEnvironment = remember(environmentLoader, engine, viewportTheme, lightingBrightness) {
-        val mult = lightingBrightness.coerceIn(0.6f, 1.5f)
-        val (skyR, skyG, skyB) = when (viewportTheme) {
-            ViewportTheme.WARM_STUDIO -> Triple(0.94f, 0.91f, 0.86f)
-            ViewportTheme.LIGHT_CAD -> Triple(0.95f, 0.97f, 0.99f)
-            ViewportTheme.DARK_STUDIO -> Triple(0.14f, 0.16f, 0.19f)
-        }
-        val indirectLight = IndirectLight.Builder()
-            .irradiance(
-                2,
-                floatArrayOf(
-                    0.92f, 0.90f, 0.86f,
-                    0.20f, 0.20f, 0.18f,
-                    0.06f, 0.06f, 0.06f,
-                    0.04f, 0.04f, 0.04f
-                )
-            )
-            .intensity(45_000.0f * mult)
-            .build(engine)
-        val skybox = Skybox.Builder()
-            .color(skyR, skyG, skyB, 1.0f)
-            .build(engine)
-        environmentLoader.createEnvironment(
-            indirectLight = indirectLight,
-            skybox = skybox
-        )
     }
 
     val maxDimM = remember(design.spec) {
@@ -627,10 +607,118 @@ fun SceneView3DViewport(
             design.spec.overallDepthMm
         ).toFloat() / 1000f).coerceAtLeast(0.3f)
     }
-    val centerY = if (design.parts.isEmpty()) 0.35f else (design.spec.overallHeightMm / 2000.0).toFloat()
+
+    LaunchedEffect(
+        lightingBrightness,
+        lightingPreset,
+        shadowsEnabled,
+        lightAzimuthDeg,
+        lightElevationDeg,
+        shadowIntensity,
+        isWireframeMode,
+        maxDimM
+    ) {
+        val mult = lightingBrightness.coerceIn(0.6f, 1.5f)
+        val rig = lightingRigFor(lightingPreset)
+        // Stronger shadow intensity deepens contrast by easing fill light slightly
+        val contrastScale = (1.35f - shadowIntensity.coerceIn(0.15f, 1.0f) * 0.65f).coerceIn(0.55f, 1.25f)
+        val keyDir = resolveKeyLightDirection(lightAzimuthDeg, lightElevationDeg)
+        val fillDir = resolveFillLightDirection(lightAzimuthDeg)
+        val rimDir = resolveRimLightDirection(lightAzimuthDeg)
+        val shouldCast = shadowsEnabled && !isWireframeMode
+
+        val lm = engine.lightManager
+        val mainInst = lm.getInstance(mainLightNode.entity)
+        if (mainInst != 0) {
+            lm.setDirection(mainInst, keyDir.x, keyDir.y, keyDir.z)
+            lm.setColor(mainInst, rig.keyColor.red, rig.keyColor.green, rig.keyColor.blue)
+            lm.setIntensity(mainInst, rig.keyIntensity * mult)
+            lm.setShadowCaster(mainInst, shouldCast)
+        }
+        val fillInst = lm.getInstance(fillLightNode.entity)
+        if (fillInst != 0) {
+            lm.setDirection(fillInst, fillDir.x, fillDir.y, fillDir.z)
+            lm.setColor(fillInst, rig.fillColor.red, rig.fillColor.green, rig.fillColor.blue)
+            lm.setIntensity(fillInst, rig.fillIntensity * mult * contrastScale)
+            lm.setShadowCaster(fillInst, false)
+        }
+        val rimInst = lm.getInstance(backLightNode.entity)
+        if (rimInst != 0) {
+            lm.setDirection(rimInst, rimDir.x, rimDir.y, rimDir.z)
+            lm.setColor(rimInst, rig.rimColor.red, rig.rimColor.green, rig.rimColor.blue)
+            lm.setIntensity(rimInst, rig.rimIntensity * mult)
+            lm.setShadowCaster(rimInst, false)
+        }
+    }
+
+    val studioEnvironment = remember(
+        environmentLoader,
+        engine,
+        viewportTheme,
+        lightingBrightness,
+        lightingPreset,
+        shadowIntensity
+    ) {
+        val mult = lightingBrightness.coerceIn(0.6f, 1.5f)
+        val rig = lightingRigFor(lightingPreset)
+        val ambientScale = (1.28f - shadowIntensity.coerceIn(0.15f, 1.0f) * 0.52f).coerceIn(0.62f, 1.2f)
+        val (skyR, skyG, skyB) = when (viewportTheme) {
+            ViewportTheme.WARM_STUDIO -> Triple(0.94f, 0.91f, 0.86f)
+            ViewportTheme.LIGHT_CAD -> Triple(0.95f, 0.97f, 0.99f)
+            ViewportTheme.DARK_STUDIO -> Triple(0.14f, 0.16f, 0.19f)
+        }
+        val tintedR = (skyR * rig.skyBias.x).coerceIn(0.05f, 1.0f)
+        val tintedG = (skyG * rig.skyBias.y).coerceIn(0.05f, 1.0f)
+        val tintedB = (skyB * rig.skyBias.z).coerceIn(0.05f, 1.0f)
+        val indirectLight = IndirectLight.Builder()
+            .irradiance(
+                2,
+                floatArrayOf(
+                    0.92f * rig.skyBias.x, 0.90f * rig.skyBias.y, 0.86f * rig.skyBias.z,
+                    0.20f, 0.20f, 0.18f,
+                    0.06f, 0.06f, 0.06f,
+                    0.04f, 0.04f, 0.04f
+                )
+            )
+            .intensity(rig.indirectIntensity * mult * ambientScale)
+            .build(engine)
+        val skybox = Skybox.Builder()
+            .color(tintedR, tintedG, tintedB, 1.0f)
+            .build(engine)
+        environmentLoader.createEnvironment(
+            indirectLight = indirectLight,
+            skybox = skybox
+        )
+    }
+
+    val actualBoundsMm = remember(design.parts) {
+        if (design.parts.isEmpty()) null
+        else FreeDesignEngine.computeGroupBoundingBoxMm(design.parts)
+    }
+    val centerTarget = remember(actualBoundsMm, design.spec.overallHeightMm, design.parts.isEmpty()) {
+        if (actualBoundsMm != null) {
+            val (c, _) = actualBoundsMm
+            Float3((c.x / 1000.0).toFloat(), (c.y / 1000.0).toFloat(), (c.z / 1000.0).toFloat())
+        } else {
+            Float3(0f, if (design.parts.isEmpty()) 0.35f else (design.spec.overallHeightMm / 2000.0).toFloat(), 0f)
+        }
+    }
+    val centerY = centerTarget.y
+    val framingMaxDimM = remember(actualBoundsMm, maxDimM) {
+        if (actualBoundsMm != null) {
+            val (_, dims) = actualBoundsMm
+            (maxOf(dims.widthX, dims.heightY, dims.depthZ).toFloat() / 1000f).coerceAtLeast(0.28f)
+        } else {
+            maxDimM
+        }
+    }
+
+    val partBindingsRef = remember { arrayOf<List<PartNodeBinding>>(emptyList()) }
 
     val cameraManipulator = remember {
-        WoodCraftCameraManipulator(centerY, maxDimM)
+        WoodCraftCameraManipulator(centerY, framingMaxDimM).apply {
+            target = centerTarget
+        }
     }
 
     LaunchedEffect(cameraSensitivity) {
@@ -649,30 +737,67 @@ fun SceneView3DViewport(
     var usePerspectiveFov by remember(cameraPreset) {
         mutableStateOf(cameraPreset == CameraPreset.PERSPECTIVE)
     }
+    var useTrueOrtho2d by remember(cameraPreset) {
+        mutableStateOf(
+            cameraPreset == CameraPreset.TOP ||
+                cameraPreset == CameraPreset.BOTTOM ||
+                cameraPreset == CameraPreset.LEFT ||
+                cameraPreset == CameraPreset.RIGHT
+        )
+    }
     var activeFovDeg by remember(cameraPreset) {
-        mutableDoubleStateOf(if (cameraPreset == CameraPreset.PERSPECTIVE) 52.0 else 22.0)
+        mutableDoubleStateOf(
+            when (cameraPreset) {
+                CameraPreset.PERSPECTIVE -> 52.0
+                CameraPreset.TOP, CameraPreset.BOTTOM, CameraPreset.LEFT, CameraPreset.RIGHT -> 8.0
+                else -> 22.0
+            }
+        )
     }
     var viewportSize by remember { mutableStateOf(IntSize(1, 1)) }
     val snapScope = rememberCoroutineScope()
     var snapAnimJob by remember { mutableStateOf<Job?>(null) }
     var fovAnimJob by remember { mutableStateOf<Job?>(null) }
 
-    fun applyProjectionFov(fovDeg: Double, vpW: Int, vpH: Int) {
+    fun applyProjectionFov(
+        fovDeg: Double,
+        vpW: Int,
+        vpH: Int,
+        ortho2d: Boolean = useTrueOrtho2d
+    ) {
         if (vpW <= 10 || vpH <= 10) return
         val aspect = vpW.toDouble() / vpH.toDouble()
         runCatching {
-            cameraNode.setProjection(
-                fovDeg,
-                aspect,
-                0.03,
-                80.0,
-                com.google.android.filament.Camera.Fov.VERTICAL
-            )
+            if (ortho2d) {
+                val halfH = (cameraManipulator.distance.toDouble() * tan(Math.toRadians(fovDeg.coerceIn(2.0, 60.0) * 0.5)))
+                    .coerceIn(0.08, 120.0)
+                val halfW = halfH * aspect
+                cameraManipulator.orthoHalfHeightM = halfH.toFloat()
+                cameraNode.camera.setProjection(
+                    com.google.android.filament.Camera.Projection.ORTHO,
+                    -halfW,
+                    halfW,
+                    -halfH,
+                    halfH,
+                    0.03,
+                    300.0
+                )
+            } else {
+                cameraManipulator.orthoHalfHeightM = 0f
+                cameraNode.setProjection(
+                    fovDeg,
+                    aspect,
+                    0.03,
+                    300.0,
+                    com.google.android.filament.Camera.Fov.VERTICAL
+                )
+            }
         }
     }
 
     fun toggleFovSmoothly(nextPersp: Boolean) {
         fovAnimJob?.cancel()
+        useTrueOrtho2d = false
         usePerspectiveFov = nextPersp
         val startFov = activeFovDeg
         val targetFov = if (nextPersp) 52.0 else 22.0
@@ -690,10 +815,88 @@ fun SceneView3DViewport(
                 cameraManipulator.distance = (startDist * (startHalfTan / curHalfTan).toFloat())
                     .coerceIn(cameraManipulator.minDist, cameraManipulator.maxDist)
                 cameraNode.transform = cameraManipulator.getTransform()
-                applyProjectionFov(curFov, viewportSize.width, viewportSize.height)
+                applyProjectionFov(curFov, viewportSize.width, viewportSize.height, ortho2d = false)
                 projectedTick++
             }
         }
+    }
+
+    fun computeProductBoundsM(): Pair<Float3, Float3> {
+        val bList = partBindingsRef[0]
+        if (bList.isNotEmpty()) {
+            var minX = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            var minZ = Float.POSITIVE_INFINITY
+            var maxZ = Float.NEGATIVE_INFINITY
+            for (b in bList) {
+                val ax = FreeDesignEngine.rotateVecByQuat(b.totalQuat, b.boxW * 0.5, 0.0, 0.0)
+                val ay = FreeDesignEngine.rotateVecByQuat(b.totalQuat, 0.0, b.boxH * 0.5, 0.0)
+                val az = FreeDesignEngine.rotateVecByQuat(b.totalQuat, 0.0, 0.0, b.boxD * 0.5)
+                val ex = (abs(ax.x) + abs(ay.x) + abs(az.x)).toFloat()
+                val ey = (abs(ax.y) + abs(ay.y) + abs(az.y)).toFloat()
+                val ez = (abs(ax.z) + abs(ay.z) + abs(az.z)).toFloat()
+                minX = min(minX, b.worldX - ex)
+                maxX = max(maxX, b.worldX + ex)
+                minY = min(minY, b.worldY - ey)
+                maxY = max(maxY, b.worldY + ey)
+                minZ = min(minZ, b.worldZ - ez)
+                maxZ = max(maxZ, b.worldZ + ez)
+            }
+            if (minX.isFinite() && maxX.isFinite() && minY.isFinite() && maxY.isFinite() && minZ.isFinite() && maxZ.isFinite()) {
+                val c = Float3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f)
+                val h = Float3(
+                    ((maxX - minX) * 0.5f).coerceAtLeast(0.08f),
+                    ((maxY - minY) * 0.5f).coerceAtLeast(0.08f),
+                    ((maxZ - minZ) * 0.5f).coerceAtLeast(0.08f)
+                )
+                return c to h
+            }
+        }
+        val ab = actualBoundsMm
+        return if (ab != null) {
+            val (c, d) = ab
+            Float3((c.x / 1000.0).toFloat(), (c.y / 1000.0).toFloat(), (c.z / 1000.0).toFloat()) to
+                Float3(
+                    (d.widthX / 2000.0).toFloat().coerceAtLeast(0.08f),
+                    (d.heightY / 2000.0).toFloat().coerceAtLeast(0.08f),
+                    (d.depthZ / 2000.0).toFloat().coerceAtLeast(0.08f)
+                )
+        } else {
+            val h = (framingMaxDimM * 0.5f).coerceAtLeast(0.14f)
+            centerTarget to Float3(h, h, h)
+        }
+    }
+
+    fun computeFitDistance(
+        pose: ViewCubeCameraPose,
+        halfExtents: Float3,
+        fovDeg: Double,
+        isOrtho2d: Boolean,
+        fillFraction: Float = 0.68f
+    ): Float {
+        val basis = ViewCubeMath.computeCameraBasis(pose.yawRad, pose.pitchRad, pose.rollRad)
+        val projHalfW = abs(basis.right.x) * halfExtents.x + abs(basis.right.y) * halfExtents.y + abs(basis.right.z) * halfExtents.z
+        val projHalfH = abs(basis.up.x) * halfExtents.x + abs(basis.up.y) * halfExtents.y + abs(basis.up.z) * halfExtents.z
+        val projHalfD = abs(basis.forwardToEye.x) * halfExtents.x + abs(basis.forwardToEye.y) * halfExtents.y + abs(basis.forwardToEye.z) * halfExtents.z
+        val vpW = viewportSize.width.toFloat()
+        val vpH = viewportSize.height.toFloat()
+        val aspect = if (vpW > 10f && vpH > 10f) (vpW / vpH).coerceIn(0.35f, 3.0f) else 1.0f
+        val tanHalfV = tan(Math.toRadians(fovDeg.coerceIn(2.0, 90.0) * 0.5)).toFloat().coerceAtLeast(1e-3f)
+        val tanHalfH = tanHalfV * aspect
+        val fill = fillFraction.coerceIn(0.35f, 0.90f)
+        val rawDist = if (isOrtho2d) {
+            val neededHalfH = max(projHalfH / fill, projHalfW / (aspect * fill))
+            neededHalfH / tanHalfV
+        } else {
+            val distV = projHalfH / (tanHalfV * fill) + projHalfD
+            val distH = projHalfW / (tanHalfH * fill) + projHalfD
+            max(distV, distH)
+        }
+        val maxAllowed = max(cameraManipulator.maxDist, rawDist * 1.25f)
+        cameraManipulator.maxDist = maxAllowed
+        return rawDist.coerceIn(0.28f, maxAllowed)
     }
 
     fun snapCameraSmooth(
@@ -706,12 +909,13 @@ fun SceneView3DViewport(
         val startRoll = cameraManipulator.rollRad
         val startTarget = cameraManipulator.target
         val startDist = cameraManipulator.distance
-        val goalTarget = Float3(0f, centerY, 0f)
-        val goalDist = if (usePerspectiveFov) {
-            (maxDimM * 1.42f).coerceIn(0.30f, cameraManipulator.maxDist)
-        } else {
-            (maxDimM * 2.30f).coerceIn(0.40f, cameraManipulator.maxDist)
-        }
+        val (goalTarget, goalHalfExtents) = computeProductBoundsM()
+        val goalDist = computeFitDistance(
+            pose = targetPose,
+            halfExtents = goalHalfExtents,
+            fovDeg = activeFovDeg,
+            isOrtho2d = useTrueOrtho2d
+        )
         snapAnimJob = snapScope.launch {
             val anim = Animatable(0f)
             anim.animateTo(
@@ -739,7 +943,10 @@ fun SceneView3DViewport(
     fun snapToCameraView(
         targetPose: ViewCubeCameraPose,
         targetPerspectiveFov: Boolean,
-        resetTargetAndDist: Boolean = true
+        resetTargetAndDist: Boolean = true,
+        durationMs: Int = 240,
+        targetFovOverride: Double? = null,
+        targetOrtho2d: Boolean = false
     ) {
         snapAnimJob?.cancel()
         fovAnimJob?.cancel()
@@ -749,16 +956,18 @@ fun SceneView3DViewport(
         val startTarget = cameraManipulator.target
         val startDist = cameraManipulator.distance
         val startFov = activeFovDeg
-        val targetFov = if (targetPerspectiveFov) 52.0 else 22.0
+        val targetFov = targetFovOverride ?: if (targetPerspectiveFov) 52.0 else 22.0
         usePerspectiveFov = targetPerspectiveFov
+        useTrueOrtho2d = targetOrtho2d
 
-        val goalTarget = Float3(0f, centerY, 0f)
+        val (goalTarget, goalHalfExtents) = computeProductBoundsM()
         val goalDist = if (resetTargetAndDist) {
-            if (targetPerspectiveFov) {
-                (maxDimM * 1.42f).coerceIn(0.30f, cameraManipulator.maxDist)
-            } else {
-                (maxDimM * 2.30f).coerceIn(0.40f, cameraManipulator.maxDist)
-            }
+            computeFitDistance(
+                pose = targetPose,
+                halfExtents = goalHalfExtents,
+                fovDeg = targetFov,
+                isOrtho2d = targetOrtho2d
+            )
         } else {
             val startHalfTan = tan(Math.toRadians(startFov * 0.5))
             val targetHalfTan = tan(Math.toRadians(targetFov * 0.5)).coerceAtLeast(1e-3)
@@ -770,7 +979,7 @@ fun SceneView3DViewport(
             val anim = Animatable(0f)
             anim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing)
             ) {
                 val t = value
                 val curFov = startFov + (targetFov - startFov) * t.toDouble()
@@ -787,21 +996,60 @@ fun SceneView3DViewport(
                 }
                 cameraManipulator.distance = startDist + (goalDist - startDist) * t
                 cameraNode.transform = cameraManipulator.getTransform()
-                applyProjectionFov(curFov, viewportSize.width, viewportSize.height)
+                applyProjectionFov(
+                    fovDeg = curFov,
+                    vpW = viewportSize.width,
+                    vpH = viewportSize.height,
+                    ortho2d = targetOrtho2d
+                )
                 projectedTick++
             }
         }
     }
 
-    // Sync camera presets & manual Reset View trigger
-    LaunchedEffect(cameraPreset, resetCameraTrigger, design.id) {
-        snapAnimJob?.cancel()
-        fovAnimJob?.cancel()
-        cameraManipulator.resetToPreset(cameraPreset, maxDimM, centerY)
-        activeFovDeg = if (cameraPreset == CameraPreset.PERSPECTIVE) 52.0 else 22.0
-        applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height)
-        cameraNode.transform = cameraManipulator.getTransform()
-        projectedTick++
+    var lastLoadedDesignId by remember { mutableStateOf<String?>(null) }
+
+    // Sync camera presets & manual Reset View trigger:
+    // snap immediately on initial load / design switch, smoothly animate on preset changes.
+    LaunchedEffect(cameraPreset, cameraPresetTrigger, resetCameraTrigger, design.id) {
+        val is2dOrthoView = cameraPreset == CameraPreset.TOP ||
+            cameraPreset == CameraPreset.BOTTOM ||
+            cameraPreset == CameraPreset.LEFT ||
+            cameraPreset == CameraPreset.RIGHT
+        if (lastLoadedDesignId != design.id) {
+            snapAnimJob?.cancel()
+            fovAnimJob?.cancel()
+            cameraManipulator.resetToPreset(cameraPreset, framingMaxDimM, centerTarget, use2dOrtho = is2dOrthoView)
+            useTrueOrtho2d = is2dOrthoView
+            activeFovDeg = when {
+                is2dOrthoView -> 8.0
+                cameraPreset == CameraPreset.PERSPECTIVE -> 52.0
+                else -> 22.0
+            }
+            applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height, ortho2d = is2dOrthoView)
+            cameraNode.transform = cameraManipulator.getTransform()
+            projectedTick++
+            lastLoadedDesignId = design.id
+        } else {
+            val targetPose = when (cameraPreset) {
+                CameraPreset.ISOMETRIC -> ViewCubeCameraPose(ViewCubeMath.HOME_YAW_RAD, ViewCubeMath.HOME_PITCH_RAD, 0f)
+                CameraPreset.PERSPECTIVE -> ViewCubeCameraPose(0.72f, 0.24f, 0f)
+                CameraPreset.TOP -> ViewCubeCameraPose(0f, ViewCubeMath.TOP_PITCH_RAD, 0f)
+                CameraPreset.LEFT -> ViewCubeCameraPose((-PI / 2.0).toFloat(), 0f, 0f)
+                CameraPreset.RIGHT -> ViewCubeCameraPose((PI / 2.0).toFloat(), 0f, 0f)
+                CameraPreset.BOTTOM -> ViewCubeCameraPose(0f, ViewCubeMath.BOTTOM_PITCH_RAD, 0f)
+                CameraPreset.FRONT -> ViewCubeCameraPose(0f, 0f, 0f)
+                CameraPreset.BACK -> ViewCubeCameraPose(PI.toFloat(), 0f, 0f)
+            }
+            snapToCameraView(
+                targetPose = targetPose,
+                targetPerspectiveFov = (cameraPreset == CameraPreset.PERSPECTIVE),
+                resetTargetAndDist = true,
+                durationMs = 320,
+                targetFovOverride = if (is2dOrthoView) 8.0 else null,
+                targetOrtho2d = is2dOrthoView
+            )
+        }
     }
 
     val effectiveSelectedIds = remember(selectedPartId, selectedPartIds) {
@@ -819,6 +1067,7 @@ fun SceneView3DViewport(
                         maxOf((gDims.widthX / 1000.0).toFloat(), (gDims.heightY / 1000.0).toFloat(), (gDims.depthZ / 1000.0).toFloat()).coerceAtLeast(0.24f)
                     )
                     cameraNode.transform = cameraManipulator.getTransform()
+                    applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height, ortho2d = useTrueOrtho2d)
                     projectedTick++
                 }
             } else {
@@ -835,6 +1084,7 @@ fun SceneView3DViewport(
                     )
                     cameraManipulator.focusOnBox(center, maxOf(bw, bh, bd).coerceAtLeast(0.18f))
                     cameraNode.transform = cameraManipulator.getTransform()
+                    applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height, ortho2d = useTrueOrtho2d)
                     projectedTick++
                 }
             }
@@ -844,6 +1094,7 @@ fun SceneView3DViewport(
     val currentOnPartTapped by rememberUpdatedState(onPartTapped)
     val currentOnEmptySpaceTapped by rememberUpdatedState(onEmptySpaceTapped)
     val currentOnPartLongPressed by rememberUpdatedState(onPartLongPressed)
+    val currentOnEmptySpaceLongPressed by rememberUpdatedState(onEmptySpaceLongPressed)
     val hapticFeedback = LocalHapticFeedback.current
     val currentOnSnapshotReady by rememberUpdatedState(onSnapshotReady)
     val currentOnBitmapCaptured by rememberUpdatedState(onBitmapCaptured)
@@ -951,8 +1202,16 @@ fun SceneView3DViewport(
         FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
     }
 
+    var activeFloorShadow by remember { mutableStateOf<ProjectedFloorShadow?>(null) }
+
     DisposableEffect(engine, materialLoader) {
         onDispose {
+            activeFloorShadow?.let { sh ->
+                runCatching { sh.node.destroy() }
+                runCatching { materialLoader.destroyMaterialInstance(sh.material) }
+                runCatching { engine.destroyTexture(sh.texture) }
+            }
+            activeFloorShadow = null
             activePartMaterials.forEach { m -> runCatching { materialLoader.destroyMaterialInstance(m) } }
             activePartMaterials.clear()
             cachedFinishTextures.values.forEach { t -> runCatching { engine.destroyTexture(t) } }
@@ -971,6 +1230,57 @@ fun SceneView3DViewport(
                 set.all().forEach { mat -> runCatching { materialLoader.destroyMaterialInstance(mat) } }
             }
             wireMatsByTheme.clear()
+        }
+    }
+
+    // Dynamic soft projected floor shadow reacting to actual furniture silhouette, sun angle & preset
+    LaunchedEffect(
+        design.parts,
+        shadowsEnabled,
+        lightAzimuthDeg,
+        lightElevationDeg,
+        shadowIntensity,
+        lightingPreset,
+        viewportTheme,
+        isWireframeMode
+    ) {
+        activeFloorShadow?.let { prev ->
+            childNodes.remove(prev.node)
+            runCatching { prev.node.destroy() }
+            runCatching { materialLoader.destroyMaterialInstance(prev.material) }
+            runCatching { engine.destroyTexture(prev.texture) }
+        }
+        activeFloorShadow = null
+
+        if (shadowsEnabled && !isWireframeMode && design.parts.isNotEmpty()) {
+            val built = buildProjectedFloorShadow(
+                engine = engine,
+                materialLoader = materialLoader,
+                parts = design.parts,
+                azimuthDeg = lightAzimuthDeg,
+                elevationDeg = lightElevationDeg,
+                shadowIntensity = shadowIntensity,
+                preset = lightingPreset,
+                viewportTheme = viewportTheme
+            )
+            if (built != null) {
+                activeFloorShadow = built
+                childNodes.add(built.node)
+            }
+        }
+    }
+
+    // Sync Filament shadow casting/receiving flags instantaneously on all part meshes
+    LaunchedEffect(partBindings, shadowsEnabled, isWireframeMode) {
+        val rm = engine.renderableManager
+        val enableShadows = shadowsEnabled && !isWireframeMode
+        partBindings.forEach { binding ->
+            val inst = rm.getInstance(binding.node.entity)
+            if (inst != 0) {
+                val isGlass = binding.part.materialCategory == MaterialCategory.GLASS
+                rm.setCastShadows(inst, enableShadows && !isGlass)
+                rm.setReceiveShadows(inst, enableShadows)
+            }
         }
     }
 
@@ -1537,6 +1847,7 @@ fun SceneView3DViewport(
         }
         bvh.build()
         leafBoundsState = leafBounds
+        partBindingsRef[0] = newBindings
         partBindings = newBindings
         partBvh = bvh
         choolBindings = newChoolBindings
@@ -1558,20 +1869,24 @@ fun SceneView3DViewport(
                 } else {
                     Triple(binding.bodyW, binding.bodyH, binding.bodyD)
                 }
-                val outlineGeom = buildThickSelectionOutlineGeometry(engine, ow, oh, od)
-                val hn = GeometryNode(
-                    engine = engine,
-                    geometry = outlineGeom,
-                    materialInstance = selectionHighlightMat
-                ) {
-                    castShadows(false)
-                    receiveShadows(false)
-                    priority(6)
+                val outlineNode = runCatching {
+                    val outlineGeom = buildThickSelectionOutlineGeometry(engine, ow, oh, od)
+                    GeometryNode(
+                        engine = engine,
+                        geometry = outlineGeom,
+                        materialInstance = selectionHighlightMat
+                    ) {
+                        castShadows(false)
+                        receiveShadows(false)
+                        priority(6)
+                    }
+                }.getOrNull()
+                if (outlineNode != null) {
+                    binding.highlightNode = outlineNode
+                    partNodesMap[outlineNode] = binding.part.id
+                    extraPartNodes.add(outlineNode)
+                    newHighlights.add(outlineNode)
                 }
-                binding.highlightNode = hn
-                partNodesMap[hn] = binding.part.id
-                extraPartNodes.add(hn)
-                newHighlights.add(hn)
             }
             if (isWireframeMode) {
                 val wireMat = when {
@@ -1584,7 +1899,7 @@ fun SceneView3DViewport(
             syncPartNodePositions(binding)
         }
         if (newHighlights.isNotEmpty()) {
-            childNodes.addAll(newHighlights)
+            runCatching { childNodes.addAll(newHighlights) }
         }
         choolBindings.forEach { cb ->
             val isSelJoint = cb.joint.tenonPartId in effectiveSelectedIds || cb.joint.mortisePartId in effectiveSelectedIds
@@ -1639,31 +1954,66 @@ fun SceneView3DViewport(
         partBindings.forEach { it.decalNodes = emptyList() }
     }
 
-    // Animate doors/drawers/exploded slider without reallocating nodes
-    LaunchedEffect(partBindings, choolBindings, mortiseBindings, hardwareBindings, leafBoundsState, openProgress, explodedFactor, isWireframeMode, centerY) {
+    // Animate doors/drawers/exploded slider and assembly step visibility without reallocating nodes
+    LaunchedEffect(
+        partBindings,
+        choolBindings,
+        mortiseBindings,
+        hardwareBindings,
+        leafBoundsState,
+        openProgress,
+        explodedFactor,
+        assemblyVisiblePartIds,
+        assemblyHighlightPartIds,
+        isWireframeMode,
+        centerY
+    ) {
         val byId = partBindings.associateBy { it.part.id }
+        val activeVisibility = assemblyVisiblePartIds
+        val activeHighlight = assemblyHighlightPartIds
         partBindings.forEach { binding ->
+            val partVisible = activeVisibility == null || binding.part.id in activeVisibility
+            val stepLift = if (partVisible && activeHighlight.isNotEmpty() && binding.part.id in activeHighlight) {
+                explodedFactor.coerceAtLeast(0.14f)
+            } else {
+                explodedFactor
+            }
             applyPartTransform(
                 binding = binding,
                 centerY = centerY,
                 openProgress = openProgress,
-                explodedFactor = explodedFactor,
+                explodedFactor = stepLift,
                 leafBounds = leafBoundsState
             )
+            binding.node.isVisible = partVisible
+            binding.decalNodes.forEach { it.isVisible = partVisible }
+            binding.highlightNode?.isVisible = partVisible && (binding.isSelected || binding.part.id in activeHighlight)
         }
         choolBindings.forEach { cb ->
-            applyChoolTransform(cb, byId[cb.tenonPart.id])
+            val parent = byId[cb.tenonPart.id]
+            val visible = activeVisibility == null || cb.tenonPart.id in activeVisibility
+            applyChoolTransform(cb, parent)
+            cb.node.isVisible = visible
+            cb.shoulderNode?.isVisible = visible
+            cb.outlineNode?.isVisible = visible
         }
-        val showPocket = isWireframeMode || explodedFactor > 0.015f
+        val showPocket = isWireframeMode || explodedFactor > 0.015f || activeHighlight.isNotEmpty()
         mortiseBindings.forEach { mb ->
+            val parent = byId[mb.mortisePart.id]
+            val visible = activeVisibility == null || mb.mortisePart.id in activeVisibility
             applyMortiseTransform(
                 binding = mb,
-                parentBinding = byId[mb.mortisePart.id],
-                showPocket = showPocket || (mb.alwaysShowInSolid && !isWireframeMode)
+                parentBinding = parent,
+                showPocket = visible && (showPocket || (mb.alwaysShowInSolid && !isWireframeMode))
             )
+            mb.node.isVisible = visible
+            mb.rimNode?.isVisible = visible
         }
         hardwareBindings.forEach { hb ->
-            applyHardwareTransform(hb, byId[hb.attachment.partId])
+            val parent = byId[hb.attachment.partId]
+            val visible = activeVisibility == null || hb.attachment.partId in activeVisibility
+            applyHardwareTransform(hb, parent)
+            hb.node.isVisible = visible
         }
         partBvh?.isDirty = true
         if (isWireframeMode) {
@@ -1785,8 +2135,8 @@ fun SceneView3DViewport(
     var activeRotateProtractor by remember(effectiveSelectedIds, activeGizmoMode) {
         mutableStateOf<RotateProtractorState?>(null)
     }
-    val marqueeStartState = remember(isMultiSelectMode) { mutableStateOf<Offset?>(null) }
-    val marqueeEndState = remember(isMultiSelectMode) { mutableStateOf<Offset?>(null) }
+    val marqueeStartState = remember { mutableStateOf<Offset?>(null) }
+    val marqueeEndState = remember { mutableStateOf<Offset?>(null) }
 
     // Keep projection updated when viewport dimensions resize
     LaunchedEffect(viewportSize.width, viewportSize.height) {
@@ -2008,10 +2358,16 @@ fun SceneView3DViewport(
     val currentPartBindings by rememberUpdatedState(partBindings)
     val currentPartBvh by rememberUpdatedState(partBvh)
     val currentActiveFovDeg by rememberUpdatedState(activeFovDeg)
+    val currentUseTrueOrtho2d by rememberUpdatedState(useTrueOrtho2d)
     val currentCenterY by rememberUpdatedState(centerY)
 
     val touchState = remember { ViewportTouchState() }
-    val cachedVpMatrix = remember { FloatArray(16) }
+    LaunchedEffect(isMultiSelectMode) {
+        if (!isMultiSelectMode && touchState.mode != ActiveViewportTouchMode.MARQUEE_BOX) {
+            marqueeStartState.value = null
+            marqueeEndState.value = null
+        }
+    }
 
     fun projectWorldToPx(worldPos: Float3): Offset? {
         val vpW = currentViewportSize.width.toFloat()
@@ -2027,6 +2383,39 @@ fun SceneView3DViewport(
         }
     }
 
+    fun computeConstantGizmoArmM(
+        gizmoOrigin: Float3,
+        vpW: Int,
+        vpH: Int,
+        sizeScale: Float,
+        targetFraction: Float = 0.29f,
+        fovDeg: Double = currentActiveFovDeg
+    ): Float {
+        val h = vpH.coerceAtLeast(1).toFloat()
+        val w = vpW.coerceAtLeast(1).toFloat()
+        val refScreenPx = min(w, h)
+        val orthoHalfH = cameraManipulator.orthoHalfHeightM
+        val visibleSpanAtRefM = if (orthoHalfH > 0f) {
+            (2f * orthoHalfH) * (refScreenPx / h)
+        } else {
+            val eye = cameraManipulator.eyeWorldPos()
+            val b = cameraManipulator.basis()
+            val fwdX = -b.forwardToEye.x
+            val fwdY = -b.forwardToEye.y
+            val fwdZ = -b.forwardToEye.z
+            val depthM = (
+                (gizmoOrigin.x - eye.x) * fwdX +
+                    (gizmoOrigin.y - eye.y) * fwdY +
+                    (gizmoOrigin.z - eye.z) * fwdZ
+                ).coerceAtLeast(0.05f)
+            val halfTanV = tan(Math.toRadians(fovDeg.coerceIn(2.0, 90.0) * 0.5))
+                .toFloat()
+                .coerceAtLeast(1e-3f)
+            (2f * depthM * halfTanV) * (refScreenPx / h)
+        }
+        return (visibleSpanAtRefM * targetFraction * sizeScale).coerceIn(0.004f, 150f)
+    }
+
     fun collectMarqueePartIndices(pA: Offset, pB: Offset): List<Int> {
         val bindings = currentPartBindings
         if (bindings.isEmpty()) return emptyList()
@@ -2039,30 +2428,34 @@ fun SceneView3DViewport(
         if (vpW <= 10f || vpH <= 10f) return emptyList()
 
         val bvh = ensureFreshBvh(currentPartBvh, bindings)
-        if (bvh != null && extractColumnMajorVpMatrix(cameraNode, cachedVpMatrix)) {
-            val frustum = MarqueeFrustum.fromColumnMajorVP(
-                vp = cachedVpMatrix,
-                vpW = vpW,
-                vpH = vpH,
-                leftPx = left,
-                topPx = top,
-                rightPx = right,
-                bottomPx = bottom
-            )
+        val vpMatrix = FloatArray(16)
+        if (bvh != null && extractColumnMajorVpMatrix(cameraNode, vpMatrix)) {
             val hits = ArrayList<Int>(16)
-            bvh.queryMarqueeIndices(frustum, hits) { idx ->
-                obbOverlapsScreenRectVp(
-                    vp = cachedVpMatrix,
+            val ok = runCatching {
+                val frustum = MarqueeFrustum.fromColumnMajorVP(
+                    vp = vpMatrix,
                     vpW = vpW,
                     vpH = vpH,
-                    left = left,
-                    top = top,
-                    right = right,
-                    bottom = bottom,
-                    b = bindings[idx]
+                    leftPx = left,
+                    topPx = top,
+                    rightPx = right,
+                    bottomPx = bottom
                 )
-            }
-            return hits
+                bvh.queryMarqueeIndices(frustum, hits) { idx ->
+                    val b = bindings.getOrNull(idx) ?: return@queryMarqueeIndices false
+                    obbOverlapsScreenRectVp(
+                        vp = vpMatrix,
+                        vpW = vpW,
+                        vpH = vpH,
+                        left = left,
+                        top = top,
+                        right = right,
+                        bottom = bottom,
+                        b = b
+                    )
+                }
+            }.isSuccess
+            if (ok) return hits
         }
 
         val fallback = ArrayList<Int>()
@@ -2188,7 +2581,14 @@ fun SceneView3DViewport(
                             val curOff = currentMoveOffset
                             val curOrigin = Float3(curBox.centerX + curOff.x, curBox.centerY + curOff.y, curBox.centerZ + curOff.z)
                             val curScaleMul = currentGizmoSize.scaleMultiplier
-                            val curArmM = (cameraManipulator.distance * 0.24f * curScaleMul).coerceIn(0.14f, 0.95f)
+                            val curArmM = computeConstantGizmoArmM(
+                                gizmoOrigin = curOrigin,
+                                vpW = vpW,
+                                vpH = vpH,
+                                sizeScale = curScaleMul,
+                                targetFraction = 0.29f,
+                                fovDeg = currentActiveFovDeg
+                            )
                             val dynSigns = computeViewportGizmoSigns(
                                 origin = curOrigin,
                                 cameraEye = cameraManipulator.eyeWorldPos(),
@@ -2950,6 +3350,14 @@ fun SceneView3DViewport(
                                     if (touchState.prevSpan > 15f && span > 15f) {
                                         val scale = (span / touchState.prevSpan).coerceIn(0.86f, 1.16f)
                                         cameraManipulator.zoomByScaleFactor(scale)
+                                        if (currentUseTrueOrtho2d) {
+                                            applyProjectionFov(
+                                                currentActiveFovDeg,
+                                                currentViewportSize.width,
+                                                currentViewportSize.height,
+                                                ortho2d = true
+                                            )
+                                        }
                                     }
                                     cameraNode.transform = cameraManipulator.getTransform()
                                     projectedTick++
@@ -2980,7 +3388,7 @@ fun SceneView3DViewport(
                                             snapAnimJob?.cancel()
                                             val dx = event.x - touchState.prevX
                                             val dy = event.y - touchState.prevY
-                                            if (currentIsPanMode) {
+                                            if (currentIsPanMode || currentUseTrueOrtho2d) {
                                                 cameraManipulator.panByScreenDelta(dx, dy)
                                             } else {
                                                 val gizmoPivot = if ((currentIsTransformGizmoMode || currentIsMovePartMode || currentIsEdgeEditMode || currentIsRotatePartMode) &&
@@ -3011,7 +3419,7 @@ fun SceneView3DViewport(
                                     snapAnimJob?.cancel()
                                     val dx = event.x - touchState.prevX
                                     val dy = event.y - touchState.prevY
-                                    if (currentIsPanMode) {
+                                    if (currentIsPanMode || currentUseTrueOrtho2d) {
                                         cameraManipulator.panByScreenDelta(dx, dy)
                                     } else {
                                         val gizmoPivot = if ((currentIsTransformGizmoMode || currentIsMovePartMode || currentIsEdgeEditMode || currentIsRotatePartMode) &&
@@ -3069,10 +3477,17 @@ fun SceneView3DViewport(
                                 marqueeStartState.value = null
                                 marqueeEndState.value = null
                                 if (event.actionMasked == MotionEvent.ACTION_UP && pA != null && pB != null) {
-                                    val bindings = currentPartBindings
-                                    val hitIndices = collectMarqueePartIndices(pA, pB)
-                                    val hitIds = hitIndices.mapTo(HashSet(hitIndices.size)) { bindings[it].part.id }
-                                    currentOnMarqueeSelected(hitIds, currentIsAdditiveMarquee)
+                                    val draggedDist = hypot(pB.x - pA.x, pB.y - pA.y)
+                                    if (draggedDist >= touchSlopPx) {
+                                        val bindings = currentPartBindings
+                                        val hitIndices = collectMarqueePartIndices(pA, pB)
+                                        val hitIds = HashSet<String>(hitIndices.size)
+                                        for (idx in hitIndices) {
+                                            val id = bindings.getOrNull(idx)?.part?.id ?: continue
+                                            hitIds.add(id)
+                                        }
+                                        currentOnMarqueeSelected(hitIds, currentIsAdditiveMarquee)
+                                    }
                                 }
                                 true
                             }
@@ -3275,12 +3690,23 @@ fun SceneView3DViewport(
                             screenX = motionEvent.x,
                             screenY = motionEvent.y,
                             bindings = currentPartBindings,
-                            bvh = currentPartBvh
+                            bvh = currentPartBvh,
+                            isOrtho = currentUseTrueOrtho2d
                         )
                         if (targetId != null) {
                             touchState.longPressTriggered = true
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                             currentOnPartLongPressed(targetId)
+                        } else {
+                            // Long-press on empty grid activates multi-select & begins marquee drag immediately without releasing finger
+                            touchState.longPressTriggered = true
+                            touchState.mode = ActiveViewportTouchMode.MARQUEE_BOX
+                            touchState.prevX = motionEvent.x
+                            touchState.prevY = motionEvent.y
+                            marqueeStartState.value = Offset(motionEvent.x, motionEvent.y)
+                            marqueeEndState.value = Offset(motionEvent.x, motionEvent.y)
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentOnEmptySpaceLongPressed()
                         }
                     }
                 },
@@ -3295,7 +3721,8 @@ fun SceneView3DViewport(
                                 screenX = motionEvent.x,
                                 screenY = motionEvent.y,
                                 bindings = currentPartBindings,
-                                bvh = currentPartBvh
+                                bvh = currentPartBvh,
+                                isOrtho = currentUseTrueOrtho2d
                             )
                             if (hit != null) {
                                 val binding = currentPartBindings.firstOrNull { it.part.id == hit.partId }
@@ -3319,7 +3746,8 @@ fun SceneView3DViewport(
                                 screenX = motionEvent.x,
                                 screenY = motionEvent.y,
                                 bindings = currentPartBindings,
-                                bvh = currentPartBvh
+                                bvh = currentPartBvh,
+                                isOrtho = currentUseTrueOrtho2d
                             )
                             if (tappedId == null) {
                                 currentOnEmptySpaceTapped()
@@ -3338,7 +3766,8 @@ fun SceneView3DViewport(
                         screenX = motionEvent.x,
                         screenY = motionEvent.y,
                         bindings = currentPartBindings,
-                        bvh = currentPartBvh
+                        bvh = currentPartBvh,
+                        isOrtho = currentUseTrueOrtho2d
                     )
                     if (targetId != null) {
                         currentOnPartTapped(targetId)
@@ -3348,6 +3777,7 @@ fun SceneView3DViewport(
                             val partMax = maxOf(binding.boxW, binding.boxH, binding.boxD).coerceAtLeast(0.18f)
                             cameraManipulator.focusOnBox(center, partMax)
                             cameraNode.transform = cameraManipulator.getTransform()
+                            applyProjectionFov(currentActiveFovDeg, currentViewportSize.width, currentViewportSize.height, ortho2d = currentUseTrueOrtho2d)
                             projectedTick++
                         }
                     } else {
@@ -3550,7 +3980,14 @@ fun SceneView3DViewport(
                 maxZ = baseEditBox.maxZ + movePreviewOffsetM.z
             )
             val gizmoOrigin = Float3(movedBox.centerX, movedBox.centerY, movedBox.centerZ)
-            val armM = (cameraManipulator.distance * 0.18f * gizmoSize.scaleMultiplier).coerceIn(0.11f, 0.70f)
+            val armM = computeConstantGizmoArmM(
+                gizmoOrigin = gizmoOrigin,
+                vpW = viewportSize.width,
+                vpH = viewportSize.height,
+                sizeScale = gizmoSize.scaleMultiplier,
+                targetFraction = 0.22f,
+                fovDeg = activeFovDeg
+            )
             val frameTick = projectedTick
 
             val projectedCorners = remember(frameTick, movedBox, vpW, vpH) {
@@ -3850,7 +4287,14 @@ fun SceneView3DViewport(
                 )
             }
             val gizmoOrigin = Float3(shownBox.centerX, shownBox.centerY, shownBox.centerZ)
-            val armM = (cameraManipulator.distance * 0.24f * gizmoSize.scaleMultiplier).coerceIn(0.14f, 0.95f)
+            val armM = computeConstantGizmoArmM(
+                gizmoOrigin = gizmoOrigin,
+                vpW = viewportSize.width,
+                vpH = viewportSize.height,
+                sizeScale = gizmoSize.scaleMultiplier,
+                targetFraction = 0.29f,
+                fovDeg = activeFovDeg
+            )
             val frameTick = projectedTick
             val gizmoTextMeasurer = rememberTextMeasurer()
             val vpW = viewportSize.width.toFloat()
@@ -3998,7 +4442,7 @@ fun SceneView3DViewport(
 
         // Marquee Selection Box Overlay (isolated child composable powered by BVH query & O(K) dot draw)
         MarqueeSelectionOverlay(
-            isMultiSelectMode = isMultiSelectMode,
+            isMultiSelectMode = isMultiSelectMode || marqueeStartState.value != null,
             startState = marqueeStartState,
             endState = marqueeEndState,
             bindings = partBindings,
@@ -4338,11 +4782,16 @@ fun SceneView3DViewport(
                             ViewCubeMath.HOME_ROLL_RAD
                         ),
                         targetPerspectiveFov = usePerspectiveFov,
-                        resetTargetAndDist = true
+                        resetTargetAndDist = true,
+                        targetOrtho2d = false
                     )
                 },
                 onOrbitDelta = { dx, dy ->
                     snapAnimJob?.cancel()
+                    if (useTrueOrtho2d) {
+                        useTrueOrtho2d = false
+                        applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height, ortho2d = false)
+                    }
                     cameraManipulator.orbitByScreenDelta(dx, dy)
                     cameraNode.transform = cameraManipulator.getTransform()
                     projectedTick++
@@ -4354,7 +4803,9 @@ fun SceneView3DViewport(
                     snapToCameraView(
                         targetPose = ViewCubeMath.poseForFace(face),
                         targetPerspectiveFov = false,
-                        resetTargetAndDist = true
+                        resetTargetAndDist = true,
+                        targetFovOverride = 8.0,
+                        targetOrtho2d = true
                     )
                 },
                 onSelectProjectionMode = { wantPersp ->
@@ -5438,7 +5889,8 @@ private fun pickPartByRay(
     screenX: Float,
     screenY: Float,
     bindings: List<PartNodeBinding>,
-    bvh: SpatialBvh? = null
+    bvh: SpatialBvh? = null,
+    isOrtho: Boolean = false
 ): String? = pickPartHitByRay(
     cameraManipulator = cameraManipulator,
     fovDeg = fovDeg,
@@ -5447,7 +5899,8 @@ private fun pickPartByRay(
     screenX = screenX,
     screenY = screenY,
     bindings = bindings,
-    bvh = bvh
+    bvh = bvh,
+    isOrtho = isOrtho
 )?.partId
 
 private fun pickPartHitByRay(
@@ -5458,7 +5911,8 @@ private fun pickPartHitByRay(
     screenX: Float,
     screenY: Float,
     bindings: List<PartNodeBinding>,
-    bvh: SpatialBvh? = null
+    bvh: SpatialBvh? = null,
+    isOrtho: Boolean = false
 ): PartRayHit? {
     if (bindings.isEmpty() || vpW <= 10f || vpH <= 10f) return null
     val eye = cameraManipulator.eyeWorldPos()
@@ -5467,15 +5921,29 @@ private fun pickPartHitByRay(
     val right = Float3(b.right.x, b.right.y, b.right.z)
     val camUp = Float3(b.up.x, b.up.y, b.up.z)
 
-    val halfH = tan(Math.toRadians(fovDeg * 0.5)).toFloat()
-    val halfW = halfH * (vpW / vpH)
     val ndcX = (screenX / vpW) * 2f - 1f
     val ndcY = 1f - (screenY / vpH) * 2f
-    val dir = normalize(forward + right * (ndcX * halfW) + camUp * (ndcY * halfH))
+    val origin: Float3
+    val dir: Float3
+    if (isOrtho) {
+        val halfH = if (cameraManipulator.orthoHalfHeightM > 0f) {
+            cameraManipulator.orthoHalfHeightM
+        } else {
+            (cameraManipulator.distance * tan(Math.toRadians(fovDeg.coerceIn(2.0, 60.0) * 0.5)).toFloat()).coerceAtLeast(0.08f)
+        }
+        val halfW = halfH * (vpW / vpH)
+        origin = eye + right * (ndcX * halfW) + camUp * (ndcY * halfH)
+        dir = normalize(forward)
+    } else {
+        val halfH = tan(Math.toRadians(fovDeg * 0.5)).toFloat()
+        val halfW = halfH * (vpW / vpH)
+        origin = eye
+        dir = normalize(forward + right * (ndcX * halfW) + camUp * (ndcY * halfH))
+    }
 
-    val ox = eye.x
-    val oy = eye.y
-    val oz = eye.z
+    val ox = origin.x
+    val oy = origin.y
+    val oz = origin.z
     val dx = dir.x
     val dy = dir.y
     val dz = dir.z

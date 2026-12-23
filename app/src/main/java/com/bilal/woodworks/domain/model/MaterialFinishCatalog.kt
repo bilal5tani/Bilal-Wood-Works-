@@ -14,6 +14,7 @@ enum class WoodGrainPattern {
     STRAIGHT_CEDAR,
     ROSEWOOD_STREAKS,
     BIRCH_FINE,
+    MAHOGANY_RIBBON,
     MDF_SPECKLE,
     SOLID_FLAT
 }
@@ -183,6 +184,20 @@ object MaterialFinishCatalog {
             reflectance = 0.35f,
             grainDensity = 1.20f,
             linkedMaterialId = "wood_partal"
+        ),
+        MaterialFinishSpec(
+            id = "mahogany_honduran",
+            name = "Honduran Mahogany",
+            subtitle = "Deep reddish-brown ribbon sheen",
+            category = MaterialFinishCategory.NATURAL_WOOD,
+            grainPattern = WoodGrainPattern.MAHOGANY_RIBBON,
+            baseColorHex = 0xFF7B3323,
+            grainDarkHex = 0xFF42170E,
+            grainHighlightHex = 0xFF9F4B34,
+            roughness = 0.54f,
+            reflectance = 0.44f,
+            grainDensity = 1.32f,
+            linkedMaterialId = "wood_sheesham"
         ),
 
         // --- SHEET & VENEER ---
@@ -383,6 +398,20 @@ object MaterialFinishCatalog {
     )
 
     private val byId = allFinishes.associateBy { it.id }
+
+    /**
+     * Curated 5 signature natural wood textures for instant 1-tap styling in the 3D canvas:
+     * Oak, Walnut, Teak, Maple, and Mahogany.
+     */
+    val quickWoodFinishes: List<Pair<String, MaterialFinishSpec>> by lazy {
+        listOfNotNull(
+            byId["oak_white"]?.let { "Oak" to it },
+            byId["walnut_american"]?.let { "Walnut" to it },
+            byId["teak_burmese"]?.let { "Teak" to it },
+            byId["maple_hard"]?.let { "Maple" to it },
+            byId["mahogany_honduran"]?.let { "Mahogany" to it }
+        )
+    }
 
     fun findById(finishId: String?): MaterialFinishSpec? = finishId?.let { byId[it] }
 

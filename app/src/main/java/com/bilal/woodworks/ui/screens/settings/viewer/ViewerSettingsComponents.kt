@@ -173,6 +173,10 @@ fun ViewerPreviewStrip(
     gridSpacingMm: Int,
     showAxes: Boolean,
     brightness: Float,
+    shadowsEnabled: Boolean = true,
+    lightAzimuthDeg: Float = 38f,
+    lightElevationDeg: Float = 52f,
+    shadowIntensity: Float = 0.65f,
     modifier: Modifier = Modifier
 ) {
     val brightnessFactor = ((brightness - 0.6f) / 0.9f).coerceIn(0f, 1f)
@@ -339,6 +343,24 @@ fun ViewerPreviewStrip(
                 lineTo(topBack.x, topBack.y)
                 lineTo(topRight.x, topRight.y)
                 close()
+            }
+
+            if (shadowsEnabled) {
+                val azRad = Math.toRadians(lightAzimuthDeg.toDouble())
+                val elRad = Math.toRadians(lightElevationDeg.coerceIn(15f, 85f).toDouble())
+                val reach = (1.0 / kotlin.math.tan(elRad)).coerceAtMost(2.2).toFloat()
+                val shDx = -(kotlin.math.sin(azRad).toFloat()) * boxH * 0.42f * reach
+                val shDy = -(kotlin.math.cos(azRad).toFloat()) * boxH * 0.14f * reach
+                val shadowAlpha = (shadowIntensity * 0.48f).coerceIn(0.08f, 0.52f)
+                val shadowPath = Path().apply {
+                    moveTo(bottomCenter.x, bottomCenter.y)
+                    lineTo(bottomRight.x, bottomRight.y)
+                    lineTo(bottomRight.x + shDx, bottomRight.y + shDy)
+                    lineTo(bottomLeft.x + shDx, bottomLeft.y + shDy)
+                    lineTo(bottomLeft.x, bottomLeft.y)
+                    close()
+                }
+                drawPath(shadowPath, color = Color.Black.copy(alpha = shadowAlpha))
             }
 
             drawPath(leftFace, color = faceLeftLit)

@@ -42,11 +42,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bilal.woodworks.R
+import com.bilal.woodworks.domain.calc.MaterialRateInfo
+import com.bilal.woodworks.domain.model.AttachedHardwareCategory
 import com.bilal.woodworks.domain.model.GrainDirection
+import com.bilal.woodworks.domain.model.HardwareAttachmentEdge
+import com.bilal.woodworks.domain.model.HardwareCatalogSpec
+import com.bilal.woodworks.domain.model.HardwareJoineryCatalog
 import com.bilal.woodworks.domain.model.MaterialFinishCatalog
 import com.bilal.woodworks.domain.model.MaterialFinishCategory
 import com.bilal.woodworks.domain.model.MaterialFinishSpec
+import com.bilal.woodworks.domain.model.PartHardwareAttachment
 import com.bilal.woodworks.domain.model.WoodPart
+import kotlin.math.roundToInt
+
+private sealed interface MaterialLibraryTab {
+    data object All : MaterialLibraryTab
+    data class FinishCategory(val category: MaterialFinishCategory) : MaterialLibraryTab
+    data class HardwareCategory(val category: AttachedHardwareCategory) : MaterialLibraryTab
+}
+
+private sealed interface MaterialLibraryEntry {
+    val stableKey: String
+    data class Finish(val spec: MaterialFinishSpec) : MaterialLibraryEntry {
+        override val stableKey: String = "fin_${spec.id}"
+    }
+    data class Hardware(val spec: HardwareCatalogSpec) : MaterialLibraryEntry {
+        override val stableKey: String = "hw_${spec.id}"
+    }
+}
 
 /**
  * Right-anchored animated Side Panel Drawer for browsing real-world wood textures
@@ -58,10 +81,14 @@ fun BoxScope.MaterialLibrarySideDrawer(
     isOpen: Boolean,
     selectedParts: List<WoodPart>,
     totalPartsCount: Int,
+    attachments: List<PartHardwareAttachment> = emptyList(),
+    ratesMap: Map<String, MaterialRateInfo> = emptyMap(),
+    currencySymbol: String = "Rs.",
     onSelectAllParts: () -> Unit,
     onApplyFinish: (finish: MaterialFinishSpec, syncCostMaterial: Boolean) -> Unit,
     onResetFinish: () -> Unit,
     onSetGrainDirection: (GrainDirection) -> Unit,
+    onAttachHardware: (spec: HardwareCatalogSpec, edge: HardwareAttachmentEdge, customQty: Int?) -> Unit = { _, _, _ -> },
     onDismiss: () -> Unit
 ) {
     BackHandler(enabled = isOpen) {
@@ -69,15 +96,57 @@ fun BoxScope.MaterialLibrarySideDrawer(
     }
 
     var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf<MaterialFinishCategory?>(null) }
+    var selectedTab by remember { mutableStateOf<MaterialLibraryTab>(MaterialLibraryTab.All) }
     var syncCostMaterial by remember { mutableStateOf(false) }
 
-    val filteredFinishes = remember(searchQuery, selectedCategory) {
-        val base = MaterialFinishCatalog.finishesForCategory(selectedCategory)
+    val selectedPartIds = remember(selectedParts) { selectedParts.mapTo(HashSet()) { it.id } }
+    val attachedCatalogIdsOnSelection = remember(attachments, selectedPartIds) {
+        if (selectedPartIds.isEmpty()) emptySet()
+        else attachments.filter { it.partId in selectedPartIds }.mapTo(HashSet()) { it.catalogItemId }
+    }
+
+    val filteredEntries = remember(searchQuery, selectedTab) {
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) base
-        else base.filter {
-            it.name.lowercase().contains(q) || it.subtitle.lowercase().contains(q)
+        val handlesAndKnobs = HardwareJoineryCatalog.allItems.filter {
+            it.category == AttachedHardwareCategory.HANDLE || it.category == AttachedHardwareCategory.KNOB
+        }
+        when (val tab = selectedTab) {
+            is MaterialLibraryTab.FinishCategory -> {
+                val base = MaterialFinishCatalog.finishesForCategory(tab.category)
+                val list = if (q.isEmpty()) base else base.filter {
+                    it.name.lowercase().contains(q) || it.subtitle.lowercase().contains(q)
+                }
+                list.map { MaterialLibraryEntry.Finish(it) }
+            }
+            is MaterialLibraryTab.HardwareCategory -> {
+                val base = handlesAndKnobs.filter { it.category == tab.category }
+                val list = if (q.isEmpty()) base else base.filter {
+                    it.name.lowercase().contains(q) ||
+                        it.subtitle.lowercase().contains(q) ||
+                        it.specBadge.lowercase().contains(q) ||
+                        it.finishLabel.lowercase().contains(q)
+                }
+                list.map { MaterialLibraryEntry.Hardware(it) }
+            }
+            MaterialLibraryTab.All -> {
+                val finishes = MaterialFinishCatalog.finishesForCategory(null).let { base ->
+                    if (q.isEmpty()) base else base.filter {
+                        it.name.lowercase().contains(q) || it.subtitle.lowercase().contains(q)
+                    }
+                }
+                val hw = if (q.isEmpty()) {
+                    handlesAndKnobs
+                } else {
+                    handlesAndKnobs.filter {
+                        it.name.lowercase().contains(q) ||
+                            it.subtitle.lowercase().contains(q) ||
+                            it.specBadge.lowercase().contains(q) ||
+                            it.finishLabel.lowercase().contains(q) ||
+                            it.category.name.lowercase().contains(q)
+                    }
+                }
+                finishes.map { MaterialLibraryEntry.Finish(it) } + hw.map { MaterialLibraryEntry.Hardware(it) }
+            }
         }
     }
 
@@ -252,17 +321,19 @@ fun BoxScope.MaterialLibrarySideDrawer(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val tabs: List<Pair<MaterialFinishCategory?, Int>> = listOf(
-                        null to R.string.mat_cat_all,
-                        MaterialFinishCategory.NATURAL_WOOD to R.string.mat_cat_wood,
-                        MaterialFinishCategory.SHEET_VENEER to R.string.mat_cat_veneer,
-                        MaterialFinishCategory.SOLID_MATTE to R.string.mat_cat_matte,
-                        MaterialFinishCategory.HIGH_GLOSS to R.string.mat_cat_gloss
+                    val tabs: List<Triple<MaterialLibraryTab, Int, String>> = listOf(
+                        Triple(MaterialLibraryTab.All, R.string.mat_cat_all, "all"),
+                        Triple(MaterialLibraryTab.FinishCategory(MaterialFinishCategory.NATURAL_WOOD), R.string.mat_cat_wood, "natural_wood"),
+                        Triple(MaterialLibraryTab.FinishCategory(MaterialFinishCategory.SHEET_VENEER), R.string.mat_cat_veneer, "sheet_veneer"),
+                        Triple(MaterialLibraryTab.FinishCategory(MaterialFinishCategory.SOLID_MATTE), R.string.mat_cat_matte, "solid_matte"),
+                        Triple(MaterialLibraryTab.FinishCategory(MaterialFinishCategory.HIGH_GLOSS), R.string.mat_cat_gloss, "high_gloss"),
+                        Triple(MaterialLibraryTab.HardwareCategory(AttachedHardwareCategory.HANDLE), R.string.mat_cat_handles, "handles"),
+                        Triple(MaterialLibraryTab.HardwareCategory(AttachedHardwareCategory.KNOB), R.string.mat_cat_knobs, "knobs")
                     )
-                    tabs.forEach { (cat, labelRes) ->
+                    tabs.forEach { (tab, labelRes, tagSuffix) ->
                         FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = cat },
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
                             label = {
                                 Text(
                                     text = stringResource(labelRes),
@@ -272,8 +343,9 @@ fun BoxScope.MaterialLibrarySideDrawer(
                                 )
                             },
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .height(34.dp)
-                                .testTag("mat_lib_cat_${cat?.name?.lowercase() ?: "all"}")
+                                .testTag("mat_lib_cat_$tagSuffix")
                         )
                     }
                 }
@@ -346,8 +418,8 @@ fun BoxScope.MaterialLibrarySideDrawer(
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
-                // Swatch Grid
-                if (filteredFinishes.isEmpty()) {
+                // Swatch & Handle/Knob Grid
+                if (filteredEntries.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -380,14 +452,37 @@ fun BoxScope.MaterialLibrarySideDrawer(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        items(filteredFinishes, key = { it.id }) { finish ->
-                            val isApplied = finish.id in activeFinishIds
-                            MaterialFinishSwatchCard(
-                                finish = finish,
-                                isSelected = isApplied,
-                                enabled = selectedParts.isNotEmpty(),
-                                onClick = { onApplyFinish(finish, syncCostMaterial) }
-                            )
+                        items(filteredEntries, key = { it.stableKey }) { entry ->
+                            when (entry) {
+                                is MaterialLibraryEntry.Finish -> {
+                                    val isApplied = entry.spec.id in activeFinishIds
+                                    MaterialFinishSwatchCard(
+                                        finish = entry.spec,
+                                        isSelected = isApplied,
+                                        enabled = selectedParts.isNotEmpty(),
+                                        onClick = { onApplyFinish(entry.spec, syncCostMaterial) }
+                                    )
+                                }
+                                is MaterialLibraryEntry.Hardware -> {
+                                    val isAttached = entry.spec.id in attachedCatalogIdsOnSelection
+                                    val unitPrice = ratesMap[entry.spec.linkedRateId]?.rate?.takeIf { it > 0.0 }
+                                        ?: entry.spec.defaultUnitRate
+                                    MaterialHardwareCard(
+                                        item = entry.spec,
+                                        isAttached = isAttached,
+                                        unitRate = unitPrice,
+                                        currencySymbol = currencySymbol,
+                                        enabled = selectedParts.isNotEmpty(),
+                                        onClick = {
+                                            onAttachHardware(
+                                                entry.spec,
+                                                HardwareAttachmentEdge.AUTO_SMART,
+                                                1
+                                            )
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -489,6 +584,99 @@ private fun MaterialFinishSwatchCard(
                 text = finish.subtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun MaterialHardwareCard(
+    item: HardwareCatalogSpec,
+    isAttached: Boolean,
+    unitRate: Double,
+    currencySymbol: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (isAttached) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = BorderStroke(
+            width = if (isAttached) 2.dp else 1.dp,
+            color = if (isAttached) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .testTag("mat_lib_hw_${item.id}")
+    ) {
+        Column(modifier = Modifier.padding(6.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(0.75.dp, Color.Black.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
+            ) {
+                HardwareSchematicCanvas(
+                    category = item.category,
+                    metalColor = Color(item.metalColorHex),
+                    visualStyle = item.visualStyle,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Surface(
+                    color = Color.Black.copy(alpha = 0.64f),
+                    shape = RoundedCornerShape(5.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(4.dp)
+                ) {
+                    Text(
+                        text = if (item.category == AttachedHardwareCategory.KNOB) "KNOB" else "HANDLE",
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+                if (isAttached) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = stringResource(R.string.hw_attached_badge),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "$currencySymbol ${unitRate.roundToInt()} • ${item.finishLabel}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
                 fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

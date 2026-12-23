@@ -2,6 +2,18 @@ package com.bilal.woodworks.domain.model
 
 import kotlin.math.max
 
+enum class HardwareVisualStyle {
+    STANDARD,
+    BAR_PULL,
+    BOW_PULL,
+    EDGE_PULL,
+    CUP_PULL,
+    ROUND_KNOB,
+    T_KNOB,
+    SQUARE_KNOB,
+    RING_KNOB
+}
+
 data class HardwareCatalogSpec(
     val id: String,
     val name: String,
@@ -14,7 +26,8 @@ data class HardwareCatalogSpec(
     val linkedRateId: String,
     val defaultUnitRate: Double,
     val defaultEdge: HardwareAttachmentEdge,
-    val insetMm: Double
+    val insetMm: Double,
+    val visualStyle: HardwareVisualStyle = HardwareVisualStyle.STANDARD
 )
 
 object HardwareJoineryCatalog {
@@ -206,6 +219,190 @@ object HardwareJoineryCatalog {
             defaultUnitRate = 130.0,
             defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
             insetMm = 32.0
+        ),
+
+        // --- DOOR & DRAWER HANDLES ---
+        HardwareCatalogSpec(
+            id = "handle_bar_nickel",
+            name = "Modern Bar Pull 128mm",
+            subtitle = "Brushed stainless tubular bar handle",
+            category = AttachedHardwareCategory.HANDLE,
+            specBadge = "128mm Bar",
+            finishLabel = "Brushed Nickel",
+            metalColorHex = 0xFFC5CCD4,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 280.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 45.0,
+            visualStyle = HardwareVisualStyle.BAR_PULL
+        ),
+        HardwareCatalogSpec(
+            id = "handle_bar_black",
+            name = "Matte Black T-Bar 160mm",
+            subtitle = "Sleek anodized kitchen & wardrobe pull",
+            category = AttachedHardwareCategory.HANDLE,
+            specBadge = "160mm Black",
+            finishLabel = "Matte Black",
+            metalColorHex = 0xFF272B33,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 320.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 45.0,
+            visualStyle = HardwareVisualStyle.BAR_PULL
+        ),
+        HardwareCatalogSpec(
+            id = "handle_arch_gold",
+            name = "Brushed Brass Bow Pull",
+            subtitle = "Ergonomic arched D-handle 128mm",
+            category = AttachedHardwareCategory.HANDLE,
+            specBadge = "128mm Brass",
+            finishLabel = "Brushed Gold",
+            metalColorHex = 0xFFD4AF37,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 420.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 45.0,
+            visualStyle = HardwareVisualStyle.BOW_PULL
+        ),
+        HardwareCatalogSpec(
+            id = "handle_edge_black",
+            name = "Gola Edge Finger Pull",
+            subtitle = "Low-profile aluminum lip drawer pull",
+            category = AttachedHardwareCategory.HANDLE,
+            specBadge = "Edge Lip",
+            finishLabel = "Black Alu",
+            metalColorHex = 0xFF1F242D,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 380.0,
+            defaultEdge = HardwareAttachmentEdge.TOP_EDGE,
+            insetMm = 12.0,
+            visualStyle = HardwareVisualStyle.EDGE_PULL
+        ),
+        HardwareCatalogSpec(
+            id = "handle_cup_bronze",
+            name = "Classic Cup Shell Pull",
+            subtitle = "Antique half-moon shaker drawer cup",
+            category = AttachedHardwareCategory.HANDLE,
+            specBadge = "Cup 96mm",
+            finishLabel = "Antique Bronze",
+            metalColorHex = 0xFF8C6239,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 350.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 40.0,
+            visualStyle = HardwareVisualStyle.CUP_PULL
+        ),
+        HardwareCatalogSpec(
+            id = "handle_long_chrome",
+            name = "Long Wardrobe Pull 320mm",
+            subtitle = "Full-height polished chrome door pull",
+            category = AttachedHardwareCategory.HANDLE,
+            specBadge = "320mm Tall",
+            finishLabel = "Polished Chrome",
+            metalColorHex = 0xFFDCE3EB,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 650.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 50.0,
+            visualStyle = HardwareVisualStyle.BAR_PULL
+        ),
+
+        // --- DOOR & DRAWER KNOBS ---
+        HardwareCatalogSpec(
+            id = "knob_round_brass",
+            name = "Round Brushed Brass Knob",
+            subtitle = "Ø32mm solid turned brass pedestal",
+            category = AttachedHardwareCategory.KNOB,
+            specBadge = "Ø32mm Brass",
+            finishLabel = "Brushed Brass",
+            metalColorHex = 0xFFD4A843,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 240.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 46.0,
+            visualStyle = HardwareVisualStyle.ROUND_KNOB
+        ),
+        HardwareCatalogSpec(
+            id = "knob_round_black",
+            name = "Matte Black Round Knob",
+            subtitle = "Ø30mm modern mushroom cabinet knob",
+            category = AttachedHardwareCategory.KNOB,
+            specBadge = "Ø30mm Black",
+            finishLabel = "Matte Black",
+            metalColorHex = 0xFF23272F,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 180.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 46.0,
+            visualStyle = HardwareVisualStyle.ROUND_KNOB
+        ),
+        HardwareCatalogSpec(
+            id = "knob_tbar_nickel",
+            name = "Knurled T-Bar Knob",
+            subtitle = "50mm brushed nickel textured T-pull",
+            category = AttachedHardwareCategory.KNOB,
+            specBadge = "50mm T-Knob",
+            finishLabel = "Brushed Nickel",
+            metalColorHex = 0xFFB8C0C9,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 220.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 46.0,
+            visualStyle = HardwareVisualStyle.T_KNOB
+        ),
+        HardwareCatalogSpec(
+            id = "knob_square_chrome",
+            name = "Square Chrome Knob",
+            subtitle = "28mm modern geometric cube knob",
+            category = AttachedHardwareCategory.KNOB,
+            specBadge = "28mm Chrome",
+            finishLabel = "Chrome",
+            metalColorHex = 0xFFE2E8F0,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 210.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 46.0,
+            visualStyle = HardwareVisualStyle.SQUARE_KNOB
+        ),
+        HardwareCatalogSpec(
+            id = "knob_wood_walnut",
+            name = "Solid Walnut Wood Knob",
+            subtitle = "Ø34mm natural oil-rubbed timber knob",
+            category = AttachedHardwareCategory.KNOB,
+            specBadge = "Ø34mm Wood",
+            finishLabel = "Walnut Timber",
+            metalColorHex = 0xFF6B4226,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 190.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 46.0,
+            visualStyle = HardwareVisualStyle.ROUND_KNOB
+        ),
+        HardwareCatalogSpec(
+            id = "knob_ring_rosegold",
+            name = "Vintage Ring Pull Knob",
+            subtitle = "Rose gold backplate dresser pull ring",
+            category = AttachedHardwareCategory.KNOB,
+            specBadge = "Ring Pull",
+            finishLabel = "Rose Gold",
+            metalColorHex = 0xFFC98A7A,
+            defaultQtyPerPart = 1,
+            linkedRateId = "hw_handle",
+            defaultUnitRate = 310.0,
+            defaultEdge = HardwareAttachmentEdge.AUTO_SMART,
+            insetMm = 46.0,
+            visualStyle = HardwareVisualStyle.RING_KNOB
         )
     )
 
@@ -247,6 +444,8 @@ object HardwareJoineryCatalog {
                 majorSpan >= 750.0 -> 3
                 else -> spec.defaultQtyPerPart.coerceAtLeast(2)
             }
+            AttachedHardwareCategory.HANDLE,
+            AttachedHardwareCategory.KNOB -> 1
         }
     }
 
@@ -275,6 +474,17 @@ object HardwareJoineryCatalog {
                 PartRole.SIDE,
                 PartRole.PARTITION -> HardwareAttachmentEdge.TOP_EDGE
                 else -> HardwareAttachmentEdge.BOTH_SIDES
+            }
+            AttachedHardwareCategory.HANDLE,
+            AttachedHardwareCategory.KNOB -> when (part.role) {
+                PartRole.DOOR,
+                PartRole.DOOR_STILE,
+                PartRole.WINDOW_SHUTTER -> {
+                    // Mount handle/knob on the latch side opposite the hinges
+                    if (part.openHingeLeft) HardwareAttachmentEdge.RIGHT_EDGE
+                    else HardwareAttachmentEdge.LEFT_EDGE
+                }
+                else -> HardwareAttachmentEdge.TOP_EDGE
             }
         }
     }

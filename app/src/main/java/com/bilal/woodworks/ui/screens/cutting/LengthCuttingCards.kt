@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +34,10 @@ import androidx.compose.ui.unit.sp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.calc.LengthOptimizationGroup
 import com.bilal.woodworks.domain.calc.PackedLengthStock
+import com.bilal.woodworks.domain.model.WoodJointType
 import com.bilal.woodworks.domain.units.UnitConverter
+import com.bilal.woodworks.ui.components.supportsWoodJointType
+import com.bilal.woodworks.ui.components.woodJointLabel
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import kotlin.math.roundToInt
 
@@ -44,7 +48,8 @@ internal fun LengthGroupCuttingCard(
     completedKeys: Set<String>,
     highlightedKey: String?,
     onHighlight: (String) -> Unit,
-    onToggleCutChecked: (String) -> Unit
+    onToggleCutChecked: (String) -> Unit,
+    onUpdatePartJoint: (String, WoodJointType) -> Unit = { _, _ -> }
 ) {
     val secWStr = UnitConverter.format(group.sectionWidthMm, uiState.activeUnit)
     val secTStr = UnitConverter.format(group.sectionThicknessMm, uiState.activeUnit)
@@ -100,7 +105,8 @@ internal fun LengthGroupCuttingCard(
                     completedKeys = completedKeys,
                     highlightedKey = highlightedKey,
                     onHighlight = onHighlight,
-                    onToggleCutChecked = onToggleCutChecked
+                    onToggleCutChecked = onToggleCutChecked,
+                    onUpdatePartJoint = onUpdatePartJoint
                 )
             }
         }
@@ -115,7 +121,8 @@ private fun LengthBarDiagramCard(
     completedKeys: Set<String>,
     highlightedKey: String?,
     onHighlight: (String) -> Unit,
-    onToggleCutChecked: (String) -> Unit
+    onToggleCutChecked: (String) -> Unit,
+    onUpdatePartJoint: (String, WoodJointType) -> Unit
 ) {
     val barBg = MaterialTheme.colorScheme.surfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -281,12 +288,17 @@ private fun LengthBarDiagramCard(
         }
 
         // Interactive color-matched length cut checklist
+        val partById = remember(uiState.design?.parts) {
+            uiState.design?.parts?.associateBy { it.id }.orEmpty()
+        }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             stock.placements.forEachIndexed { idx, p ->
                 val lenStr = UnitConverter.format(p.cutLengthMm, uiState.activeUnit)
                 val isCut = p.placementKey in completedKeys
                 val isHighlighted = p.placementKey == highlightedKey
                 val swatchColor = DISTINCT_PART_PALETTE[p.colorIndex.mod(DISTINCT_PART_PALETTE.size)]
+                val part = partById[p.partId]
+                val activeJoint = part?.jointType ?: p.jointType
 
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -308,64 +320,80 @@ private fun LengthBarDiagramCard(
                         )
                         .clickable { onHighlight(p.placementKey) }
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
                             modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(swatchColor)
-                                .border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape)
-                        )
-                        Text(
-                            text = "#${idx + 1}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = p.partName,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                textDecoration = if (isCut) TextDecoration.LineThrough else TextDecoration.None
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape)
                             )
-                            val choolTag = if (p.includesChoolMm > 0.5) {
-                                "  •  " + stringResource(
-                                    R.string.length_includes_chool_tag,
-                                    UnitConverter.format(p.includesChoolMm, uiState.activeUnit)
+                            Text(
+                                text = "#${idx + 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = p.partName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    textDecoration = if (isCut) TextDecoration.LineThrough else TextDecoration.None
                                 )
-                            } else ""
-                            Text(
-                                text = "$lenStr$choolTag",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (p.includesChoolMm > 0.5) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                val choolTag = if (p.includesChoolMm > 0.5) {
+                                    "  •  " + stringResource(
+                                        R.string.length_includes_chool_tag,
+                                        UnitConverter.format(p.includesChoolMm, uiState.activeUnit)
+                                    )
+                                } else ""
+                                Text(
+                                    text = "$lenStr$choolTag",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (p.includesChoolMm > 0.5) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                                if (activeJoint.isSpecified) {
+                                    Text(
+                                        text = stringResource(R.string.cut_joint_badge, woodJointLabel(activeJoint)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
+                            }
+                            if (isCut) {
+                                Text(
+                                    text = stringResource(R.string.cut_done_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF15803D)
+                                )
+                            }
+                            Checkbox(
+                                checked = isCut,
+                                onCheckedChange = { onToggleCutChecked(p.placementKey) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("cut_check_${p.placementKey}")
                             )
                         }
-                        if (isCut) {
-                            Text(
-                                text = stringResource(R.string.cut_done_badge),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF15803D)
+                        if (part != null && supportsWoodJointType(part)) {
+                            PartJointToggleRow(
+                                part = part,
+                                onUpdatePartJoint = onUpdatePartJoint
                             )
                         }
-                        Checkbox(
-                            checked = isCut,
-                            onCheckedChange = { onToggleCutChecked(p.placementKey) },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("cut_check_${p.placementKey}")
-                        )
                     }
                 }
             }

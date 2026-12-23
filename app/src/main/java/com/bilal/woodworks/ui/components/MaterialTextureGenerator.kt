@@ -152,6 +152,14 @@ object MaterialTextureGenerator {
                         val silk = fbm(u * 12f, v * 28f, seed + 23) * 0.12f
                         (0.35f + rings * 0.44f + silk).coerceIn(0f, 1f)
                     }
+                    WoodGrainPattern.MAHOGANY_RIBBON -> {
+                        // Mahogany: interlocked satin ribbon stripes + delicate fine vessel pores
+                        val wave = fbm(u * 1.6f, v * 4.8f, seed) * 1.15f
+                        val ribbon = sin((v * 12.5f * spec.grainDensity + wave) * PI.toFloat()) * 0.5f + 0.5f
+                        val shimmer = sin((u * 5.0f + v * 2.2f + fbm(u * 3f, v * 3f, seed + 13)) * PI.toFloat()) * 0.10f
+                        val pores = if (hashFloat(px + py * 3571 + seed, 61) > 0.88f && fbm(u * 20f, v * 64f, seed + 9) > 0.52f) -0.22f else 0f
+                        (0.22f + ribbon.pow(1.25f) * 0.58f + shimmer + pores).coerceIn(0f, 1f)
+                    }
                 }
 
                 // Piece-wise 3-stop wood color interpolation: dark grain -> mid base -> warm highlight

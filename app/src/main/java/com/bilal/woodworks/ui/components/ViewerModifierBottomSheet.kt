@@ -24,6 +24,7 @@ import com.bilal.woodworks.domain.model.EdgeBandingSpec
 import com.bilal.woodworks.domain.model.GrainDirection
 import com.bilal.woodworks.domain.model.SnapTarget
 import com.bilal.woodworks.domain.model.StudioArrayAxis
+import com.bilal.woodworks.domain.model.WoodJointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
@@ -57,6 +58,8 @@ fun ViewerModifierBottomSheet(
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
     onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
     onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
+    onSetJointType: (partId: String, joint: WoodJointType) -> Unit = { _, _ -> },
+    onApplyJointTypeSelection: (joint: WoodJointType) -> Unit = {},
     onMirrorPartX: (partId: String) -> Unit,
     onToggleLockPart: (partId: String) -> Unit,
     onToggleAdditiveMarquee: () -> Unit,
@@ -212,6 +215,8 @@ fun ViewerModifierBottomSheet(
                         onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
                         onSetGrainDirection = onSetGrainDirection,
                         onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
+                        onSetJointType = onSetJointType,
+                        onApplyJointTypeSelection = onApplyJointTypeSelection,
                         joineryConnectMode = uiState.joineryConnectMode,
                         defaultJoineryTemplate = uiState.defaultJoineryTemplate,
                         isChoolPeekActive = uiState.explodedFactor > 0.05f,
@@ -254,6 +259,8 @@ fun ViewerModifierBottomSheet(
                         onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
                         onSetGrainDirection = onSetGrainDirection,
                         onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
+                        onSetJointType = onSetJointType,
+                        onApplyJointTypeSelection = onApplyJointTypeSelection,
                         onMirrorPartX = onMirrorPartX,
                         onToggleLockPart = onToggleLockPart,
                         joineryConnectMode = uiState.joineryConnectMode,
@@ -299,6 +306,8 @@ fun ViewerModifierBottomSheet(
                         onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
                         onSetGrainDirection = onSetGrainDirection,
                         onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
+                        onSetJointType = onSetJointType,
+                        onApplyJointTypeSelection = onApplyJointTypeSelection,
                         onMirrorPartX = onMirrorPartX,
                         onToggleLockPart = onToggleLockPart,
                         onOpenMaterialLibrary = onOpenMaterialLibrary,

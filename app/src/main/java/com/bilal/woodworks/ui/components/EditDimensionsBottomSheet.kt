@@ -44,6 +44,7 @@ fun EditDimensionsBottomSheet(
     currencySymbol: String = "Rs",
     onUpdateEdgeBanding: ((partId: String, EdgeBandingSpec) -> Unit)? = null,
     onUpdateGrainDirection: ((partId: String, GrainDirection) -> Unit)? = null,
+    onUpdateJointType: ((partId: String, com.bilal.woodworks.domain.model.WoodJointType) -> Unit)? = null,
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
     defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
     onDismiss: () -> Unit
@@ -211,6 +212,15 @@ fun EditDimensionsBottomSheet(
                         currentGrain = selectedPart.grainDirection,
                         onSelectGrain = { grain -> onUpdateGrainDirection(selectedPart.id, grain) },
                         testTagPrefix = "sheet_grain_toggle"
+                    )
+                }
+
+                if (onUpdateJointType != null && supportsWoodJointType(selectedPart)) {
+                    HorizontalDivider()
+                    WoodJointSelectorCard(
+                        currentJoint = selectedPart.jointType,
+                        onSelectJoint = { joint -> onUpdateJointType(selectedPart.id, joint) },
+                        testTagPrefix = "sheet_joint_selector"
                     )
                 }
 

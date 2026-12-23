@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -41,7 +43,11 @@ fun ClientsOrdersScreen(
     clients: List<ClientEntity>,
     orders: List<OrderEntity>,
     viewModel: MainViewModel,
-    onSelectClient: (String) -> Unit
+    onSelectClient: (String) -> Unit,
+    designs: List<DesignEntity> = emptyList(),
+    quotations: List<QuotationEntity> = emptyList(),
+    payments: List<PaymentEntity> = emptyList(),
+    currencySymbol: String = "Rs."
 ) {
     var showAddClient by remember { mutableStateOf(false) }
     var pendingDeleteClient by remember { mutableStateOf<ClientEntity?>(null) }
@@ -49,12 +55,16 @@ fun ClientsOrdersScreen(
     Scaffold(
         contentWindowInsets = WindowInsets.statusBars,
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = { showAddClient = true },
+                icon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
+                text = { Text(stringResource(R.string.add_client), fontWeight = FontWeight.SemiBold) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(14.dp),
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
                 modifier = Modifier.testTag("add_client_fab")
-            ) {
-                Icon(Icons.Default.PersonAdd, contentDescription = stringResource(R.string.add_client))
-            }
+            )
         }
     ) { innerPadding ->
         Column(
@@ -72,7 +82,12 @@ fun ClientsOrdersScreen(
             Spacer(Modifier.height(12.dp))
 
             if (clients.isEmpty()) {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -85,11 +100,30 @@ fun ClientsOrdersScreen(
                     }
                 }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 84.dp)
+                ) {
                     items(clients, key = { it.id }) { client ->
                         val clientOrders = orders.filter { it.clientId == client.id }
+                        val clientOrderIds = clientOrders.map { it.id }.toSet()
+                        val quotedTotal = clientOrders.sumOf { order ->
+                            val orderDesigns = designs.filter { it.orderId == order.id }
+                            val orderQuotes = quotations.filter {
+                                it.orderId == order.id || orderDesigns.any { d -> d.id == it.designId }
+                            }
+                            orderDesigns.sumOf { d ->
+                                orderQuotes.firstOrNull { it.designId == d.id }?.finalTotal ?: 0.0
+                            }
+                        }
+                        val paidTotal = payments.filter { it.orderId in clientOrderIds }.sumOf { it.amount }
+                        val balance = (quotedTotal - paidTotal).coerceAtLeast(0.0)
+
                         Card(
+                            shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onSelectClient(client.id) }
@@ -98,14 +132,66 @@ fun ClientsOrdersScreen(
                                 modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(client.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text("${client.phone} • ${clientOrders.size} orders", style = MaterialTheme.typography.bodySmall)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.primaryContainer,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                ) {
+                                    Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                 }
-                                IconButton(onClick = { pendingDeleteClient = client }) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        client.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        "${client.phone} • Orders: ${clientOrders.size}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    val showDue = balance > 0.5
+                                    val badgeBg = if (showDue) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                                    val badgeFg = if (showDue) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    val badgeText = when {
+                                        showDue -> "Due: $currencySymbol ${balance.roundToInt()}"
+                                        quotedTotal > 0.5 -> "Paid"
+                                        else -> "No quotes yet"
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = badgeBg
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = badgeFg,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { pendingDeleteClient = client },
+                                    modifier = Modifier.defaultMinSize(48.dp, 48.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.DeleteOutline,
+                                        contentDescription = stringResource(R.string.action_delete),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
@@ -169,7 +255,7 @@ fun ClientsOrdersScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClientDetailScreen(
     client: ClientEntity?,
@@ -226,12 +312,28 @@ fun ClientDetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text(client.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(client.phone, style = MaterialTheme.typography.bodyMedium)
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Contact Info",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            Text(client.phone, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        }
                         if (client.address.isNotBlank()) {
-                            Text(client.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Text(client.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
@@ -243,74 +345,238 @@ fun ClientDetailScreen(
                 val quotedTotal = orderDesigns.sumOf { d ->
                     orderQuotes.firstOrNull { it.designId == d.id }?.finalTotal ?: 0.0
                 }
-                val orderPayments = payments.filter { it.orderId == order.id }
+                val orderPayments = payments.filter { it.orderId == order.id }.sortedByDescending { it.paidAt }
                 val paidSum = orderPayments.sumOf { it.amount }
                 val balance = (quotedTotal - paidSum).coerceAtLeast(0.0)
+                val statusLabel = order.status.name.replace('_', ' ')
 
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(order.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            OrderStatus.entries.forEach { st ->
-                                FilterChip(
-                                    selected = order.status == st,
-                                    onClick = { viewModel.updateOrderStatus(order, st) },
-                                    label = { Text(st.name.replace('_', ' ')) }
-                                )
-                            }
-                        }
-
-                        order.deliveryDateMillis?.let { ms ->
-                            val df = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(ms))
-                            Text("Delivery: $df ${if (order.reminderEnabled) "🔔" else ""}", style = MaterialTheme.typography.bodySmall)
-                        }
-
-                        Text(
-                            "Quoted: $cur ${quotedTotal.roundToInt()}  |  Paid: $cur ${paidSum.roundToInt()}  |  Balance: $cur ${balance.roundToInt()}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-
-                        orderDesigns.forEach { d ->
-                            OutlinedButton(
-                                onClick = { onOpenDesign(d.id) },
-                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
-                            ) {
-                                Text("${d.name} (Rev ${d.revisionNumber})")
-                            }
-                        }
-
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { onNewDesignForOrder(order.id) },
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    stringResource(R.string.home_start_new),
+                                    order.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
                                     maxLines = 1,
-                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                Spacer(Modifier.width(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = statusLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        maxLines = 1
+                                    )
+                                }
                             }
-                            FilledTonalButton(
-                                onClick = { paymentOrderTarget = order },
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OrderStatus.entries.forEach { st ->
+                                    FilterChip(
+                                        selected = order.status == st,
+                                        onClick = { viewModel.updateOrderStatus(order, st) },
+                                        label = { Text(st.name.replace('_', ' ')) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                    )
+                                }
+                            }
+
+                            order.deliveryDateMillis?.let { ms ->
+                                val df = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(ms))
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(
+                                        if (order.reminderEnabled) Icons.Default.NotificationsActive else Icons.Default.Event,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text("Delivery: $df", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+
+                            // 3-metric row: Quoted | Paid | Due (matches Board 04)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    Triple("Quoted", "$cur ${quotedTotal.roundToInt()}", MaterialTheme.colorScheme.onSurface),
+                                    Triple("Paid", "$cur ${paidSum.roundToInt()}", MaterialTheme.colorScheme.primary),
+                                    Triple("Due", "$cur ${balance.roundToInt()}", if (balance > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                                ).forEach { (label, amount, tint) ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(amount, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+
+                            orderDesigns.forEach { d ->
+                                OutlinedButton(
+                                    onClick = { onOpenDesign(d.id) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                                    ) {
+                                        Icon(
+                                            Icons.Default.ViewInAr,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        "${d.name} (Rev ${d.revisionNumber})",
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Icon(Icons.Default.ChevronRight, contentDescription = null)
+                                }
+                            }
+
+                            // Side-by-side pill buttons matching Board 04
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { paymentOrderTarget = order },
+                                    shape = RoundedCornerShape(24.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        stringResource(R.string.add_payment),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Button(
+                                    onClick = { onNewDesignForOrder(order.id) },
+                                    shape = RoundedCornerShape(24.dp),
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        stringResource(R.string.home_start_new),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Payment History card (matches Board 04)
+                    if (orderPayments.isNotEmpty()) {
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    stringResource(R.string.add_payment),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = "Payment History",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
                                 )
+                                orderPayments.forEachIndexed { idx, payment ->
+                                    if (idx > 0) {
+                                        HorizontalDivider(
+                                            thickness = 1.dp,
+                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                                        )
+                                    }
+                                    val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(payment.paidAt))
+                                    val label = when {
+                                        payment.note.isNotBlank() -> payment.note
+                                        payment.isAdvance -> "Advance"
+                                        else -> "Payment"
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            if (payment.isAdvance) Icons.Default.History else Icons.Default.CreditCard,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = dateStr,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(
+                                            text = "$cur ${payment.amount.roundToInt()}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

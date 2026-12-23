@@ -4,6 +4,7 @@ import com.bilal.woodworks.domain.model.ChoolJointAssignment
 import com.bilal.woodworks.domain.model.GrainDirection
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.model.ShopRule
+import com.bilal.woodworks.domain.model.WoodJointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
 import kotlin.math.abs
@@ -20,7 +21,8 @@ data class SheetPlacement(
     val rotated: Boolean,
     val placementKey: String = partId,
     val colorIndex: Int = 0,
-    val grainDirection: GrainDirection = GrainDirection.ALONG_LENGTH
+    val grainDirection: GrainDirection = GrainDirection.ALONG_LENGTH,
+    val jointType: WoodJointType = WoodJointType.NONE
 )
 
 data class OffcutRect(
@@ -83,7 +85,8 @@ data class LengthPlacement(
     val thicknessMm: Double,
     val includesChoolMm: Double = 0.0,
     val placementKey: String = partId,
-    val colorIndex: Int = 0
+    val colorIndex: Int = 0,
+    val jointType: WoodJointType = WoodJointType.NONE
 )
 
 data class PackedLengthStock(
@@ -138,6 +141,7 @@ private data class CutPiece(
     val lengthMm: Double,
     val widthMm: Double,
     val grainDirection: GrainDirection,
+    val jointType: WoodJointType,
     val colorIndex: Int
 )
 
@@ -213,6 +217,7 @@ object CuttingOptimizer {
                         lengthMm = safeL,
                         widthMm = safeW,
                         grainDirection = effectiveGrain,
+                        jointType = part.jointType,
                         colorIndex = colorCounter++
                     )
                 }
@@ -280,6 +285,7 @@ object CuttingOptimizer {
         val widthMm: Double,
         val thicknessMm: Double,
         val includesChoolMm: Double,
+        val jointType: WoodJointType,
         val colorIndex: Int
     )
 
@@ -340,6 +346,7 @@ object CuttingOptimizer {
                         widthMm = part.widthMm,
                         thicknessMm = part.thicknessMm,
                         includesChoolMm = choolMm,
+                        jointType = part.jointType,
                         colorIndex = colorCounter++
                     )
                 }
@@ -469,7 +476,8 @@ object CuttingOptimizer {
                         thicknessMm = p.thicknessMm,
                         includesChoolMm = p.includesChoolMm,
                         placementKey = p.placementKey,
-                        colorIndex = p.colorIndex
+                        colorIndex = p.colorIndex,
+                        jointType = p.jointType
                     )
                 }
                 val usedSum = placements.sumOf { it.cutLengthMm }
@@ -627,7 +635,8 @@ object CuttingOptimizer {
                     rotated = rotated,
                     placementKey = piece.placementKey,
                     colorIndex = piece.colorIndex,
-                    grainDirection = piece.grainDirection
+                    grainDirection = piece.grainDirection,
+                    jointType = piece.jointType
                 )
                 targetBin.freeRects.removeAt(rectIndex)
                 splitAndMergeFreeRect(targetBin.freeRects, rect, pw, ph, kerf, splitStrategy)

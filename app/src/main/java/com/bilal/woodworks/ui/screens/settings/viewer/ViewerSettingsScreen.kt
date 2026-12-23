@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Transform
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -81,6 +82,11 @@ object ViewerSettingsDefaults {
     val unit: UnitSystem = UnitSystem.FEET_INCHES_SUTAR
     val theme: ViewportTheme = ViewportTheme.DARK_STUDIO
     const val brightness: Float = 0.92f
+    val lightingPreset: com.bilal.woodworks.data.local.prefs.LightingPreset = com.bilal.woodworks.data.local.prefs.LightingPreset.STUDIO
+    const val shadowsEnabled: Boolean = true
+    const val lightAzimuthDeg: Float = 38f
+    const val lightElevationDeg: Float = 52f
+    const val shadowIntensity: Float = 0.65f
     const val orbitSpeed: Float = 1.0f
     const val showGrid: Boolean = true
     const val gridSpacingMm: Int = 150
@@ -98,6 +104,9 @@ object ViewerSettingsDefaults {
 
     // Existing slider ranges (unchanged from SettingsDataStore / ViewerSettingsBottomSheet)
     val brightnessRange: ClosedFloatingPointRange<Float> = 0.6f..1.5f
+    val azimuthRange: ClosedFloatingPointRange<Float> = 0f..360f
+    val elevationRange: ClosedFloatingPointRange<Float> = 15f..85f
+    val shadowIntensityRange: ClosedFloatingPointRange<Float> = 0.15f..1.0f
     val orbitSpeedRange: ClosedFloatingPointRange<Float> = 0.5f..1.8f
     val flipSensitivityRange: ClosedFloatingPointRange<Float> = 0.2f..2.0f
     val rotationSensitivityRange: ClosedFloatingPointRange<Float> = 0.3f..2.5f
@@ -111,6 +120,11 @@ data class ViewerSettingsUiState(
     val unit: UnitSystem = ViewerSettingsDefaults.unit,
     val theme: ViewportTheme = ViewerSettingsDefaults.theme,
     val brightness: Float = ViewerSettingsDefaults.brightness,
+    val lightingPreset: com.bilal.woodworks.data.local.prefs.LightingPreset = ViewerSettingsDefaults.lightingPreset,
+    val shadowsEnabled: Boolean = ViewerSettingsDefaults.shadowsEnabled,
+    val lightAzimuthDeg: Float = ViewerSettingsDefaults.lightAzimuthDeg,
+    val lightElevationDeg: Float = ViewerSettingsDefaults.lightElevationDeg,
+    val shadowIntensity: Float = ViewerSettingsDefaults.shadowIntensity,
     val orbitSpeed: Float = ViewerSettingsDefaults.orbitSpeed,
     val showGrid: Boolean = ViewerSettingsDefaults.showGrid,
     val gridSpacingMm: Int = ViewerSettingsDefaults.gridSpacingMm,
@@ -132,6 +146,11 @@ data class ViewerSettingsUiState(
         put("unit", unit.name)
         put("viewerTheme", theme.name)
         put("viewerLightingBrightness", brightness.toDouble())
+        put("viewerLightingPreset", lightingPreset.name)
+        put("viewerShadowsEnabled", shadowsEnabled)
+        put("viewerLightAzimuthDeg", lightAzimuthDeg.toDouble())
+        put("viewerLightElevationDeg", lightElevationDeg.toDouble())
+        put("viewerShadowIntensity", shadowIntensity.toDouble())
         put("viewerCameraSensitivity", orbitSpeed.toDouble())
         put("viewerShowGrid", showGrid)
         put("viewerGridSpacingMm", gridSpacingMm)
@@ -150,6 +169,7 @@ data class ViewerSettingsUiState(
 }
 
 private enum class ViewerSettingsPicker {
+    LIGHTING_PRESET,
     GRID_STEP,
     SNAP_STEP,
     GIZMO_TOOL,
@@ -169,6 +189,11 @@ fun ViewerSettingsScreen(
     onSelectUnit: (UnitSystem) -> Unit,
     onSetTheme: (ViewportTheme) -> Unit,
     onSetBrightness: (Float) -> Unit,
+    onSetLightingPreset: (com.bilal.woodworks.data.local.prefs.LightingPreset) -> Unit = {},
+    onSetShadowsEnabled: (Boolean) -> Unit = {},
+    onSetLightAzimuthDeg: (Float) -> Unit = {},
+    onSetLightElevationDeg: (Float) -> Unit = {},
+    onSetShadowIntensity: (Float) -> Unit = {},
     onSetOrbitSpeed: (Float) -> Unit,
     onSetShowGrid: (Boolean) -> Unit,
     onSetGridSpacingMm: (Int) -> Unit,
@@ -194,6 +219,11 @@ fun ViewerSettingsScreen(
         onSelectUnit = onSelectUnit,
         onSetTheme = onSetTheme,
         onSetBrightness = onSetBrightness,
+        onSetLightingPreset = onSetLightingPreset,
+        onSetShadowsEnabled = onSetShadowsEnabled,
+        onSetLightAzimuthDeg = onSetLightAzimuthDeg,
+        onSetLightElevationDeg = onSetLightElevationDeg,
+        onSetShadowIntensity = onSetShadowIntensity,
         onSetOrbitSpeed = onSetOrbitSpeed,
         onSetShowGrid = onSetShowGrid,
         onSetGridSpacingMm = onSetGridSpacingMm,
@@ -224,6 +254,11 @@ fun ViewerSettingsScreenContent(
     onSelectUnit: (UnitSystem) -> Unit,
     onSetTheme: (ViewportTheme) -> Unit,
     onSetBrightness: (Float) -> Unit,
+    onSetLightingPreset: (com.bilal.woodworks.data.local.prefs.LightingPreset) -> Unit = {},
+    onSetShadowsEnabled: (Boolean) -> Unit = {},
+    onSetLightAzimuthDeg: (Float) -> Unit = {},
+    onSetLightElevationDeg: (Float) -> Unit = {},
+    onSetShadowIntensity: (Float) -> Unit = {},
     onSetOrbitSpeed: (Float) -> Unit,
     onSetShowGrid: (Boolean) -> Unit,
     onSetGridSpacingMm: (Int) -> Unit,
@@ -256,6 +291,7 @@ fun ViewerSettingsScreenContent(
 
     // Default section expand states: Appearance open, Guides open, Gizmos closed, Joinery closed
     var appearanceExpanded by remember { mutableStateOf(true) }
+    var lightingExpanded by remember { mutableStateOf(true) }
     var guidesExpanded by remember { mutableStateOf(true) }
     var gizmosExpanded by remember { mutableStateOf(false) }
     var joineryExpanded by remember { mutableStateOf(false) }
@@ -268,6 +304,10 @@ fun ViewerSettingsScreenContent(
     val appearanceMatches = !isSearching || matchesAny(
         q, "appearance", "theme", "warm studio", "clean cad", "dark studio",
         "brightness", "light", "orbit", "pan", "speed", "camera"
+    )
+    val lightingMatches = !isSearching || matchesAny(
+        q, "lighting", "light", "shadow", "shadows", "sun", "angle", "azimuth",
+        "height", "elevation", "studio", "daylight", "workshop", "soft", "dramatic", "strength"
     )
     val guidesMatches = !isSearching || matchesAny(
         q, "guides", "floor grid", "grid", "grid step", "origin axes", "axes",
@@ -282,9 +322,10 @@ fun ViewerSettingsScreenContent(
         q, "joinery", "chool", "mode", "auto smart", "manual", "template",
         "mortise", "tenon", "half-lap", "dovetail", "dado", "apply", "touching"
     )
-    val anyMatches = appearanceMatches || guidesMatches || gizmosMatches || joineryMatches || (isSearching && unitsMatches)
+    val anyMatches = appearanceMatches || lightingMatches || guidesMatches || gizmosMatches || joineryMatches || (isSearching && unitsMatches)
 
     val effectiveAppearanceOpen = if (isSearching) appearanceMatches else appearanceExpanded
+    val effectiveLightingOpen = if (isSearching) lightingMatches else lightingExpanded
     val effectiveGuidesOpen = if (isSearching) guidesMatches else guidesExpanded
     val effectiveGizmosOpen = if (isSearching) gizmosMatches else gizmosExpanded
     val effectiveJoineryOpen = if (isSearching) joineryMatches else joineryExpanded
@@ -345,9 +386,26 @@ fun ViewerSettingsScreenContent(
     )
     val templateLabel = templateOptions.first { it.first == uiState.defaultJoineryTemplate }.second
 
+    val lightingPresetOptions = listOf(
+        com.bilal.woodworks.data.local.prefs.LightingPreset.STUDIO to stringResource(R.string.vs_light_studio),
+        com.bilal.woodworks.data.local.prefs.LightingPreset.DAYLIGHT to stringResource(R.string.vs_light_daylight),
+        com.bilal.woodworks.data.local.prefs.LightingPreset.WORKSHOP to stringResource(R.string.vs_light_workshop),
+        com.bilal.woodworks.data.local.prefs.LightingPreset.SOFT to stringResource(R.string.vs_light_soft),
+        com.bilal.woodworks.data.local.prefs.LightingPreset.DRAMATIC to stringResource(R.string.vs_light_dramatic)
+    )
+    val lightingPresetLabel = lightingPresetOptions.first { it.first == uiState.lightingPreset }.second
+    val azimuthText = "${uiState.lightAzimuthDeg.roundToInt()}°"
+    val elevationText = "${uiState.lightElevationDeg.roundToInt()}°"
+    val shadowStrengthText = "${(uiState.shadowIntensity * 100f).roundToInt()}%"
+
     fun resetAllToDefaults() {
         onSelectUnit(ViewerSettingsDefaults.unit)
         onSetTheme(ViewerSettingsDefaults.theme)
+        onSetLightingPreset(ViewerSettingsDefaults.lightingPreset)
+        onSetShadowsEnabled(ViewerSettingsDefaults.shadowsEnabled)
+        onSetLightAzimuthDeg(ViewerSettingsDefaults.lightAzimuthDeg)
+        onSetLightElevationDeg(ViewerSettingsDefaults.lightElevationDeg)
+        onSetShadowIntensity(ViewerSettingsDefaults.shadowIntensity)
         onSetBrightness(ViewerSettingsDefaults.brightness)
         onSetOrbitSpeed(ViewerSettingsDefaults.orbitSpeed)
         onSetShowGrid(ViewerSettingsDefaults.showGrid)
@@ -512,7 +570,11 @@ fun ViewerSettingsScreenContent(
                             showGrid = uiState.showGrid,
                             gridSpacingMm = uiState.gridSpacingMm,
                             showAxes = uiState.showAxes,
-                            brightness = uiState.brightness
+                            brightness = uiState.brightness,
+                            shadowsEnabled = uiState.shadowsEnabled,
+                            lightAzimuthDeg = uiState.lightAzimuthDeg,
+                            lightElevationDeg = uiState.lightElevationDeg,
+                            shadowIntensity = uiState.shadowIntensity
                         )
                         Spacer(Modifier.height(ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid))
                     }
@@ -639,6 +701,81 @@ fun ViewerSettingsScreenContent(
                                 sliderTestTag = "viewer_orbit_speed_slider",
                                 resetTestTag = "viewer_orbit_speed_reset"
                             )
+                        }
+                    }
+                }
+
+                // 5a2. Lighting & shadows section (default OPEN)
+                if (lightingMatches) {
+                    item(key = "section_lighting") {
+                        val lightingSummary = "$lightingPresetLabel · " +
+                            if (uiState.shadowsEnabled) stringResource(R.string.vs_shadows) else "Off"
+                        SettingsSection(
+                            icon = Icons.Default.WbSunny,
+                            title = stringResource(R.string.vs_section_lighting),
+                            summary = lightingSummary,
+                            expanded = effectiveLightingOpen,
+                            onToggleExpand = { lightingExpanded = !lightingExpanded },
+                            testTag = "viewer_section_lighting"
+                        ) {
+                            SettingsValueRow(
+                                title = stringResource(R.string.vs_light_preset),
+                                valueText = lightingPresetLabel,
+                                onClick = { activePicker = ViewerSettingsPicker.LIGHTING_PRESET },
+                                testTag = "viewer_lighting_preset_row"
+                            )
+
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.vs_shadows),
+                                subtitle = stringResource(R.string.vs_shadows_sub),
+                                checked = uiState.shadowsEnabled,
+                                onCheckedChange = onSetShadowsEnabled,
+                                switchTestTag = "viewer_shadows_switch"
+                            )
+
+                            SettingsSliderRow(
+                                title = stringResource(R.string.vs_sun_angle),
+                                valueText = azimuthText,
+                                value = uiState.lightAzimuthDeg,
+                                valueRange = ViewerSettingsDefaults.azimuthRange,
+                                isModified = abs(uiState.lightAzimuthDeg - ViewerSettingsDefaults.lightAzimuthDeg) > 1.0f,
+                                onValueChange = onSetLightAzimuthDeg,
+                                onReset = { onSetLightAzimuthDeg(ViewerSettingsDefaults.lightAzimuthDeg) },
+                                sliderTestTag = "viewer_sun_angle_slider",
+                                resetTestTag = "viewer_sun_angle_reset"
+                            )
+
+                            SettingsSliderRow(
+                                title = stringResource(R.string.vs_sun_height),
+                                valueText = elevationText,
+                                value = uiState.lightElevationDeg,
+                                valueRange = ViewerSettingsDefaults.elevationRange,
+                                isModified = abs(uiState.lightElevationDeg - ViewerSettingsDefaults.lightElevationDeg) > 1.0f,
+                                onValueChange = onSetLightElevationDeg,
+                                onReset = { onSetLightElevationDeg(ViewerSettingsDefaults.lightElevationDeg) },
+                                showDivider = uiState.shadowsEnabled,
+                                sliderTestTag = "viewer_sun_height_slider",
+                                resetTestTag = "viewer_sun_height_reset"
+                            )
+
+                            AnimatedVisibility(
+                                visible = uiState.shadowsEnabled,
+                                enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+                                exit = shrinkVertically(tween(180)) + fadeOut(tween(180))
+                            ) {
+                                SettingsSliderRow(
+                                    title = stringResource(R.string.vs_shadow_strength),
+                                    valueText = shadowStrengthText,
+                                    value = uiState.shadowIntensity,
+                                    valueRange = ViewerSettingsDefaults.shadowIntensityRange,
+                                    isModified = abs(uiState.shadowIntensity - ViewerSettingsDefaults.shadowIntensity) > SLIDER_RESET_EPSILON,
+                                    onValueChange = onSetShadowIntensity,
+                                    onReset = { onSetShadowIntensity(ViewerSettingsDefaults.shadowIntensity) },
+                                    showDivider = false,
+                                    sliderTestTag = "viewer_shadow_strength_slider",
+                                    resetTestTag = "viewer_shadow_strength_reset"
+                                )
+                            }
                         }
                     }
                 }
@@ -935,6 +1072,13 @@ fun ViewerSettingsScreenContent(
 
     // Material 3 ModalBottomSheet Pickers
     when (activePicker) {
+        ViewerSettingsPicker.LIGHTING_PRESET -> PickerBottomSheet(
+            title = stringResource(R.string.vs_light_preset),
+            options = lightingPresetOptions,
+            selected = uiState.lightingPreset,
+            onSelect = onSetLightingPreset,
+            onDismiss = { activePicker = null }
+        )
         ViewerSettingsPicker.GRID_STEP -> PickerBottomSheet(
             title = stringResource(R.string.vs_grid_step),
             options = gridStepOptions,

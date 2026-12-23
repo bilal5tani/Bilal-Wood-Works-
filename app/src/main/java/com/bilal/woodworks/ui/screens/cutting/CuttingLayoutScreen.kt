@@ -1,5 +1,6 @@
 package com.bilal.woodworks.ui.screens.cutting
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,8 +55,11 @@ import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.model.EdgeBandingSpec
 import com.bilal.woodworks.domain.model.EdgeStripType
 import com.bilal.woodworks.domain.model.GrainDirection
+import com.bilal.woodworks.domain.model.WoodJointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
+import com.bilal.woodworks.ui.components.supportsWoodJointType
+import com.bilal.woodworks.ui.components.woodJointLabel
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -94,7 +98,8 @@ fun CuttingLayoutScreen(
     onToggleCutChecked: (String) -> Unit = {},
     onSelectStockLengthFt: (Int) -> Unit = {},
     onUpdatePartEdgeBanding: (String, EdgeBandingSpec) -> Unit = { _, _ -> },
-    onUpdatePartGrain: (String, GrainDirection) -> Unit = { _, _ -> }
+    onUpdatePartGrain: (String, GrainDirection) -> Unit = { _, _ -> },
+    onUpdatePartJoint: (String, WoodJointType) -> Unit = { _, _ -> }
 ) {
     val result = uiState.cuttingResult
     val design = uiState.design
@@ -187,40 +192,57 @@ fun CuttingLayoutScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(14.dp),
-                    tonalElevation = 1.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FilterChip(
-                                selected = activeFilter == CutLayoutFilter.ALL,
-                                onClick = { activeFilter = CutLayoutFilter.ALL },
-                                label = { Text(stringResource(R.string.filter_all_cuts)) },
-                                modifier = Modifier.testTag("filter_cuts_all")
-                            )
+                        val filterItems = buildList {
+                            add(Triple(CutLayoutFilter.ALL, stringResource(R.string.filter_all_cuts), "filter_cuts_all"))
                             if (result.groups.isNotEmpty()) {
-                                FilterChip(
-                                    selected = activeFilter == CutLayoutFilter.SHEETS,
-                                    onClick = { activeFilter = CutLayoutFilter.SHEETS },
-                                    label = { Text(stringResource(R.string.filter_sheets_only, totalSheetsCount)) },
-                                    modifier = Modifier.testTag("filter_cuts_sheets")
-                                )
+                                add(Triple(CutLayoutFilter.SHEETS, stringResource(R.string.filter_sheets_only, totalSheetsCount), "filter_cuts_sheets"))
                             }
                             if (result.lengthGroups.isNotEmpty()) {
-                                FilterChip(
-                                    selected = activeFilter == CutLayoutFilter.LENGTHS,
-                                    onClick = { activeFilter = CutLayoutFilter.LENGTHS },
-                                    label = { Text(stringResource(R.string.filter_lengths_only, totalStocksCount)) },
-                                    modifier = Modifier.testTag("filter_cuts_lengths")
-                                )
+                                add(Triple(CutLayoutFilter.LENGTHS, stringResource(R.string.filter_lengths_only, totalStocksCount), "filter_cuts_lengths"))
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            filterItems.forEach { (filter, label, tag) ->
+                                val selected = activeFilter == filter
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 42.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                        .clickable { activeFilter = filter }
+                                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                                        .testTag(tag)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
 
@@ -327,6 +349,34 @@ fun CuttingLayoutScreen(
                                 )
                             }
                         }
+
+                        val jointCounts = remember(design?.parts) {
+                            design?.parts
+                                ?.filter { it.jointType.isSpecified }
+                                ?.groupBy { it.jointType }
+                                ?.mapValues { (_, list) -> list.sumOf { it.quantity.coerceAtLeast(1) } }
+                                .orEmpty()
+                        }
+                        if (jointCounts.isNotEmpty()) {
+                            val summaryParts = WoodJointType.entries
+                                .filter { it.isSpecified && (jointCounts[it] ?: 0) > 0 }
+                                .map { jt -> "${jointCounts[jt]} ${woodJointLabel(jt)}" }
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("cutting_joint_summary_banner")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.cut_joint_summary_label) + " " + summaryParts.joinToString("  •  "),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -351,7 +401,8 @@ fun CuttingLayoutScreen(
                         completedKeys = completedKeys,
                         highlightedKey = highlightedKey,
                         onHighlight = { key -> highlightedKey = if (highlightedKey == key) null else key },
-                        onToggleCutChecked = onToggleCutChecked
+                        onToggleCutChecked = onToggleCutChecked,
+                        onUpdatePartJoint = onUpdatePartJoint
                     )
                 }
             }
@@ -376,7 +427,8 @@ fun CuttingLayoutScreen(
                         onHighlight = { key -> highlightedKey = if (highlightedKey == key) null else key },
                         onToggleCutChecked = onToggleCutChecked,
                         onUpdatePartEdgeBanding = onUpdatePartEdgeBanding,
-                        onUpdatePartGrain = onUpdatePartGrain
+                        onUpdatePartGrain = onUpdatePartGrain,
+                        onUpdatePartJoint = onUpdatePartJoint
                     )
                 }
             }
@@ -394,7 +446,8 @@ private fun GroupCuttingCard(
     onHighlight: (String) -> Unit,
     onToggleCutChecked: (String) -> Unit,
     onUpdatePartEdgeBanding: (String, EdgeBandingSpec) -> Unit,
-    onUpdatePartGrain: (String, GrainDirection) -> Unit
+    onUpdatePartGrain: (String, GrainDirection) -> Unit,
+    onUpdatePartJoint: (String, WoodJointType) -> Unit
 ) {
     val leftoverSqFt = String.format("%.1f", UnitConverter.mmToSqFt(group.totalLeftoverAreaSqMm))
     val avgUsage = if (group.sheets.isNotEmpty()) group.sheets.map { it.efficiencyPercent }.average().roundToInt() else 0
@@ -459,7 +512,8 @@ private fun GroupCuttingCard(
                     onHighlight = onHighlight,
                     onToggleCutChecked = onToggleCutChecked,
                     onUpdatePartEdgeBanding = onUpdatePartEdgeBanding,
-                    onUpdatePartGrain = onUpdatePartGrain
+                    onUpdatePartGrain = onUpdatePartGrain,
+                    onUpdatePartJoint = onUpdatePartJoint
                 )
             }
         }
@@ -476,7 +530,8 @@ private fun SheetDiagramCard(
     onHighlight: (String) -> Unit,
     onToggleCutChecked: (String) -> Unit,
     onUpdatePartEdgeBanding: (String, EdgeBandingSpec) -> Unit,
-    onUpdatePartGrain: (String, GrainDirection) -> Unit
+    onUpdatePartGrain: (String, GrainDirection) -> Unit,
+    onUpdatePartJoint: (String, WoodJointType) -> Unit
 ) {
     val sheetBg = MaterialTheme.colorScheme.surfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -1015,6 +1070,15 @@ private fun SheetDiagramCard(
                                         color = MaterialTheme.colorScheme.secondary
                                     )
                                 }
+                                val activeJoint = part?.jointType ?: p.jointType
+                                if (activeJoint.isSpecified) {
+                                    Text(
+                                        text = stringResource(R.string.cut_joint_badge, woodJointLabel(activeJoint)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                             if (isCut) {
                                 Text(
@@ -1038,6 +1102,12 @@ private fun SheetDiagramCard(
                                 part = part,
                                 onUpdatePartGrain = onUpdatePartGrain
                             )
+                            if (supportsWoodJointType(part)) {
+                                PartJointToggleRow(
+                                    part = part,
+                                    onUpdatePartJoint = onUpdatePartJoint
+                                )
+                            }
                         }
 
                         if (part != null && EdgeBandingCatalog.supportsEdgeBanding(part)) {
@@ -1192,6 +1262,50 @@ private fun PartGrainToggleRow(
             },
             modifier = Modifier.testTag("cut_grain_auto_${part.id}")
         )
+    }
+}
+
+@Composable
+internal fun PartJointToggleRow(
+    part: WoodPart,
+    onUpdatePartJoint: (String, WoodJointType) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.joint_type_label) + ":",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        WoodJointType.entries.forEach { joint ->
+            val selected = part.jointType == joint
+            FilterChip(
+                selected = selected,
+                onClick = { onUpdatePartJoint(part.id, joint) },
+                label = {
+                    Text(
+                        text = woodJointLabel(joint),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("cut_joint_${part.id}_${joint.name.lowercase()}")
+            )
+        }
     }
 }
 

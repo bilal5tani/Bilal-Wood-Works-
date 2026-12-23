@@ -241,11 +241,17 @@ object HardwareCalculator {
         val slideAttachedPartIds = validAttachments
             .filter { it.category == AttachedHardwareCategory.DRAWER_SLIDE }
             .mapTo(HashSet()) { it.partId }
+        val handleAttachedPartIds = validAttachments
+            .filter { it.category == AttachedHardwareCategory.HANDLE || it.category == AttachedHardwareCategory.KNOB }
+            .mapTo(HashSet()) { it.partId }
         val explicitHingeCount = validAttachments
             .filter { it.category == AttachedHardwareCategory.HINGE }
             .sumOf { it.quantity }
         val explicitSlideCount = validAttachments
             .filter { it.category == AttachedHardwareCategory.DRAWER_SLIDE }
+            .sumOf { it.quantity }
+        val explicitHandleCount = validAttachments
+            .filter { it.category == AttachedHardwareCategory.HANDLE || it.category == AttachedHardwareCategory.KNOB }
             .sumOf { it.quantity }
         val nonFrontSlideCount = validAttachments
             .filter {
@@ -271,11 +277,11 @@ object HardwareCalculator {
                         }
                         totalHinges += hingesPerDoor * door.quantity
                     }
-                    totalHandles += door.quantity
+                    if (door.id !in handleAttachedPartIds) totalHandles += door.quantity
                     totalLocks += door.quantity
                 }
                 parts.filter { it.role == PartRole.DOOR && it.isSlidingDoor }.forEach { door ->
-                    totalHandles += door.quantity
+                    if (door.id !in handleAttachedPartIds) totalHandles += door.quantity
                     totalLocks += door.quantity
                 }
                 val allDrawerFronts = parts.filter { it.role == PartRole.DRAWER_FRONT }
@@ -283,7 +289,7 @@ object HardwareCalculator {
                     .filter { it.id !in slideAttachedPartIds }
                     .sumOf { it.quantity }
                 totalChannels += (uncoveredDrawerFronts - nonFrontSlideCount).coerceAtLeast(0)
-                totalHandles += allDrawerFronts.sumOf { it.quantity }
+                totalHandles += allDrawerFronts.filter { it.id !in handleAttachedPartIds }.sumOf { it.quantity }
                 totalRods += parts.count { it.role == PartRole.ROD }
 
                 if (totalHinges > 0) autoItems += HardwareItem("hw_hinges", "hw_hinge", "Cabinet Hinges", HardwareType.HINGE, totalHinges)
@@ -301,7 +307,10 @@ object HardwareCalculator {
                     if (remainingChannels > 0) {
                         autoItems += HardwareItem("hw_channels", "hw_channel", "Drawer Channels (Pair)", HardwareType.DRAWER_CHANNEL, remainingChannels)
                     }
-                    autoItems += HardwareItem("hw_handles", "hw_handle", "Drawer Handles", HardwareType.HANDLE, spec.drawersCount)
+                    val remainingHandles = (spec.drawersCount - explicitHandleCount).coerceAtLeast(0)
+                    if (remainingHandles > 0) {
+                        autoItems += HardwareItem("hw_handles", "hw_handle", "Drawer Handles", HardwareType.HANDLE, remainingHandles)
+                    }
                 }
                 autoItems += HardwareItem("hw_screws", "hw_screws", "Screws & Corner Brackets", HardwareType.SCREW_PACK, 1)
                 autoItems += HardwareItem("hw_glue", "hw_glue", "Wood Glue & Dowels", HardwareType.NAILS_GLUE, 1)
@@ -330,7 +339,10 @@ object HardwareCalculator {
                     if (remainingChannels > 0) {
                         autoItems += HardwareItem("hw_channels", "hw_channel", "Heavy Drawer Channels (Pair)", HardwareType.DRAWER_CHANNEL, remainingChannels)
                     }
-                    autoItems += HardwareItem("hw_handles", "hw_handle", "Drawer Handles", HardwareType.HANDLE, spec.storageDrawersCount)
+                    val remainingHandles = (spec.storageDrawersCount - explicitHandleCount).coerceAtLeast(0)
+                    if (remainingHandles > 0) {
+                        autoItems += HardwareItem("hw_handles", "hw_handle", "Drawer Handles", HardwareType.HANDLE, remainingHandles)
+                    }
                 }
                 autoItems += HardwareItem("hw_screws", "hw_screws", "Bed Bolts & Brackets", HardwareType.SCREW_PACK, 2)
                 autoItems += HardwareItem("hw_glue", "hw_glue", "Wood Glue & Nails", HardwareType.NAILS_GLUE, 1)
@@ -341,7 +353,10 @@ object HardwareCalculator {
                 val hingesCount = panes * ((if (spec.hasGlass) 2 else 0) + (if (spec.hasJali) 2 else 0))
                 val remainingHinges = (hingesCount - explicitHingeCount).coerceAtLeast(0)
                 if (remainingHinges > 0) autoItems += HardwareItem("hw_hinges", "hw_door_hinge", "Window Hinges", HardwareType.HINGE, remainingHinges)
-                autoItems += HardwareItem("hw_handles", "hw_handle", "Window Handles & Latches", HardwareType.HANDLE, panes * 2)
+                val remainingHandles = (panes * 2 - explicitHandleCount).coerceAtLeast(0)
+                if (remainingHandles > 0) {
+                    autoItems += HardwareItem("hw_handles", "hw_handle", "Window Handles & Latches", HardwareType.HANDLE, remainingHandles)
+                }
                 autoItems += HardwareItem("hw_holdfast", "hw_holdfast", "Window Holdfasts", HardwareType.HOLDFAST, 6)
                 autoItems += HardwareItem("hw_screws", "hw_screws", "Screws & Nails Pack", HardwareType.SCREW_PACK, 1)
             }
@@ -353,7 +368,7 @@ object HardwareCalculator {
                 val remainingChannels = (totalDrawers - explicitSlideCount).coerceAtLeast(0)
                 if (remainingHinges > 0) autoItems += HardwareItem("hw_hinges", "hw_hinge", "Hydraulic Hinges", HardwareType.HINGE, remainingHinges)
                 if (remainingChannels > 0) autoItems += HardwareItem("hw_channels", "hw_channel", "Drawer Channels (Pair)", HardwareType.DRAWER_CHANNEL, remainingChannels)
-                val handles = totalDoors + totalDrawers
+                val handles = (totalDoors + totalDrawers - explicitHandleCount).coerceAtLeast(0)
                 if (handles > 0) autoItems += HardwareItem("hw_handles", "hw_handle", "Kitchen Handles", HardwareType.HANDLE, handles)
                 autoItems += HardwareItem("hw_screws", "hw_screws", "Cabinet Screws & Legs", HardwareType.SCREW_PACK, 2)
                 autoItems += HardwareItem("hw_glue", "hw_glue", "Wood Glue & Dowels", HardwareType.NAILS_GLUE, 1)
@@ -377,11 +392,11 @@ object HardwareCalculator {
                         }
                         totalHinges += hingesPerDoor * door.quantity
                     }
-                    totalHandles += door.quantity
+                    if (door.id !in handleAttachedPartIds) totalHandles += door.quantity
                     totalLocks += door.quantity
                 }
                 parts.filter { it.role == PartRole.DOOR && it.isSlidingDoor }.forEach { door ->
-                    totalHandles += door.quantity
+                    if (door.id !in handleAttachedPartIds) totalHandles += door.quantity
                     totalLocks += door.quantity
                 }
                 val allDrawerFronts = parts.filter { it.role == PartRole.DRAWER_FRONT }
@@ -389,7 +404,7 @@ object HardwareCalculator {
                     .filter { it.id !in slideAttachedPartIds }
                     .sumOf { it.quantity }
                 val totalChannels = (uncoveredDrawerFronts - nonFrontSlideCount).coerceAtLeast(0)
-                totalHandles += allDrawerFronts.sumOf { it.quantity }
+                totalHandles += allDrawerFronts.filter { it.id !in handleAttachedPartIds }.sumOf { it.quantity }
                 val totalRods = parts.count { it.role == PartRole.ROD }
                 val mirrorOrGlass = parts.count {
                     it.materialCategory == MaterialCategory.MIRROR || it.materialCategory == MaterialCategory.GLASS
@@ -416,6 +431,8 @@ object HardwareCalculator {
                     AttachedHardwareCategory.HINGE -> HardwareType.HINGE
                     AttachedHardwareCategory.DRAWER_SLIDE -> HardwareType.DRAWER_CHANNEL
                     AttachedHardwareCategory.CAM_LOCK -> HardwareType.CAM_LOCK
+                    AttachedHardwareCategory.HANDLE,
+                    AttachedHardwareCategory.KNOB -> HardwareType.HANDLE
                 }
                 autoItems += HardwareItem(
                     id = "hw_attached_$catalogId",

@@ -6,6 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.bilal.woodworks.data.local.db.*
+import com.bilal.woodworks.data.local.prefs.AiModelPreference
+import com.bilal.woodworks.data.local.prefs.AiProviderType
+import com.bilal.woodworks.data.local.prefs.AiResponseLanguage
+import com.bilal.woodworks.data.local.prefs.AiResponseStyle
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.data.local.prefs.SettingsDataStore
 import com.bilal.woodworks.data.local.prefs.ViewportTheme
@@ -81,6 +85,36 @@ class MainViewModel(
 
     fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
         viewModelScope.launch { settingsStore.setDefaultJoineryTemplate(template) }
+    }
+
+    fun updateAiSettings(
+        assistEnabled: Boolean? = null,
+        responseLanguage: AiResponseLanguage? = null,
+        responseStyle: AiResponseStyle? = null,
+        modelPreference: AiModelPreference? = null,
+        includeFinishInPlan: Boolean? = null,
+        includeJointsInPlan: Boolean? = null,
+        providerType: AiProviderType? = null,
+        customBaseUrl: String? = null,
+        customModelId: String? = null
+    ) {
+        viewModelScope.launch {
+            settingsStore.updateAiSettings(
+                assistEnabled = assistEnabled,
+                responseLanguage = responseLanguage,
+                responseStyle = responseStyle,
+                modelPreference = modelPreference,
+                includeFinishInPlan = includeFinishInPlan,
+                includeJointsInPlan = includeJointsInPlan,
+                providerType = providerType,
+                customBaseUrl = customBaseUrl,
+                customModelId = customModelId
+            )
+        }
+    }
+
+    fun resetAiSettings() {
+        viewModelScope.launch { settingsStore.resetAiSettings() }
     }
 
     fun updateShopProfile(
@@ -204,12 +238,22 @@ class MainViewModel(
         }
     }
 
+    fun deleteMaterialRate(id: String) {
+        viewModelScope.launch { repository.deleteRate(id) }
+    }
+
     fun saveShopRule(rule: ShopRuleEntity) {
         viewModelScope.launch { repository.upsertShopRule(rule) }
     }
 
     fun deleteDesign(designId: String) {
         viewModelScope.launch { repository.deleteDesign(designId) }
+    }
+
+    fun renameDesign(designId: String, newTitle: String) {
+        val trimmed = newTitle.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch { repository.renameDesign(designId, trimmed) }
     }
 
     suspend fun createTemplateDesign(
@@ -331,11 +375,17 @@ data class EditorUiState(
     val pinnedTapeMeasurements: List<TapeMeasurement> = emptyList(),
     val focusPartTrigger: Int = 0,
     val resetCameraTrigger: Int = 0,
+    val cameraPresetTrigger: Int = 0,
     val viewerShowGrid: Boolean = true,
     val viewerGridSpacingMm: Int = 150,
     val viewerShowAxes: Boolean = true,
     val viewerTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
     val viewerLightingBrightness: Float = 1.0f,
+    val viewerLightingPreset: com.bilal.woodworks.data.local.prefs.LightingPreset = com.bilal.woodworks.data.local.prefs.LightingPreset.STUDIO,
+    val viewerShadowsEnabled: Boolean = true,
+    val viewerLightAzimuthDeg: Float = 38f,
+    val viewerLightElevationDeg: Float = 52f,
+    val viewerShadowIntensity: Float = 0.65f,
     val viewerCameraSensitivity: Float = 1.0f,
     val viewerSmartGuidesEnabled: Boolean = true,
     val viewerGizmoSize: GizmoSize = GizmoSize.MEDIUM,
@@ -362,6 +412,28 @@ class EditorViewModel(
     private var computeGeneration: Long = 0L
     private var pendingSaveModel: DesignModel? = null
     private val revisionForwardMap = mutableMapOf<String, String>()
+    private data class SavedToolSnapshot(
+        val isTransformGizmoMode: Boolean,
+        val isEdgeEditMode: Boolean,
+        val isMovePartMode: Boolean,
+        val isRotatePartMode: Boolean,
+        val isScalePartMode: Boolean,
+        val isPanMode: Boolean,
+        val isTapeMeasureMode: Boolean
+    )
+
+    private var toolBeforeMultiSelect: SavedToolSnapshot? = null
+
+    private fun captureToolSnapshot(st: EditorUiState): SavedToolSnapshot = SavedToolSnapshot(
+        isTransformGizmoMode = st.isTransformGizmoMode,
+        isEdgeEditMode = st.isEdgeEditMode,
+        isMovePartMode = st.isMovePartMode,
+        isRotatePartMode = st.isRotatePartMode,
+        isScalePartMode = st.isScalePartMode,
+        isPanMode = st.isPanMode,
+        isTapeMeasureMode = st.isTapeMeasureMode
+    )
+
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
 
@@ -372,6 +444,11 @@ class EditorViewModel(
                 unit = st.activeUnit,
                 theme = st.viewerTheme,
                 brightness = st.viewerLightingBrightness,
+                lightingPreset = st.viewerLightingPreset,
+                shadowsEnabled = st.viewerShadowsEnabled,
+                lightAzimuthDeg = st.viewerLightAzimuthDeg,
+                lightElevationDeg = st.viewerLightElevationDeg,
+                shadowIntensity = st.viewerShadowIntensity,
                 orbitSpeed = st.viewerCameraSensitivity,
                 showGrid = st.viewerShowGrid,
                 gridSpacingMm = st.viewerGridSpacingMm,
@@ -430,6 +507,11 @@ class EditorViewModel(
                         viewerShowAxes = s.viewerShowAxes,
                         viewerTheme = s.viewerTheme,
                         viewerLightingBrightness = s.viewerLightingBrightness,
+                        viewerLightingPreset = s.viewerLightingPreset,
+                        viewerShadowsEnabled = s.viewerShadowsEnabled,
+                        viewerLightAzimuthDeg = s.viewerLightAzimuthDeg,
+                        viewerLightElevationDeg = s.viewerLightElevationDeg,
+                        viewerShadowIntensity = s.viewerShadowIntensity,
                         viewerCameraSensitivity = s.viewerCameraSensitivity,
                         viewerSmartGuidesEnabled = s.viewerSmartGuidesEnabled,
                         viewerGizmoSize = s.viewerGizmoSize,
@@ -869,6 +951,7 @@ class EditorViewModel(
         thicknessMm: Double? = null,
         edgeBanding: EdgeBandingSpec? = null,
         grainDirection: GrainDirection? = null,
+        jointType: WoodJointType? = null,
         customColorHex: Long? = null,
         clearCustomColor: Boolean = false,
         surfaceFinishId: String? = null,
@@ -882,6 +965,7 @@ class EditorViewModel(
             thicknessMm = thicknessMm,
             edgeBanding = edgeBanding,
             grainDirection = grainDirection,
+            jointType = jointType,
             customColorHex = customColorHex,
             clearCustomColor = clearCustomColor,
             surfaceFinishId = surfaceFinishId,
@@ -918,6 +1002,34 @@ class EditorViewModel(
         applyMutation(synced)
     }
 
+    fun applyMaterialFinishToAllParts(
+        finishSpec: MaterialFinishSpec?,
+        applyLinkedCostMaterial: Boolean = false
+    ) {
+        val current = _state.value.design ?: return
+        val woodIds = current.parts
+            .filter {
+                it.materialCategory != MaterialCategory.GLASS &&
+                    it.materialCategory != MaterialCategory.MIRROR &&
+                    it.materialCategory != MaterialCategory.HARDWARE
+            }
+            .map { it.id }
+            .toSet()
+        if (woodIds.isEmpty()) return
+        val updated = SmartResizeEngine.applyFinishOverridesBatch(
+            design = current,
+            partIds = woodIds,
+            finishSpec = finishSpec,
+            applyLinkedCostMaterial = applyLinkedCostMaterial
+        )
+        val synced = if (updated.spec is ProductSpec.CustomSpec) {
+            updated.copy(spec = updated.spec.copy(customParts = updated.parts))
+        } else {
+            updated
+        }
+        applyMutation(synced)
+    }
+
     fun setSelectionGrainDirection(grainDirection: GrainDirection) {
         val current = _state.value.design ?: return
         val activeIds = effectiveSelectedIds(_state.value)
@@ -937,6 +1049,89 @@ class EditorViewModel(
             working
         }
         applyMutation(synced)
+    }
+
+    fun setSelectionJointType(jointType: WoodJointType) {
+        val current = _state.value.design ?: return
+        val activeIds = effectiveSelectedIds(_state.value)
+        if (activeIds.isEmpty()) return
+        var working = current
+        activeIds.forEach { pid ->
+            working = SmartResizeEngine.updatePartOverride(
+                design = working,
+                partId = pid,
+                jointType = jointType,
+                rules = shopRules.value
+            )
+        }
+        val synced = if (working.spec is ProductSpec.CustomSpec) {
+            working.copy(spec = working.spec.copy(customParts = working.parts))
+        } else {
+            working
+        }
+        applyMutation(synced)
+    }
+
+    /**
+     * Applies AI-recommended wood texture finish and per-part woodworking joint types
+     * in a single atomic Undo-friendly mutation.
+     */
+    fun applyAiSuggestions(
+        recommendedFinishId: String?,
+        jointSuggestions: Map<String, WoodJointType>
+    ): Boolean {
+        val current = _state.value.design ?: return false
+        var working = current
+        var changed = false
+
+        val finishSpec = recommendedFinishId?.let { id ->
+            MaterialFinishCatalog.quickWoodFinishes.firstOrNull { it.second.id == id }?.second
+        }
+        if (finishSpec != null) {
+            val woodIds = working.parts
+                .filter {
+                    it.materialCategory != MaterialCategory.GLASS &&
+                        it.materialCategory != MaterialCategory.MIRROR &&
+                        it.materialCategory != MaterialCategory.HARDWARE
+                }
+                .map { it.id }
+                .toSet()
+            if (woodIds.isNotEmpty()) {
+                working = SmartResizeEngine.applyFinishOverridesBatch(
+                    design = working,
+                    partIds = woodIds,
+                    finishSpec = finishSpec,
+                    applyLinkedCostMaterial = false
+                )
+                changed = true
+            }
+        }
+
+        val validParts = working.parts.associateBy { it.id }
+        jointSuggestions.forEach { (partId, joint) ->
+            val part = validParts[partId] ?: return@forEach
+            if (!joint.isSpecified) return@forEach
+            if (part.materialCategory == MaterialCategory.SHEET ||
+                part.materialCategory == MaterialCategory.SOLID_WOOD
+            ) {
+                working = SmartResizeEngine.updatePartOverride(
+                    design = working,
+                    partId = partId,
+                    jointType = joint,
+                    rules = shopRules.value
+                )
+                changed = true
+            }
+        }
+
+        if (!changed) return false
+        val synced = if (working.spec is ProductSpec.CustomSpec) {
+            working.copy(spec = working.spec.copy(customParts = working.parts))
+        } else {
+            working
+        }
+        applyMutation(synced)
+        return true
     }
 
     fun applyEdgeBandingToSelection(edgeBanding: EdgeBandingSpec, targetPartIds: Set<String>? = null) {
@@ -1849,6 +2044,7 @@ class EditorViewModel(
     }
 
     fun deactivateToCleanView() {
+        toolBeforeMultiSelect = null
         _state.update { st ->
             st.copy(
                 selectedPartId = null,
@@ -1864,19 +2060,78 @@ class EditorViewModel(
         }
     }
 
+    fun activateMultiSelectFromEmptyLongPress() {
+        _state.update { st ->
+            if (st.isMultiSelectMode) return@update st
+            toolBeforeMultiSelect = captureToolSnapshot(st)
+            st.copy(
+                isMultiSelectMode = true,
+                isTapeMeasureMode = false,
+                isTransformGizmoMode = false,
+                isPanMode = false,
+                isEdgeEditMode = false,
+                isMovePartMode = false,
+                isRotatePartMode = false,
+                isScalePartMode = false
+            )
+        }
+    }
+
+    fun deactivateMultiSelectAndRestoreTool() {
+        val saved = toolBeforeMultiSelect
+        toolBeforeMultiSelect = null
+        _state.update { st ->
+            if (!st.isMultiSelectMode) return@update st
+            if (saved != null) {
+                st.copy(
+                    isMultiSelectMode = false,
+                    isTransformGizmoMode = saved.isTransformGizmoMode,
+                    isEdgeEditMode = saved.isEdgeEditMode,
+                    isMovePartMode = saved.isMovePartMode,
+                    isRotatePartMode = saved.isRotatePartMode,
+                    isScalePartMode = saved.isScalePartMode,
+                    isPanMode = saved.isPanMode,
+                    isTapeMeasureMode = saved.isTapeMeasureMode
+                )
+            } else {
+                st.copy(isMultiSelectMode = false)
+            }
+        }
+    }
+
     fun toggleMultiSelectMode() {
         _state.update { st ->
             val next = !st.isMultiSelectMode
-            st.copy(
-                isMultiSelectMode = next,
-                isTapeMeasureMode = if (next) false else st.isTapeMeasureMode,
-                isTransformGizmoMode = if (next) false else st.isTransformGizmoMode,
-                isPanMode = if (next) false else st.isPanMode,
-                isEdgeEditMode = if (next) false else st.isEdgeEditMode,
-                isMovePartMode = if (next) false else st.isMovePartMode,
-                isRotatePartMode = if (next) false else st.isRotatePartMode,
-                isScalePartMode = if (next) false else st.isScalePartMode
-            )
+            if (next) {
+                toolBeforeMultiSelect = captureToolSnapshot(st)
+                st.copy(
+                    isMultiSelectMode = true,
+                    isTapeMeasureMode = false,
+                    isTransformGizmoMode = false,
+                    isPanMode = false,
+                    isEdgeEditMode = false,
+                    isMovePartMode = false,
+                    isRotatePartMode = false,
+                    isScalePartMode = false
+                )
+            } else {
+                val saved = toolBeforeMultiSelect
+                toolBeforeMultiSelect = null
+                if (saved != null) {
+                    st.copy(
+                        isMultiSelectMode = false,
+                        isTransformGizmoMode = saved.isTransformGizmoMode,
+                        isEdgeEditMode = saved.isEdgeEditMode,
+                        isMovePartMode = saved.isMovePartMode,
+                        isRotatePartMode = saved.isRotatePartMode,
+                        isScalePartMode = saved.isScalePartMode,
+                        isPanMode = saved.isPanMode,
+                        isTapeMeasureMode = saved.isTapeMeasureMode
+                    )
+                } else {
+                    st.copy(isMultiSelectMode = false)
+                }
+            }
         }
     }
 
@@ -1924,6 +2179,57 @@ class EditorViewModel(
         val clamped = brightness.coerceIn(0.6f, 1.5f)
         _state.update { it.copy(viewerLightingBrightness = clamped) }
         viewModelScope.launch { repository.updateViewerSettings(lightingBrightness = clamped) }
+    }
+
+    fun setViewerLightingPreset(preset: com.bilal.woodworks.data.local.prefs.LightingPreset) {
+        val (az, el, shadowInt, brightness) = when (preset) {
+            com.bilal.woodworks.data.local.prefs.LightingPreset.STUDIO -> listOf(38f, 52f, 0.65f, 1.0f)
+            com.bilal.woodworks.data.local.prefs.LightingPreset.DAYLIGHT -> listOf(55f, 68f, 0.78f, 1.18f)
+            com.bilal.woodworks.data.local.prefs.LightingPreset.WORKSHOP -> listOf(24f, 44f, 0.68f, 1.02f)
+            com.bilal.woodworks.data.local.prefs.LightingPreset.SOFT -> listOf(12f, 62f, 0.34f, 1.06f)
+            com.bilal.woodworks.data.local.prefs.LightingPreset.DRAMATIC -> listOf(128f, 28f, 0.90f, 0.92f)
+        }
+        _state.update {
+            it.copy(
+                viewerLightingPreset = preset,
+                viewerLightAzimuthDeg = az,
+                viewerLightElevationDeg = el,
+                viewerShadowIntensity = shadowInt,
+                viewerLightingBrightness = brightness
+            )
+        }
+        viewModelScope.launch {
+            repository.updateViewerSettings(
+                lightingPreset = preset,
+                lightAzimuthDeg = az,
+                lightElevationDeg = el,
+                shadowIntensity = shadowInt,
+                lightingBrightness = brightness
+            )
+        }
+    }
+
+    fun setViewerShadowsEnabled(enabled: Boolean) {
+        _state.update { it.copy(viewerShadowsEnabled = enabled) }
+        viewModelScope.launch { repository.updateViewerSettings(shadowsEnabled = enabled) }
+    }
+
+    fun setViewerLightAzimuthDeg(deg: Float) {
+        val wrapped = ((deg % 360f) + 360f) % 360f
+        _state.update { it.copy(viewerLightAzimuthDeg = wrapped) }
+        viewModelScope.launch { repository.updateViewerSettings(lightAzimuthDeg = wrapped) }
+    }
+
+    fun setViewerLightElevationDeg(deg: Float) {
+        val clamped = deg.coerceIn(15f, 85f)
+        _state.update { it.copy(viewerLightElevationDeg = clamped) }
+        viewModelScope.launch { repository.updateViewerSettings(lightElevationDeg = clamped) }
+    }
+
+    fun setViewerShadowIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0.15f, 1.0f)
+        _state.update { it.copy(viewerShadowIntensity = clamped) }
+        viewModelScope.launch { repository.updateViewerSettings(shadowIntensity = clamped) }
     }
 
     fun setViewerCameraSensitivity(sensitivity: Float) {
@@ -1993,7 +2299,7 @@ class EditorViewModel(
     }
 
     fun setCameraPreset(preset: CameraPreset) {
-        _state.update { it.copy(cameraPreset = preset) }
+        _state.update { it.copy(cameraPreset = preset, cameraPresetTrigger = it.cameraPresetTrigger + 1) }
     }
 
     fun selectOrbitTool() {
@@ -2354,6 +2660,30 @@ class EditorViewModel(
             previewImagePath = _state.value.designEntity?.previewImagePath
         )
         return copied.id
+    }
+
+    fun renameCurrentDesign(newTitle: String) {
+        val trimmed = newTitle.trim()
+        if (trimmed.isEmpty()) return
+        val current = _state.value.design ?: return
+        val entity = _state.value.designEntity
+        val updatedModel = current.copy(title = trimmed)
+        _state.update {
+            it.copy(
+                design = updatedModel,
+                designEntity = it.designEntity?.copy(name = trimmed)
+            )
+        }
+        if (entity != null) {
+            viewModelScope.launch {
+                val saved = repository.renameDesign(entity.id, trimmed)
+                if (saved != null) {
+                    _state.update { st ->
+                        if (st.designEntity?.id == saved.id) st.copy(designEntity = saved) else st
+                    }
+                }
+            }
+        }
     }
 
     suspend fun saveQuotationSnapshot(terms: String): QuotationEntity? {

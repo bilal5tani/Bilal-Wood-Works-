@@ -30,6 +30,74 @@ enum class ViewportTheme {
 }
 
 @Serializable
+enum class LightingPreset {
+    STUDIO,
+    DAYLIGHT,
+    WORKSHOP,
+    SOFT,
+    DRAMATIC
+}
+
+@Serializable
+enum class AiResponseLanguage {
+    AUTO,
+    ENGLISH,
+    ROMAN_URDU,
+    URDU
+}
+
+@Serializable
+enum class AiResponseStyle {
+    CONCISE,
+    BALANCED,
+    DETAILED
+}
+
+@Serializable
+enum class AiModelPreference {
+    SMART,
+    FAST
+}
+
+@Serializable
+enum class AiProviderType(
+    val defaultBaseUrl: String,
+    val defaultSmartModel: String,
+    val defaultFastModel: String
+) {
+    FIREBASE_DEFAULT(
+        defaultBaseUrl = "",
+        defaultSmartModel = "gemini-4-hydrogen",
+        defaultFastModel = "gemini-3.5-flash-lite"
+    ),
+    GEMINI_API_KEY(
+        defaultBaseUrl = "https://generativelanguage.googleapis.com",
+        defaultSmartModel = "gemini-2.5-flash",
+        defaultFastModel = "gemini-2.5-flash-lite"
+    ),
+    OPENAI(
+        defaultBaseUrl = "https://api.openai.com/v1",
+        defaultSmartModel = "gpt-4o-mini",
+        defaultFastModel = "gpt-4o-mini"
+    ),
+    OPENROUTER(
+        defaultBaseUrl = "https://openrouter.ai/api/v1",
+        defaultSmartModel = "openai/gpt-4o-mini",
+        defaultFastModel = "google/gemini-2.0-flash-lite-001"
+    ),
+    GROQ(
+        defaultBaseUrl = "https://api.groq.com/openai/v1",
+        defaultSmartModel = "llama-3.3-70b-versatile",
+        defaultFastModel = "llama-3.1-8b-instant"
+    ),
+    CUSTOM_OPENAI_COMPATIBLE(
+        defaultBaseUrl = "",
+        defaultSmartModel = "",
+        defaultFastModel = ""
+    )
+}
+
+@Serializable
 data class AppSettings(
     val isUrdu: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.LIGHT,
@@ -47,6 +115,11 @@ data class AppSettings(
     val viewerShowAllDimensions: Boolean = true,
     val viewerTheme: ViewportTheme = ViewportTheme.WARM_STUDIO,
     val viewerLightingBrightness: Float = 1.0f,
+    val viewerLightingPreset: LightingPreset = LightingPreset.STUDIO,
+    val viewerShadowsEnabled: Boolean = true,
+    val viewerLightAzimuthDeg: Float = 38f,
+    val viewerLightElevationDeg: Float = 52f,
+    val viewerShadowIntensity: Float = 0.65f,
     val viewerCameraSensitivity: Float = 1.0f,
     val viewerSmartGuidesEnabled: Boolean = true,
     val viewerGizmoSize: GizmoSize = GizmoSize.MEDIUM,
@@ -55,7 +128,16 @@ data class AppSettings(
     val viewerGizmoRotationSensitivity: Float = 1.0f,
     val viewerGizmoScalingSensitivity: Float = 1.0f,
     val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
-    val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
+    val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    val aiAssistEnabled: Boolean = true,
+    val aiResponseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO,
+    val aiResponseStyle: AiResponseStyle = AiResponseStyle.BALANCED,
+    val aiModelPreference: AiModelPreference = AiModelPreference.SMART,
+    val aiIncludeFinishInPlan: Boolean = true,
+    val aiIncludeJointsInPlan: Boolean = true,
+    val aiProviderType: AiProviderType = AiProviderType.FIREBASE_DEFAULT,
+    val aiCustomBaseUrl: String = "",
+    val aiCustomModelId: String = ""
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -77,6 +159,11 @@ class SettingsDataStore(private val context: Context) {
         val VIEWER_SHOW_ALL_DIMENSIONS = booleanPreferencesKey("viewer_show_all_dimensions")
         val VIEWER_THEME = stringPreferencesKey("viewer_theme")
         val VIEWER_LIGHTING_BRIGHTNESS = floatPreferencesKey("viewer_lighting_brightness")
+        val VIEWER_LIGHTING_PRESET = stringPreferencesKey("viewer_lighting_preset")
+        val VIEWER_SHADOWS_ENABLED = booleanPreferencesKey("viewer_shadows_enabled")
+        val VIEWER_LIGHT_AZIMUTH_DEG = floatPreferencesKey("viewer_light_azimuth_deg")
+        val VIEWER_LIGHT_ELEVATION_DEG = floatPreferencesKey("viewer_light_elevation_deg")
+        val VIEWER_SHADOW_INTENSITY = floatPreferencesKey("viewer_shadow_intensity")
         val VIEWER_CAMERA_SENSITIVITY = floatPreferencesKey("viewer_camera_sensitivity")
         val VIEWER_SMART_GUIDES = booleanPreferencesKey("viewer_smart_guides")
         val VIEWER_GIZMO_SIZE = stringPreferencesKey("viewer_gizmo_size")
@@ -86,6 +173,15 @@ class SettingsDataStore(private val context: Context) {
         val VIEWER_GIZMO_SCALE_SENS = floatPreferencesKey("viewer_gizmo_scaling_sensitivity")
         val JOINERY_CONNECT_MODE = stringPreferencesKey("joinery_connect_mode")
         val DEFAULT_JOINERY_TEMPLATE = stringPreferencesKey("default_joinery_template")
+        val AI_ASSIST_ENABLED = booleanPreferencesKey("ai_assist_enabled")
+        val AI_RESPONSE_LANGUAGE = stringPreferencesKey("ai_response_language")
+        val AI_RESPONSE_STYLE = stringPreferencesKey("ai_response_style")
+        val AI_MODEL_PREFERENCE = stringPreferencesKey("ai_model_preference")
+        val AI_INCLUDE_FINISH_IN_PLAN = booleanPreferencesKey("ai_include_finish_in_plan")
+        val AI_INCLUDE_JOINTS_IN_PLAN = booleanPreferencesKey("ai_include_joints_in_plan")
+        val AI_PROVIDER_TYPE = stringPreferencesKey("ai_provider_type")
+        val AI_CUSTOM_BASE_URL = stringPreferencesKey("ai_custom_base_url")
+        val AI_CUSTOM_MODEL_ID = stringPreferencesKey("ai_custom_model_id")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -110,6 +206,13 @@ class SettingsDataStore(private val context: Context) {
             viewerTheme = prefs[Keys.VIEWER_THEME]?.let { runCatching { ViewportTheme.valueOf(it) }.getOrNull() }
                 ?: ViewportTheme.WARM_STUDIO,
             viewerLightingBrightness = (prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] ?: 1.0f).coerceIn(0.6f, 1.5f),
+            viewerLightingPreset = prefs[Keys.VIEWER_LIGHTING_PRESET]?.let {
+                runCatching { LightingPreset.valueOf(it) }.getOrNull()
+            } ?: LightingPreset.STUDIO,
+            viewerShadowsEnabled = prefs[Keys.VIEWER_SHADOWS_ENABLED] ?: true,
+            viewerLightAzimuthDeg = (prefs[Keys.VIEWER_LIGHT_AZIMUTH_DEG] ?: 38f).coerceIn(0f, 360f),
+            viewerLightElevationDeg = (prefs[Keys.VIEWER_LIGHT_ELEVATION_DEG] ?: 52f).coerceIn(15f, 85f),
+            viewerShadowIntensity = (prefs[Keys.VIEWER_SHADOW_INTENSITY] ?: 0.65f).coerceIn(0.15f, 1.0f),
             viewerCameraSensitivity = (prefs[Keys.VIEWER_CAMERA_SENSITIVITY] ?: 1.0f).coerceIn(0.5f, 1.8f),
             viewerSmartGuidesEnabled = prefs[Keys.VIEWER_SMART_GUIDES] ?: true,
             viewerGizmoSize = prefs[Keys.VIEWER_GIZMO_SIZE]?.let {
@@ -126,7 +229,24 @@ class SettingsDataStore(private val context: Context) {
             } ?: JoineryConnectMode.AUTO_SMART,
             defaultJoineryTemplate = prefs[Keys.DEFAULT_JOINERY_TEMPLATE]?.let {
                 runCatching { JoineryPresetTemplate.valueOf(it) }.getOrNull()
-            } ?: JoineryPresetTemplate.AUTO_SMART
+            } ?: JoineryPresetTemplate.AUTO_SMART,
+            aiAssistEnabled = prefs[Keys.AI_ASSIST_ENABLED] ?: true,
+            aiResponseLanguage = prefs[Keys.AI_RESPONSE_LANGUAGE]?.let {
+                runCatching { AiResponseLanguage.valueOf(it) }.getOrNull()
+            } ?: AiResponseLanguage.AUTO,
+            aiResponseStyle = prefs[Keys.AI_RESPONSE_STYLE]?.let {
+                runCatching { AiResponseStyle.valueOf(it) }.getOrNull()
+            } ?: AiResponseStyle.BALANCED,
+            aiModelPreference = prefs[Keys.AI_MODEL_PREFERENCE]?.let {
+                runCatching { AiModelPreference.valueOf(it) }.getOrNull()
+            } ?: AiModelPreference.SMART,
+            aiIncludeFinishInPlan = prefs[Keys.AI_INCLUDE_FINISH_IN_PLAN] ?: true,
+            aiIncludeJointsInPlan = prefs[Keys.AI_INCLUDE_JOINTS_IN_PLAN] ?: true,
+            aiProviderType = prefs[Keys.AI_PROVIDER_TYPE]?.let {
+                runCatching { AiProviderType.valueOf(it) }.getOrNull()
+            } ?: AiProviderType.FIREBASE_DEFAULT,
+            aiCustomBaseUrl = prefs[Keys.AI_CUSTOM_BASE_URL] ?: "",
+            aiCustomModelId = prefs[Keys.AI_CUSTOM_MODEL_ID] ?: ""
         )
     }
 
@@ -152,6 +272,11 @@ class SettingsDataStore(private val context: Context) {
         showAllDimensions: Boolean? = null,
         viewportTheme: ViewportTheme? = null,
         lightingBrightness: Float? = null,
+        lightingPreset: LightingPreset? = null,
+        shadowsEnabled: Boolean? = null,
+        lightAzimuthDeg: Float? = null,
+        lightElevationDeg: Float? = null,
+        shadowIntensity: Float? = null,
         cameraSensitivity: Float? = null,
         smartGuidesEnabled: Boolean? = null,
         gizmoSize: GizmoSize? = null,
@@ -168,6 +293,11 @@ class SettingsDataStore(private val context: Context) {
             showAllDimensions?.let { prefs[Keys.VIEWER_SHOW_ALL_DIMENSIONS] = it }
             viewportTheme?.let { prefs[Keys.VIEWER_THEME] = it.name }
             lightingBrightness?.let { prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] = it.coerceIn(0.6f, 1.5f) }
+            lightingPreset?.let { prefs[Keys.VIEWER_LIGHTING_PRESET] = it.name }
+            shadowsEnabled?.let { prefs[Keys.VIEWER_SHADOWS_ENABLED] = it }
+            lightAzimuthDeg?.let { prefs[Keys.VIEWER_LIGHT_AZIMUTH_DEG] = it.coerceIn(0f, 360f) }
+            lightElevationDeg?.let { prefs[Keys.VIEWER_LIGHT_ELEVATION_DEG] = it.coerceIn(15f, 85f) }
+            shadowIntensity?.let { prefs[Keys.VIEWER_SHADOW_INTENSITY] = it.coerceIn(0.15f, 1.0f) }
             cameraSensitivity?.let { prefs[Keys.VIEWER_CAMERA_SENSITIVITY] = it.coerceIn(0.5f, 1.8f) }
             smartGuidesEnabled?.let { prefs[Keys.VIEWER_SMART_GUIDES] = it }
             gizmoSize?.let { prefs[Keys.VIEWER_GIZMO_SIZE] = it.name }
@@ -184,6 +314,44 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
         context.dataStore.edit { it[Keys.DEFAULT_JOINERY_TEMPLATE] = template.name }
+    }
+
+    suspend fun updateAiSettings(
+        assistEnabled: Boolean? = null,
+        responseLanguage: AiResponseLanguage? = null,
+        responseStyle: AiResponseStyle? = null,
+        modelPreference: AiModelPreference? = null,
+        includeFinishInPlan: Boolean? = null,
+        includeJointsInPlan: Boolean? = null,
+        providerType: AiProviderType? = null,
+        customBaseUrl: String? = null,
+        customModelId: String? = null
+    ) {
+        context.dataStore.edit { prefs ->
+            assistEnabled?.let { prefs[Keys.AI_ASSIST_ENABLED] = it }
+            responseLanguage?.let { prefs[Keys.AI_RESPONSE_LANGUAGE] = it.name }
+            responseStyle?.let { prefs[Keys.AI_RESPONSE_STYLE] = it.name }
+            modelPreference?.let { prefs[Keys.AI_MODEL_PREFERENCE] = it.name }
+            includeFinishInPlan?.let { prefs[Keys.AI_INCLUDE_FINISH_IN_PLAN] = it }
+            includeJointsInPlan?.let { prefs[Keys.AI_INCLUDE_JOINTS_IN_PLAN] = it }
+            providerType?.let { prefs[Keys.AI_PROVIDER_TYPE] = it.name }
+            customBaseUrl?.let { prefs[Keys.AI_CUSTOM_BASE_URL] = it.trim() }
+            customModelId?.let { prefs[Keys.AI_CUSTOM_MODEL_ID] = it.trim() }
+        }
+    }
+
+    suspend fun resetAiSettings() {
+        updateAiSettings(
+            assistEnabled = true,
+            responseLanguage = AiResponseLanguage.AUTO,
+            responseStyle = AiResponseStyle.BALANCED,
+            modelPreference = AiModelPreference.SMART,
+            includeFinishInPlan = true,
+            includeJointsInPlan = true,
+            providerType = AiProviderType.FIREBASE_DEFAULT,
+            customBaseUrl = "",
+            customModelId = ""
+        )
     }
 
     suspend fun updateShopProfile(
@@ -222,6 +390,11 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.VIEWER_SHOW_ALL_DIMENSIONS] = settings.viewerShowAllDimensions
             prefs[Keys.VIEWER_THEME] = settings.viewerTheme.name
             prefs[Keys.VIEWER_LIGHTING_BRIGHTNESS] = settings.viewerLightingBrightness
+            prefs[Keys.VIEWER_LIGHTING_PRESET] = settings.viewerLightingPreset.name
+            prefs[Keys.VIEWER_SHADOWS_ENABLED] = settings.viewerShadowsEnabled
+            prefs[Keys.VIEWER_LIGHT_AZIMUTH_DEG] = settings.viewerLightAzimuthDeg
+            prefs[Keys.VIEWER_LIGHT_ELEVATION_DEG] = settings.viewerLightElevationDeg
+            prefs[Keys.VIEWER_SHADOW_INTENSITY] = settings.viewerShadowIntensity
             prefs[Keys.VIEWER_CAMERA_SENSITIVITY] = settings.viewerCameraSensitivity
             prefs[Keys.VIEWER_SMART_GUIDES] = settings.viewerSmartGuidesEnabled
             prefs[Keys.VIEWER_GIZMO_SIZE] = settings.viewerGizmoSize.name
@@ -231,6 +404,15 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.VIEWER_GIZMO_SCALE_SENS] = settings.viewerGizmoScalingSensitivity
             prefs[Keys.JOINERY_CONNECT_MODE] = settings.joineryConnectMode.name
             prefs[Keys.DEFAULT_JOINERY_TEMPLATE] = settings.defaultJoineryTemplate.name
+            prefs[Keys.AI_ASSIST_ENABLED] = settings.aiAssistEnabled
+            prefs[Keys.AI_RESPONSE_LANGUAGE] = settings.aiResponseLanguage.name
+            prefs[Keys.AI_RESPONSE_STYLE] = settings.aiResponseStyle.name
+            prefs[Keys.AI_MODEL_PREFERENCE] = settings.aiModelPreference.name
+            prefs[Keys.AI_INCLUDE_FINISH_IN_PLAN] = settings.aiIncludeFinishInPlan
+            prefs[Keys.AI_INCLUDE_JOINTS_IN_PLAN] = settings.aiIncludeJointsInPlan
+            prefs[Keys.AI_PROVIDER_TYPE] = settings.aiProviderType.name
+            prefs[Keys.AI_CUSTOM_BASE_URL] = settings.aiCustomBaseUrl
+            prefs[Keys.AI_CUSTOM_MODEL_ID] = settings.aiCustomModelId
         }
     }
 }

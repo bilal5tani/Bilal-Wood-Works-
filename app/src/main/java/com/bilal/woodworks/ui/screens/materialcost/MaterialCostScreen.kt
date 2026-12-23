@@ -1,8 +1,10 @@
 package com.bilal.woodworks.ui.screens.materialcost
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -81,7 +83,10 @@ fun MaterialCostScreen(
         ) {
             if (cost.missingRateNames.isNotEmpty()) {
                 Card(
+                    shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     modifier = Modifier.fillMaxWidth().testTag("missing_rates_warning_card")
                 ) {
                     Row(
@@ -423,69 +428,89 @@ fun MaterialCostScreen(
                 }
             }
 
-            // Grand Total Summary Card
+            // Breakdown Summary Card
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(R.string.subtotal_label))
-                        Text("$cur ${cost.baseSubtotal.roundToInt()}")
+                        Text(stringResource(R.string.subtotal_label), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("$cur ${cost.baseSubtotal.roundToInt()}", fontWeight = FontWeight.Medium)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${stringResource(R.string.profit_percent)} (${cost.profitPercent.roundToInt()}%)")
-                        Text("$cur ${cost.profitAmount.roundToInt()}")
+                        Text("${stringResource(R.string.profit_percent)} (${cost.profitPercent.roundToInt()}%)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("$cur ${cost.profitAmount.roundToInt()}", fontWeight = FontWeight.Medium)
                     }
                     if (cost.discountAmount > 0) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(stringResource(R.string.discount_amount))
-                            Text("- $cur ${cost.discountAmount.roundToInt()}")
+                            Text(stringResource(R.string.discount_amount), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("- $cur ${cost.discountAmount.roundToInt()}", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error)
                         }
-                    }
-                    HorizontalDivider()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(R.string.final_total_label), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(
-                            "$cur ${cost.finalTotal.roundToInt()}",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
                     }
                 }
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            // Bold Filled Grand Total Banner (Board 03)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Button(
-                    onClick = {
-                        scope.launch {
-                            viewModel.saveQuotationSnapshot(settings.defaultTerms)
-                            snackbarHostState.showSnackbar(quoteSavedMsg)
-                        }
-                    },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                Row(
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 50.dp)
-                        .testTag("save_quotation_snapshot_btn")
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.BookmarkAdded, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
                     Text(
-                        stringResource(R.string.save_quotation_snapshot),
+                        stringResource(R.string.final_total_label),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Text(
+                        "$cur ${cost.finalTotal.roundToInt()}",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedButton(
+                    onClick = onOpenCuttingLayout,
+                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 50.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.cutting_layout_title),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                FilledTonalButton(
+                Button(
                     onClick = onOpenQuotation,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 50.dp)
+                    shape = RoundedCornerShape(24.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 50.dp)
                 ) {
                     Text(
                         stringResource(R.string.quotation_btn),
@@ -495,6 +520,30 @@ fun MaterialCostScreen(
                     )
                 }
             }
+
+            FilledTonalButton(
+                onClick = {
+                    scope.launch {
+                        viewModel.saveQuotationSnapshot(settings.defaultTerms)
+                        snackbarHostState.showSnackbar(quoteSavedMsg)
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 50.dp)
+                    .testTag("save_quotation_snapshot_btn")
+            ) {
+                Icon(Icons.Default.BookmarkAdded, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.save_quotation_snapshot),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -502,7 +551,10 @@ fun MaterialCostScreen(
 @Composable
 private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {

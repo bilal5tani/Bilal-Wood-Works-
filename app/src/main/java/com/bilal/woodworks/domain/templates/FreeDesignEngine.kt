@@ -483,6 +483,7 @@ object FreeDesignEngine {
                 partThicknessOverrides = emptyMap(),
                 partEdgeOverrides = emptyMap(),
                 partGrainOverrides = emptyMap(),
+                partJointOverrides = emptyMap(),
                 partColorOverrides = emptyMap(),
                 partFinishOverrides = emptyMap()
             )

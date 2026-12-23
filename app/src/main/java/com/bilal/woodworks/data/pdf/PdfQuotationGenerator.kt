@@ -327,6 +327,26 @@ object PdfQuotationGenerator {
                 }
             }
 
+            val jointedParts = design.parts.filter { it.jointType.isSpecified }
+            if (jointedParts.isNotEmpty()) {
+                newPageIfNeeded(38f)
+                y += 4f
+                canvas.drawText(
+                    "Woodworking Joint Schedule (${jointedParts.size})",
+                    MARGIN, y, subtitlePaint
+                )
+                y += 16f
+                jointedParts.forEach { part ->
+                    newPageIfNeeded(16f)
+                    val qtyTag = if (part.quantity > 1) " x${part.quantity}" else ""
+                    canvas.drawText(
+                        "• ${part.name.take(24)}$qtyTag → ${part.jointType.displayLabel} (${part.jointType.specNote})",
+                        MARGIN, y, bodyPaint
+                    )
+                    y += 14f
+                }
+            }
+
             // Visual Sheet Cutting Diagrams
             cuttingResult.groups.forEach { group ->
                 group.sheets.forEach { sheet ->

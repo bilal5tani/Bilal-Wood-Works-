@@ -529,12 +529,14 @@
 
     <!-- Material Library Side Drawer -->
     <string name="material_library_title">Material Library</string>
-    <string name="material_library_search_hint">Search Oak, Walnut, Pine, Matte…</string>
+    <string name="material_library_search_hint">Search Oak, Walnut, Handles, Knobs…</string>
     <string name="mat_cat_all">All</string>
     <string name="mat_cat_wood">Wood Grain</string>
     <string name="mat_cat_veneer">Veneer &amp; Sheet</string>
     <string name="mat_cat_matte">Solid Matte</string>
     <string name="mat_cat_gloss">High Gloss</string>
+    <string name="mat_cat_handles">Handles</string>
+    <string name="mat_cat_knobs">Knobs</string>
     <string name="mat_lib_apply_target">Applying to: %1$s</string>
     <string name="mat_lib_apply_count">Applying to %1$d selected items</string>
     <string name="mat_lib_no_selection">Tap any 3D part or Select All to apply textures</string>
@@ -543,7 +545,9 @@
     <string name="mat_lib_grain_length">Length Grain</string>
     <string name="mat_lib_grain_width">Width Grain</string>
     <string name="mat_lib_reset_finish">Reset</string>
-    <string name="mat_lib_empty_search">No matching wood or solid finishes</string>
+    <string name="mat_lib_empty_search">No matching finishes, handles, or knobs</string>
+    <string name="copy_dimensions_desc">Copy dimensions</string>
+    <string name="dimensions_copied_toast">Copied: %1$s</string>
 
     <!-- All-in-One Universal Transform Gizmo -->
     <string name="tool_universal_gizmo">All-in-One Gizmo</string>
@@ -551,11 +555,13 @@
 
     <!-- Hardware & Joinery Catalog Side Drawer -->
     <string name="hardware_catalog_title">Hardware &amp; Joinery</string>
-    <string name="hardware_catalog_search_hint">Search hinges, drawer slides, cam locks…</string>
+    <string name="hardware_catalog_search_hint">Search hinges, slides, handles, knobs…</string>
     <string name="hw_cat_all">All</string>
     <string name="hw_cat_hinges">Hinges</string>
     <string name="hw_cat_slides">Drawer Slides</string>
     <string name="hw_cat_cams">Cam Locks</string>
+    <string name="hw_cat_handles">Handles</string>
+    <string name="hw_cat_knobs">Knobs</string>
     <string name="hw_attach_target">Attaching to: %1$s</string>
     <string name="hw_attach_count">Attaching to %1$d selected parts</string>
     <string name="hw_no_selection">Select any 3D door, drawer, or cabinet panel first</string>
@@ -570,7 +576,7 @@
     <string name="hw_qty_label">Qty: %1$d</string>
     <string name="hw_attached_section_title">Attached on Selection (%1$d)</string>
     <string name="hw_clear_selection">Clear</string>
-    <string name="hw_empty_search">No matching hinges, slides, or cam locks</string>
+    <string name="hw_empty_search">No matching hinges, slides, handles, or knobs</string>
     <string name="hw_attach_action">Attach</string>
     <string name="hw_attached_badge">Attached</string>
     <string name="hw_recommended_badge">Best Fit</string>
@@ -683,6 +689,8 @@
     <string name="studio_workspace_mode_label">Studio Workspace Mode</string>
     <string name="scroll_tray_left">Scroll tools left</string>
     <string name="scroll_tray_right">Scroll tools right</string>
+    <string name="scroll_tray_up">Scroll tools up</string>
+    <string name="scroll_tray_down">Scroll tools down</string>
     <string name="dim_step_increase">Increase %1$s</string>
     <string name="dim_step_decrease">Decrease %1$s</string>
     <string name="dim_scrub_hint">Type, tap arrows, or drag up/down</string>
@@ -758,6 +766,9 @@
     <string name="distribute_done_toast">Distributed along %1$s (%2$d parts)</string>
 
     <!-- Delete & Restore Confirmations -->
+    <string name="action_rename">Rename</string>
+    <string name="rename_design_title">Rename Design</string>
+    <string name="rename_design_hint">Design name</string>
     <string name="delete_design_title">Delete Design?</string>
     <string name="delete_design_message">Are you sure you want to delete "%1$s"? This action cannot be undone.</string>
     <string name="delete_client_title">Delete Client?</string>
@@ -849,6 +860,7 @@
     <string name="vs_unit_mm">mm</string>
     <string name="vs_unit_cm">cm</string>
     <string name="vs_section_appearance">Appearance</string>
+    <string name="vs_section_lighting">Lighting &amp; shadows</string>
     <string name="vs_section_guides">Guides</string>
     <string name="vs_section_gizmos">Gizmos</string>
     <string name="vs_section_joinery">Joinery</string>
@@ -856,6 +868,19 @@
     <string name="vs_theme_cad">Clean CAD</string>
     <string name="vs_theme_dark">Dark Studio</string>
     <string name="vs_brightness">Brightness</string>
+    <string name="vs_light_preset">Lighting preset</string>
+    <string name="vs_light_studio">Studio</string>
+    <string name="vs_light_daylight">Daylight</string>
+    <string name="vs_light_workshop">Workshop</string>
+    <string name="vs_light_soft">Soft</string>
+    <string name="vs_light_dramatic">Dramatic</string>
+    <string name="vs_shadows">Shadows</string>
+    <string name="vs_shadows_sub">Cast realistic 3D &amp; floor shadows</string>
+    <string name="vs_sun_angle">Sun angle</string>
+    <string name="vs_sun_height">Sun height</string>
+    <string name="vs_shadow_strength">Shadow strength</string>
+    <string name="lighting_panel_title">Lighting &amp; shadows</string>
+    <string name="tooltip_lighting">Lighting &amp; shadows</string>
     <string name="vs_orbit_speed">Orbit and pan speed</string>
     <string name="vs_floor_grid">Floor grid</string>
     <string name="vs_grid_step">Grid step</string>
@@ -902,9 +927,169 @@
     <!-- Flat App Settings Sections -->
     <string name="as_section_preferences">Preferences</string>
     <string name="as_section_rates">Material and hardware rates</string>
+    <string name="rates_screen_title">Market Rates</string>
+    <string name="rates_screen_subtitle">%1$d materials &amp; hardware</string>
+    <string name="rates_stat_total">Total</string>
+    <string name="rates_stat_custom">Updated</string>
+    <string name="rates_stat_currency">Currency</string>
+    <string name="rates_search_hint">Search wood, sheet, hardware…</string>
+    <string name="rates_filter_all">All</string>
+    <string name="rates_filter_wood">Solid Wood</string>
+    <string name="rates_filter_sheet">Sheet</string>
+    <string name="rates_filter_hardware">Hardware</string>
+    <string name="rates_filter_glass">Glass</string>
+    <string name="rates_filter_mirror">Mirror</string>
+    <string name="rates_filter_jali">Jali</string>
+    <string name="rates_filter_finishing">Finishing</string>
+    <string name="rates_empty_search">No matching rates found</string>
+    <string name="rates_delete_title">Delete rate?</string>
+    <string name="rates_delete_msg">Remove \"%1$s\" from your saved market rates?</string>
+    <string name="rates_wastage_label">Wastage %1$s%%</string>
+    <string name="rates_unit_label">Unit</string>
+    <string name="cam_preset_hold_hint">Hold &amp; drag</string>
     <string name="as_shop_logo_btn">Shop logo</string>
     <string name="as_rates_count">%1$d items</string>
     <string name="as_material_name_label">Material name</string>
     <string name="as_default_thickness_label">Default thickness (mm)</string>
     <string name="as_backup_json_summary">JSON</string>
+
+    <!-- Wood Texture Selector & Camera Presets -->
+    <string name="wood_texture_title">Wood texture</string>
+    <string name="wood_texture_more">More</string>
+    <string name="tooltip_wood_texture">Wood textures</string>
+    <string name="wood_scope_selected">Selected (%1$d)</string>
+    <string name="wood_scope_all">All parts</string>
+    <string name="wood_oak">Oak</string>
+    <string name="wood_walnut">Walnut</string>
+    <string name="wood_teak">Teak</string>
+    <string name="wood_maple">Maple</string>
+    <string name="wood_mahogany">Mahogany</string>
+    <string name="cam_preset_front">Front</string>
+    <string name="cam_preset_top">Top</string>
+    <string name="cam_preset_iso">Iso</string>
+    <string name="cam_preset_side">Side</string>
+    <string name="cam_preset_bottom">Bottom</string>
+    <string name="cam_preset_left">Left</string>
+    <string name="cam_preset_right">Right</string>
+    <string name="cam_preset_2d_cycle">2D View</string>
+
+    <!-- Woodworking Joint Type Specifications -->
+    <string name="joint_type_label">Joint Type</string>
+    <string name="joint_type_none">None</string>
+    <string name="joint_type_dowel">Dowel</string>
+    <string name="joint_type_mortise_tenon">Mortise &amp; Tenon</string>
+    <string name="joint_type_mortise_tenon_short">M&amp;T</string>
+    <string name="joint_type_biscuit">Biscuit</string>
+    <string name="joint_type_pocket_hole">Pocket Hole</string>
+    <string name="joint_type_pocket_hole_short">Pocket</string>
+    <string name="joint_spec_none">No woodworking joint specified for cut list</string>
+    <string name="joint_spec_dowel">8 mm fluted wooden dowels + wood glue</string>
+    <string name="joint_spec_mortise_tenon">Cut tenon &amp; matching mortise + wood glue</string>
+    <string name="joint_spec_biscuit">#20 beechwood biscuits + wood glue</string>
+    <string name="joint_spec_pocket_hole">15° pocket jig holes + coarse pocket screws</string>
+    <string name="joint_apply_multi_btn">Apply to %1$d Selected</string>
+    <string name="cut_joint_badge">Joint: %1$s</string>
+    <string name="cut_joint_summary_label">Joint specs:</string>
+
+    <!-- 3D Viewer AI Assist -->
+    <string name="ai_assist_title">AI Assist</string>
+    <string name="tooltip_ai_assist">AI Design Assistant</string>
+    <string name="ai_assist_placeholder">Ask about joints, wood, cut waste…</string>
+    <string name="ai_assist_welcome">Ask anything about your live 3D design, or tap Smart Apply for joint &amp; wood finish suggestions you can apply in one tap.</string>
+    <string name="ai_assist_chip_smart_apply">Smart Apply</string>
+    <string name="ai_assist_chip_review">Review Design</string>
+    <string name="ai_assist_chip_joints">Suggest Joints</string>
+    <string name="ai_assist_chip_waste">Cut &amp; Waste</string>
+    <string name="ai_assist_chip_finish">Wood &amp; Finish</string>
+    <string name="ai_assist_apply_btn">Apply to 3D</string>
+    <string name="ai_assist_applied">Applied</string>
+    <string name="ai_assist_retry">Retry</string>
+    <string name="ai_assist_clear">Clear chat</string>
+    <string name="ai_assist_thinking">Thinking…</string>
+    <string name="ai_assist_planning">Preparing finish &amp; joint plan…</string>
+    <string name="ai_assist_recommended_finish">Recommended Finish</string>
+    <string name="ai_assist_recommended_joints">Joint Upgrades (%1$d)</string>
+    <string name="ai_assist_applied_toast">AI finish &amp; joint suggestions applied (Undo to revert)</string>
+    <string name="ai_assist_send_cd">Send message</string>
+    <string name="ai_assist_no_changes">No finish or joint changes needed right now.</string>
+    <string name="ai_assist_parts_context">%1$d parts</string>
+    <string name="ai_assist_prompt_review_fallback">Review this 3D design for structural strength, dimensions, and any missing parts or issues.</string>
+    <string name="ai_assist_prompt_joints_fallback">Suggest the best woodworking joints (Dowel, Mortise &amp; Tenon, Biscuit, Pocket Hole) for each key part of this design.</string>
+    <string name="ai_assist_prompt_waste_fallback">Analyze the cut list and give practical tips to reduce sheet and solid wood waste.</string>
+    <string name="ai_assist_prompt_finish_fallback">Recommend the best wood finish (Oak, Walnut, Teak, Maple, or Mahogany) and edge banding for this piece.</string>
+    <string name="ai_assist_smart_apply_goal">Recommend the best wood texture finish and concrete woodworking joint types for key structural parts in this 3D design.</string>
+
+    <!-- AI Settings Section -->
+    <string name="as_section_ai">AI Settings</string>
+    <string name="ai_set_enable_title">Show AI Assist in 3D Editor</string>
+    <string name="ai_set_enable_subtitle">Display the AI sparkle button in the 3D Editor and Scratch Studio toolbars</string>
+    <string name="ai_set_model_label">AI Model Mode</string>
+    <string name="ai_set_model_smart">Smart</string>
+    <string name="ai_set_model_fast">Fast</string>
+    <string name="ai_set_model_hint_smart">Deeper carpentry &amp; joinery reasoning with automatic fallback</string>
+    <string name="ai_set_model_hint_fast">Quicker replies optimized for fast workshop checks</string>
+    <string name="ai_set_style_label">Response Style</string>
+    <string name="ai_set_style_concise">Concise</string>
+    <string name="ai_set_style_balanced">Balanced</string>
+    <string name="ai_set_style_detailed">Detailed</string>
+    <string name="ai_set_lang_label">AI Response Language</string>
+    <string name="ai_set_lang_auto">Auto (Match App)</string>
+    <string name="ai_set_lang_english">English</string>
+    <string name="ai_set_lang_roman_urdu">Roman Urdu</string>
+    <string name="ai_set_lang_urdu">اردو (Urdu)</string>
+    <string name="ai_set_plan_finish_title">Include Wood Finish in Smart Apply</string>
+    <string name="ai_set_plan_finish_subtitle">Let Smart Apply recommend Oak, Walnut, Teak, Maple, or Mahogany</string>
+    <string name="ai_set_plan_joints_title">Include Joints in Smart Apply</string>
+    <string name="ai_set_plan_joints_subtitle">Let Smart Apply propose Dowel, M&amp;T, Biscuit, or Pocket Hole joints</string>
+    <string name="ai_set_cloud_notice">AI Assist runs securely via cloud AI (no API key needed). Always verify AI dimensions, joints &amp; finishes in 3D before cutting or quoting.</string>
+    <string name="ai_set_reset_btn">Reset AI Settings</string>
+    <string name="ai_set_reset_toast">AI settings reset to defaults</string>
+    <string name="ai_set_provider_label">AI Provider</string>
+    <string name="ai_prov_firebase_default">Default (Built-in Cloud)</string>
+    <string name="ai_prov_gemini_key">Google Gemini (Custom Key)</string>
+    <string name="ai_prov_openai">OpenAI (Custom Key)</string>
+    <string name="ai_prov_openrouter">OpenRouter (Custom Key)</string>
+    <string name="ai_prov_groq">Groq (Custom Key)</string>
+    <string name="ai_prov_custom">Custom Endpoint (OpenAI Format)</string>
+    <string name="ai_set_api_key_label">API Key</string>
+    <string name="ai_set_api_key_hint">Enter your API key</string>
+    <string name="ai_set_api_key_saved">Saved securely: %1$s</string>
+    <string name="ai_set_api_key_missing">No key saved yet for this provider</string>
+    <string name="ai_set_save_key_btn">Save Key</string>
+    <string name="ai_set_remove_key_btn">Remove</string>
+    <string name="ai_set_key_saved_toast">API key encrypted &amp; saved on device</string>
+    <string name="ai_set_key_removed_toast">API key removed</string>
+    <string name="ai_set_key_save_failed">Could not save API key securely</string>
+    <string name="ai_set_base_url_label">Base URL (HTTPS only)</string>
+    <string name="ai_set_base_url_hint">https://your-provider.example.com/v1</string>
+    <string name="ai_set_custom_model_label">Model ID</string>
+    <string name="ai_set_custom_model_hint">Leave blank for default: %1$s</string>
+    <string name="ai_set_test_btn">Test Connection</string>
+    <string name="ai_set_testing">Testing…</string>
+    <string name="ai_set_test_ok">Connection verified (%1$s)</string>
+    <string name="ai_set_security_note">Custom API keys stay encrypted on this device only and are excluded from JSON backups. Default mode requires no key.</string>
+    <string name="ai_set_missing_key_error">Add your API key in Settings → AI Settings before using this provider.</string>
+    <string name="ai_set_quota_note">Default shared quota resets daily (varies by model). Add your own API key above if you need dedicated limits.</string>
+    <string name="assembly_guide_title">Assembly Guide</string>
+    <string name="assembly_guide_step_fmt">Step %1$d / %2$d</string>
+    <string name="assembly_guide_parts_fmt">%1$d pcs in this step</string>
+    <string name="assembly_guide_prev">Previous step</string>
+    <string name="assembly_guide_next">Next step</string>
+    <string name="assembly_guide_play">Auto-play steps</string>
+    <string name="assembly_guide_pause">Pause playback</string>
+    <string name="assembly_guide_mode_build">Build Up</string>
+    <string name="assembly_guide_mode_isolate">Step Only</string>
+    <string name="assembly_guide_mode_all">Show All</string>
+    <string name="assembly_guide_explode_label">Explode %1$d%%</string>
+    <string name="assembly_guide_empty">No parts available for assembly steps yet.</string>
+    <string name="snapshot_dialog_title">Export 3D Snapshot</string>
+    <string name="snapshot_include_dims">Dimensions &amp; Specs</string>
+    <string name="snapshot_include_branding">Shop Branding</string>
+    <string name="snapshot_include_price">Estimated Cost</string>
+    <string name="snapshot_save_btn">Save</string>
+    <string name="snapshot_share_btn">Share</string>
+    <string name="snapshot_share_chooser">Share 3D design snapshot</string>
+    <string name="snapshot_share_failed">Could not prepare image to share.</string>
+    <string name="snapshot_dims_badge">W %1$s × H %2$s × D %3$s</string>
+    <string name="snapshot_parts_badge">%1$d pcs</string>
 </resources>

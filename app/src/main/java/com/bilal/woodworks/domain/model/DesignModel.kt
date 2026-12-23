@@ -36,6 +36,21 @@ enum class GrainDirection {
 }
 
 @Serializable
+enum class WoodJointType(
+    val displayLabel: String,
+    val shortCode: String,
+    val specNote: String
+) {
+    NONE("None", "None", "No joint specified"),
+    DOWEL("Dowel", "Dowel", "8 mm fluted wooden dowels + glue"),
+    MORTISE_TENON("Mortise & Tenon", "M&T", "Cut tenon & matching mortise + glue"),
+    BISCUIT("Biscuit", "Biscuit", "#20 beechwood biscuits + glue"),
+    POCKET_HOLE("Pocket Hole", "Pocket", "15° pocket jig holes + coarse screws");
+
+    val isSpecified: Boolean get() = this != NONE
+}
+
+@Serializable
 enum class PartRole {
     SIDE,
     TOP,
@@ -136,6 +151,7 @@ data class WoodPart(
     val materialId: String,
     val materialCategory: MaterialCategory,
     val grainDirection: GrainDirection = GrainDirection.ALONG_LENGTH,
+    val jointType: WoodJointType = WoodJointType.NONE,
     val edgeBanding: EdgeBandingSpec = EdgeBandingSpec(),
     val quantity: Int = 1,
     val isLocked: Boolean = false,
@@ -168,7 +184,9 @@ enum class HardwareType {
 enum class AttachedHardwareCategory {
     HINGE,
     DRAWER_SLIDE,
-    CAM_LOCK
+    CAM_LOCK,
+    HANDLE,
+    KNOB
 }
 
 @Serializable
@@ -611,6 +629,7 @@ data class DesignModel(
     val partThicknessOverrides: Map<String, Double> = emptyMap(),
     val partEdgeOverrides: Map<String, EdgeBandingSpec> = emptyMap(),
     val partGrainOverrides: Map<String, GrainDirection> = emptyMap(),
+    val partJointOverrides: Map<String, WoodJointType> = emptyMap(),
     val partColorOverrides: Map<String, Long> = emptyMap(),
     val partFinishOverrides: Map<String, String> = emptyMap(),
     val hardwareAttachments: List<PartHardwareAttachment> = emptyList(),

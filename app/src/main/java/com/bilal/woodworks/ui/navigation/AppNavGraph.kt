@@ -2,6 +2,7 @@ package com.bilal.woodworks.ui.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -9,12 +10,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import io.github.sceneview.rememberEngine
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,6 +41,7 @@ import com.bilal.woodworks.ui.screens.newdesign.NewDesignScreen
 import com.bilal.woodworks.ui.screens.photodesign.PhotoDesignScreen
 import com.bilal.woodworks.domain.model.ProductType
 import com.bilal.woodworks.ui.screens.quotation.QuotationPreviewScreen
+import com.bilal.woodworks.ui.screens.rates.RatesScreen
 import com.bilal.woodworks.ui.screens.settings.SettingsScreen
 import com.bilal.woodworks.ui.screens.studio.ScratchStudioScreen
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
@@ -76,6 +80,7 @@ fun AppNavGraph(
         dest.hasRoute<AppRoute.Home>() ||
             dest.hasRoute<AppRoute.NewDesign>() ||
             dest.hasRoute<AppRoute.ClientsOrders>() ||
+            dest.hasRoute<AppRoute.Rates>() ||
             dest.hasRoute<AppRoute.SettingsRates>()
     } ?: true
 
@@ -83,7 +88,16 @@ fun AppNavGraph(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(windowInsets = WindowInsets.navigationBars) {
+                Column {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                    )
+                    NavigationBar(
+                        windowInsets = WindowInsets.navigationBars,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
+                    ) {
                     NavigationBarItem(
                         selected = currentDest?.hasRoute<AppRoute.Home>() == true,
                         onClick = {
@@ -121,17 +135,18 @@ fun AppNavGraph(
                         label = { Text(stringResource(R.string.nav_clients)) }
                     )
                     NavigationBarItem(
-                        selected = currentDest?.hasRoute<AppRoute.SettingsRates>() == true,
+                        selected = currentDest?.hasRoute<AppRoute.Rates>() == true,
                         onClick = {
-                            navController.navigate(AppRoute.SettingsRates) {
+                            navController.navigate(AppRoute.Rates) {
                                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                                 launchSingleTop = true
                                 restoreState = true
                             }
                         },
-                        icon = { Icon(Icons.Default.Tune, contentDescription = null) },
+                        icon = { Icon(Icons.Default.Payments, contentDescription = null) },
                         label = { Text(stringResource(R.string.nav_settings)) }
                     )
+                    }
                 }
             }
         }
@@ -146,6 +161,7 @@ fun AppNavGraph(
                     designs = designs,
                     orders = orders,
                     quotations = quotations,
+                    ratesMap = ratesMap,
                     onStartNewDesign = { navController.navigate(AppRoute.NewDesign()) },
                     onOpenScratchStudio = {
                         scope.launch {
@@ -168,6 +184,7 @@ fun AppNavGraph(
                         }
                     },
                     onDeleteDesign = { mainViewModel.deleteDesign(it) },
+                    onRenameDesign = { id, newName -> mainViewModel.renameDesign(id, newName) },
                     onOpenClients = { navController.navigate(AppRoute.ClientsOrders) },
                     onOpenSettings = { navController.navigate(AppRoute.SettingsRates) }
                 )
@@ -333,6 +350,9 @@ fun AppNavGraph(
                     },
                     onUpdatePartGrain = { partId, grain ->
                         editorViewModel.updatePartOverride(partId = partId, grainDirection = grain)
+                    },
+                    onUpdatePartJoint = { partId, joint ->
+                        editorViewModel.updatePartOverride(partId = partId, jointType = joint)
                     }
                 )
             }
@@ -351,7 +371,11 @@ fun AppNavGraph(
                     clients = clients,
                     orders = orders,
                     viewModel = mainViewModel,
-                    onSelectClient = { clientId -> navController.navigate(AppRoute.ClientDetail(clientId)) }
+                    onSelectClient = { clientId -> navController.navigate(AppRoute.ClientDetail(clientId)) },
+                    designs = designs,
+                    quotations = quotations,
+                    payments = payments,
+                    currencySymbol = settings.currencySymbol
                 )
             }
 
@@ -374,12 +398,20 @@ fun AppNavGraph(
                 )
             }
 
+            composable<AppRoute.Rates> {
+                RatesScreen(
+                    settings = settings,
+                    rates = rates,
+                    viewModel = mainViewModel
+                )
+            }
+
             composable<AppRoute.SettingsRates> {
                 SettingsScreen(
                     settings = settings,
-                    rates = rates,
                     shopRules = shopRules,
-                    viewModel = mainViewModel
+                    viewModel = mainViewModel,
+                    onBack = { navController.popBackStack() }
                 )
             }
         }

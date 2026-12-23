@@ -498,6 +498,7 @@ object SmartResizeEngine {
         thicknessMm: Double? = null,
         edgeBanding: EdgeBandingSpec? = null,
         grainDirection: GrainDirection? = null,
+        jointType: WoodJointType? = null,
         customColorHex: Long? = null,
         clearCustomColor: Boolean = false,
         surfaceFinishId: String? = null,
@@ -508,6 +509,7 @@ object SmartResizeEngine {
         val newThickMap = if (thicknessMm != null) design.partThicknessOverrides + (partId to thicknessMm) else design.partThicknessOverrides
         val newEdgeMap = if (edgeBanding != null) design.partEdgeOverrides + (partId to edgeBanding) else design.partEdgeOverrides
         val newGrainMap = if (grainDirection != null) design.partGrainOverrides + (partId to grainDirection) else design.partGrainOverrides
+        val newJointMap = if (jointType != null) design.partJointOverrides + (partId to jointType) else design.partJointOverrides
         val newColorMap = when {
             clearCustomColor -> design.partColorOverrides - partId
             customColorHex != null -> design.partColorOverrides + (partId to customColorHex)
@@ -526,6 +528,7 @@ object SmartResizeEngine {
                     else p.copy(
                         edgeBanding = edgeBanding ?: p.edgeBanding,
                         grainDirection = grainDirection ?: p.grainDirection,
+                        jointType = jointType ?: p.jointType,
                         customColorHex = if (clearCustomColor) null else customColorHex ?: p.customColorHex,
                         surfaceFinishId = if (clearSurfaceFinish) null else surfaceFinishId ?: p.surfaceFinishId
                     )
@@ -540,6 +543,7 @@ object SmartResizeEngine {
                 partThicknessOverrides = newThickMap,
                 partEdgeOverrides = newEdgeMap,
                 partGrainOverrides = newGrainMap,
+                partJointOverrides = newJointMap,
                 partColorOverrides = newColorMap,
                 partFinishOverrides = newFinishMap
             )

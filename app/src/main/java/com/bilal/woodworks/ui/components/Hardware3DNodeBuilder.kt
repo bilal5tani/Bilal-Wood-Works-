@@ -4,7 +4,9 @@ import androidx.compose.ui.graphics.Color
 import com.bilal.woodworks.domain.model.AttachedHardwareCategory
 import com.bilal.woodworks.domain.model.HardwareAttachmentEdge
 import com.bilal.woodworks.domain.model.HardwareJoineryCatalog
+import com.bilal.woodworks.domain.model.HardwareVisualStyle
 import com.bilal.woodworks.domain.model.PartHardwareAttachment
+import com.bilal.woodworks.domain.model.PartRole
 import com.bilal.woodworks.domain.model.WoodPart
 import com.google.android.filament.Engine
 import com.google.android.filament.MaterialInstance
@@ -45,9 +47,9 @@ internal object Hardware3DNodeBuilder {
         val createdMaterials = mutableListOf<MaterialInstance>()
         val materialCache = mutableMapOf<Long, MaterialInstance>()
 
-        fun getMetalMat(hex: Long, accent: Boolean): MaterialInstance {
+        fun getMetalMat(hex: Long, accent: Boolean, isWoodLike: Boolean = false, isMatte: Boolean = false): MaterialInstance {
             if (isWireframeMode) return wireFallbackMat
-            val key = if (accent) hex xor 0x111111L else hex
+            val key = (if (accent) hex xor 0x111111L else hex) xor (if (isWoodLike) 0x20000000L else 0L) xor (if (isMatte) 0x40000000L else 0L)
             return materialCache.getOrPut(key) {
                 val base = Color(hex)
                 val finalColor = if (accent) {
@@ -60,11 +62,22 @@ internal object Hardware3DNodeBuilder {
                 } else {
                     base
                 }
+                val metallic = when {
+                    isWoodLike -> 0.0f
+                    isMatte -> 0.35f
+                    else -> 0.85f
+                }
+                val roughness = when {
+                    isWoodLike -> 0.62f
+                    isMatte -> 0.58f
+                    accent -> 0.36f
+                    else -> 0.24f
+                }
                 materialLoader.createColorInstance(
                     color = finalColor,
-                    metallic = 0.85f,
-                    roughness = if (accent) 0.36f else 0.24f,
-                    reflectance = 0.75f
+                    metallic = metallic,
+                    roughness = roughness,
+                    reflectance = if (isWoodLike) 0.35f else 0.75f
                 ).also { createdMaterials.add(it) }
             }
         }
@@ -207,6 +220,189 @@ internal object Hardware3DNodeBuilder {
                                 materialInstance = darkMat
                             )
                             bindings += HardwareNodeBinding(dowelNode, att, anchor.dowelPos)
+                        }
+                    }
+                }
+
+                AttachedHardwareCategory.HANDLE,
+                AttachedHardwareCategory.KNOB -> {
+                    val isWoodFinish = spec?.finishLabel?.contains("Wood", ignoreCase = true) == true ||
+                        spec?.finishLabel?.contains("Timber", ignoreCase = true) == true
+                    val isMatteFinish = spec?.finishLabel?.contains("Matte", ignoreCase = true) == true ||
+                        spec?.finishLabel?.contains("Black", ignoreCase = true) == true
+                    val finishMat = getMetalMat(metalHex, accent = false, isWoodLike = isWoodFinish, isMatte = isMatteFinish)
+                    val accentMat = getMetalMat(metalHex, accent = true, isWoodLike = isWoodFinish, isMatte = isMatteFinish)
+                    val style = spec?.visualStyle ?: if (att.category == AttachedHardwareCategory.KNOB) {
+                        HardwareVisualStyle.ROUND_KNOB
+                    } else {
+                        HardwareVisualStyle.BAR_PULL
+                    }
+                    val isDrawer = part.role == PartRole.DRAWER_FRONT
+                    val frontZ = boxD * 0.5f
+                    val edges = expandEdges(effectiveEdge, defaultSingle = if (isDrawer) HardwareAttachmentEdge.TOP_EDGE else HardwareAttachmentEdge.RIGHT_EDGE)
+
+                    edges.forEach { edge ->
+                        val isVertical = !isDrawer && (edge == HardwareAttachmentEdge.LEFT_EDGE || edge == HardwareAttachmentEdge.RIGHT_EDGE)
+                        val anchorX = when (edge) {
+                            HardwareAttachmentEdge.LEFT_EDGE -> -(boxW * 0.5f - insetM.coerceAtMost(boxW * 0.35f))
+                            HardwareAttachmentEdge.RIGHT_EDGE -> (boxW * 0.5f - insetM.coerceAtMost(boxW * 0.35f))
+                            else -> 0f
+                        }
+                        val anchorY = when {
+                            style == HardwareVisualStyle.EDGE_PULL && edge == HardwareAttachmentEdge.TOP_EDGE -> boxH * 0.5f - 0.004f
+                            style == HardwareVisualStyle.EDGE_PULL && edge == HardwareAttachmentEdge.BOTTOM_EDGE -> -(boxH * 0.5f - 0.004f)
+                            edge == HardwareAttachmentEdge.TOP_EDGE && !isDrawer -> (boxH * 0.5f - insetM.coerceAtMost(boxH * 0.35f))
+                            edge == HardwareAttachmentEdge.BOTTOM_EDGE && !isDrawer -> -(boxH * 0.5f - insetM.coerceAtMost(boxH * 0.35f))
+                            isDrawer -> 0f
+                            else -> 0f
+                        }
+
+                        val positions = if (qty <= 1) {
+                            listOf(anchorX to anchorY)
+                        } else if (isVertical) {
+                            val span = (boxH * 0.45f).coerceAtLeast(0.08f)
+                            val startY = -span * 0.5f
+                            val step = span / (qty - 1)
+                            List(qty) { i -> anchorX to (startY + step * i) }
+                        } else {
+                            val span = (boxW * 0.52f).coerceAtLeast(0.08f)
+                            val startX = -span * 0.5f
+                            val step = span / (qty - 1)
+                            List(qty) { i -> (startX + step * i) to anchorY }
+                        }
+
+                        positions.forEach { (px, py) ->
+                            when (style) {
+                                HardwareVisualStyle.BAR_PULL, HardwareVisualStyle.BOW_PULL -> {
+                                    val isLong = spec?.id?.contains("320") == true
+                                    val isMedium = spec?.id?.contains("160") == true
+                                    val barLen = when {
+                                        isLong -> min(0.32f, (if (isVertical) boxH else boxW) * 0.58f).coerceAtLeast(0.10f)
+                                        isMedium -> min(0.18f, (if (isVertical) boxH else boxW) * 0.50f).coerceAtLeast(0.08f)
+                                        else -> min(0.14f, (if (isVertical) boxH else boxW) * 0.44f).coerceAtLeast(0.07f)
+                                    }
+                                    val barThick = if (style == HardwareVisualStyle.BOW_PULL) 0.013f else 0.011f
+                                    val standOff = if (style == HardwareVisualStyle.BOW_PULL) 0.026f else 0.024f
+                                    val postOffset = barLen * 0.38f
+
+                                    val p1 = if (isVertical) Float3(px, py - postOffset, frontZ + standOff * 0.5f)
+                                    else Float3(px - postOffset, py, frontZ + standOff * 0.5f)
+                                    val p2 = if (isVertical) Float3(px, py + postOffset, frontZ + standOff * 0.5f)
+                                    else Float3(px + postOffset, py, frontZ + standOff * 0.5f)
+                                    val postSize = Size(0.010f, 0.010f, standOff)
+                                    bindings += HardwareNodeBinding(CubeNode(engine = engine, size = postSize, materialInstance = accentMat), att, p1)
+                                    bindings += HardwareNodeBinding(CubeNode(engine = engine, size = postSize, materialInstance = accentMat), att, p2)
+
+                                    val barSize = if (isVertical) Size(barThick, barLen, barThick) else Size(barLen, barThick, barThick)
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = barSize, materialInstance = finishMat),
+                                        att,
+                                        Float3(px, py, frontZ + standOff)
+                                    )
+                                    if (style == HardwareVisualStyle.BOW_PULL) {
+                                        val crestSize = if (isVertical) Size(barThick * 1.1f, barLen * 0.58f, barThick * 0.85f)
+                                        else Size(barLen * 0.58f, barThick * 1.1f, barThick * 0.85f)
+                                        bindings += HardwareNodeBinding(
+                                            CubeNode(engine = engine, size = crestSize, materialInstance = finishMat),
+                                            att,
+                                            Float3(px, py, frontZ + standOff + 0.005f)
+                                        )
+                                    }
+                                }
+
+                                HardwareVisualStyle.EDGE_PULL -> {
+                                    val pullSpan = min(0.16f, (if (isVertical) boxH else boxW) * 0.52f).coerceAtLeast(0.06f)
+                                    val lipSize = if (isVertical) Size(0.018f, pullSpan, 0.022f) else Size(pullSpan, 0.018f, 0.022f)
+                                    val edgeGripSize = if (isVertical) Size(0.005f, pullSpan, 0.032f) else Size(pullSpan, 0.005f, 0.032f)
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = edgeGripSize, materialInstance = accentMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.010f)
+                                    )
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = lipSize, materialInstance = finishMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.022f)
+                                    )
+                                }
+
+                                HardwareVisualStyle.CUP_PULL -> {
+                                    val cupW = min(0.105f, boxW * 0.36f).coerceAtLeast(0.06f)
+                                    val cupH = 0.036f
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = Size(cupW, 0.008f, 0.020f), materialInstance = accentMat),
+                                        att,
+                                        Float3(px, py + cupH * 0.35f, frontZ + 0.009f)
+                                    )
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = Size(cupW * 0.90f, cupH * 0.72f, 0.024f), materialInstance = finishMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.012f)
+                                    )
+                                }
+
+                                HardwareVisualStyle.T_KNOB -> {
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = Size(0.012f, 0.012f, 0.024f), materialInstance = accentMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.012f)
+                                    )
+                                    val tSize = if (isVertical) Size(0.013f, 0.056f, 0.013f) else Size(0.056f, 0.013f, 0.013f)
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = tSize, materialInstance = finishMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.026f)
+                                    )
+                                }
+
+                                HardwareVisualStyle.SQUARE_KNOB -> {
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = Size(0.012f, 0.012f, 0.018f), materialInstance = accentMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.009f)
+                                    )
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = Size(0.030f, 0.030f, 0.014f), materialInstance = finishMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.023f)
+                                    )
+                                }
+
+                                HardwareVisualStyle.RING_KNOB -> {
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = Size(0.032f, 0.032f, 0.008f), materialInstance = accentMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.004f)
+                                    )
+                                    // Hanging ring approximation (top/bottom/left/right bar frame)
+                                    val rSpan = 0.030f
+                                    val rT = 0.006f
+                                    val rz = frontZ + 0.014f
+                                    bindings += HardwareNodeBinding(CubeNode(engine = engine, size = Size(rSpan, rT, rT), materialInstance = finishMat), att, Float3(px, py - 0.002f, rz))
+                                    bindings += HardwareNodeBinding(CubeNode(engine = engine, size = Size(rSpan, rT, rT), materialInstance = finishMat), att, Float3(px, py - 0.026f, rz))
+                                    bindings += HardwareNodeBinding(CubeNode(engine = engine, size = Size(rT, rSpan * 0.85f, rT), materialInstance = finishMat), att, Float3(px - rSpan * 0.42f, py - 0.014f, rz))
+                                    bindings += HardwareNodeBinding(CubeNode(engine = engine, size = Size(rT, rSpan * 0.85f, rT), materialInstance = finishMat), att, Float3(px + rSpan * 0.42f, py - 0.014f, rz))
+                                }
+
+                                else -> {
+                                    // ROUND_KNOB / STANDARD: pedestal stem + beveled face cap
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = Size(0.013f, 0.013f, 0.020f), materialInstance = accentMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.010f)
+                                    )
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = Size(0.032f, 0.032f, 0.011f), materialInstance = finishMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.024f)
+                                    )
+                                    bindings += HardwareNodeBinding(
+                                        CubeNode(engine = engine, size = Size(0.024f, 0.024f, 0.005f), materialInstance = accentMat),
+                                        att,
+                                        Float3(px, py, frontZ + 0.030f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -141,6 +141,7 @@ object DesignTemplateGenerator {
             val thick = design.partThicknessOverrides[part.id] ?: part.thicknessMm
             val edge = design.partEdgeOverrides[part.id] ?: part.edgeBanding
             val grain = design.partGrainOverrides[part.id] ?: part.grainDirection
+            val joint = design.partJointOverrides[part.id] ?: part.jointType
             val customColor = design.partColorOverrides[part.id] ?: part.customColorHex
             val finishId = design.partFinishOverrides[part.id] ?: part.surfaceFinishId
             part.copy(
@@ -149,6 +150,7 @@ object DesignTemplateGenerator {
                 thicknessMm = thick,
                 edgeBanding = edge,
                 grainDirection = grain,
+                jointType = joint,
                 customColorHex = customColor,
                 surfaceFinishId = finishId
             )

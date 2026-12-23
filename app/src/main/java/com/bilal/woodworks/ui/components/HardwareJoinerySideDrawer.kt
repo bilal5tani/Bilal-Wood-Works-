@@ -55,6 +55,7 @@ import com.bilal.woodworks.domain.model.AttachedHardwareCategory
 import com.bilal.woodworks.domain.model.HardwareAttachmentEdge
 import com.bilal.woodworks.domain.model.HardwareCatalogSpec
 import com.bilal.woodworks.domain.model.HardwareJoineryCatalog
+import com.bilal.woodworks.domain.model.HardwareVisualStyle
 import com.bilal.woodworks.domain.model.PartHardwareAttachment
 import com.bilal.woodworks.domain.model.WoodPart
 import kotlin.math.roundToInt
@@ -284,6 +285,8 @@ fun BoxScope.HardwareJoinerySideDrawer(
                 ) {
                     val tabs: List<Pair<AttachedHardwareCategory?, Int>> = listOf(
                         null to R.string.hw_cat_all,
+                        AttachedHardwareCategory.HANDLE to R.string.hw_cat_handles,
+                        AttachedHardwareCategory.KNOB to R.string.hw_cat_knobs,
                         AttachedHardwareCategory.HINGE to R.string.hw_cat_hinges,
                         AttachedHardwareCategory.DRAWER_SLIDE to R.string.hw_cat_slides,
                         AttachedHardwareCategory.CAM_LOCK to R.string.hw_cat_cams
@@ -592,6 +595,7 @@ private fun HardwareCatalogCard(
                 HardwareSchematicCanvas(
                     category = item.category,
                     metalColor = Color(item.metalColorHex),
+                    visualStyle = item.visualStyle,
                     modifier = Modifier.fillMaxSize()
                 )
                 Surface(
@@ -802,9 +806,10 @@ private fun AttachedHardwareRow(
  * Custom technical CAD blueprint graphic rendered on Canvas for each hardware category.
  */
 @Composable
-private fun HardwareSchematicCanvas(
+internal fun HardwareSchematicCanvas(
     category: AttachedHardwareCategory,
     metalColor: Color,
+    visualStyle: HardwareVisualStyle = HardwareVisualStyle.STANDARD,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier.background(Color(0xFF17202E))) {
@@ -948,6 +953,193 @@ private fun HardwareSchematicCanvas(
                     strokeWidth = 1.5f,
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f))
                 )
+            }
+
+            AttachedHardwareCategory.HANDLE -> {
+                val cy = h * 0.50f
+                val cx = w * 0.50f
+                when (visualStyle) {
+                    HardwareVisualStyle.BOW_PULL -> {
+                        val archPath = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(w * 0.18f, cy + h * 0.14f)
+                            lineTo(w * 0.22f, cy - h * 0.10f)
+                            quadraticTo(cx, cy - h * 0.30f, w * 0.78f, cy - h * 0.10f)
+                            lineTo(w * 0.82f, cy + h * 0.14f)
+                        }
+                        drawPath(
+                            path = archPath,
+                            color = shadow,
+                            style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawPath(
+                            path = archPath,
+                            color = metalColor,
+                            style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawCircle(color = highlight, radius = 3.2f, center = Offset(w * 0.20f, cy + h * 0.16f))
+                        drawCircle(color = highlight, radius = 3.2f, center = Offset(w * 0.80f, cy + h * 0.16f))
+                    }
+                    HardwareVisualStyle.EDGE_PULL -> {
+                        // Top lip profile mounting on panel edge
+                        drawLine(
+                            color = Color(0xFFD97706),
+                            start = Offset(w * 0.10f, h * 0.34f),
+                            end = Offset(w * 0.90f, h * 0.34f),
+                            strokeWidth = 1.6f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f))
+                        )
+                        drawRoundRect(
+                            color = shadow,
+                            topLeft = Offset(w * 0.16f, h * 0.30f),
+                            size = Size(w * 0.68f, h * 0.18f),
+                            cornerRadius = CornerRadius(3f, 3f)
+                        )
+                        drawRoundRect(
+                            color = metalColor,
+                            topLeft = Offset(w * 0.16f, h * 0.44f),
+                            size = Size(w * 0.68f, h * 0.24f),
+                            cornerRadius = CornerRadius(4f, 4f)
+                        )
+                        drawLine(
+                            color = highlight,
+                            start = Offset(w * 0.20f, h * 0.56f),
+                            end = Offset(w * 0.80f, h * 0.56f),
+                            strokeWidth = 2f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                    HardwareVisualStyle.CUP_PULL -> {
+                        // Antique half-moon shell cup pull
+                        drawArc(
+                            color = shadow,
+                            startAngle = 180f,
+                            sweepAngle = 180f,
+                            useCenter = true,
+                            topLeft = Offset(w * 0.20f, h * 0.24f),
+                            size = Size(w * 0.60f, h * 0.72f)
+                        )
+                        drawArc(
+                            color = metalColor,
+                            startAngle = 180f,
+                            sweepAngle = 180f,
+                            useCenter = true,
+                            topLeft = Offset(w * 0.23f, h * 0.28f),
+                            size = Size(w * 0.54f, h * 0.62f)
+                        )
+                        drawCircle(color = highlight, radius = 2.6f, center = Offset(w * 0.27f, h * 0.56f))
+                        drawCircle(color = highlight, radius = 2.6f, center = Offset(w * 0.73f, h * 0.56f))
+                    }
+                    else -> {
+                        // Modern tubular Bar Pull with 2 standoff legs
+                        drawRoundRect(
+                            color = shadow,
+                            topLeft = Offset(w * 0.24f, cy - h * 0.02f),
+                            size = Size(w * 0.08f, h * 0.28f),
+                            cornerRadius = CornerRadius(2f, 2f)
+                        )
+                        drawRoundRect(
+                            color = shadow,
+                            topLeft = Offset(w * 0.68f, cy - h * 0.02f),
+                            size = Size(w * 0.08f, h * 0.28f),
+                            cornerRadius = CornerRadius(2f, 2f)
+                        )
+                        drawRoundRect(
+                            color = metalColor,
+                            topLeft = Offset(w * 0.12f, cy - h * 0.17f),
+                            size = Size(w * 0.76f, h * 0.19f),
+                            cornerRadius = CornerRadius(6f, 6f)
+                        )
+                        drawLine(
+                            color = highlight,
+                            start = Offset(w * 0.16f, cy - h * 0.11f),
+                            end = Offset(w * 0.84f, cy - h * 0.11f),
+                            strokeWidth = 2f,
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = Color(0xFFD97706),
+                            start = Offset(w * 0.12f, cy + h * 0.26f),
+                            end = Offset(w * 0.88f, cy + h * 0.26f),
+                            strokeWidth = 1.4f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f))
+                        )
+                    }
+                }
+            }
+
+            AttachedHardwareCategory.KNOB -> {
+                val cy = h * 0.50f
+                val cx = w * 0.50f
+                when (visualStyle) {
+                    HardwareVisualStyle.T_KNOB -> {
+                        drawRoundRect(
+                            color = shadow,
+                            topLeft = Offset(cx - w * 0.055f, cy - h * 0.04f),
+                            size = Size(w * 0.11f, h * 0.30f),
+                            cornerRadius = CornerRadius(3f, 3f)
+                        )
+                        drawRoundRect(
+                            color = metalColor,
+                            topLeft = Offset(cx - w * 0.26f, cy - h * 0.22f),
+                            size = Size(w * 0.52f, h * 0.22f),
+                            cornerRadius = CornerRadius(5f, 5f)
+                        )
+                        drawLine(
+                            color = highlight,
+                            start = Offset(cx - w * 0.22f, cy - h * 0.14f),
+                            end = Offset(cx + w * 0.22f, cy - h * 0.14f),
+                            strokeWidth = 2f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                    HardwareVisualStyle.SQUARE_KNOB -> {
+                        val side = h * 0.50f
+                        drawRoundRect(
+                            color = shadow,
+                            topLeft = Offset(cx - side * 0.54f, cy - side * 0.44f),
+                            size = Size(side * 1.08f, side * 1.08f),
+                            cornerRadius = CornerRadius(4f, 4f)
+                        )
+                        drawRoundRect(
+                            color = metalColor,
+                            topLeft = Offset(cx - side * 0.46f, cy - side * 0.52f),
+                            size = Size(side * 0.92f, side * 0.92f),
+                            cornerRadius = CornerRadius(4f, 4f)
+                        )
+                        drawRoundRect(
+                            color = highlight,
+                            topLeft = Offset(cx - side * 0.30f, cy - side * 0.36f),
+                            size = Size(side * 0.60f, side * 0.60f),
+                            cornerRadius = CornerRadius(2f, 2f),
+                            style = Stroke(width = 1.6f)
+                        )
+                    }
+                    HardwareVisualStyle.RING_KNOB -> {
+                        drawCircle(color = shadow, radius = h * 0.18f, center = Offset(cx, cy - h * 0.16f))
+                        drawCircle(color = metalColor, radius = h * 0.14f, center = Offset(cx, cy - h * 0.16f))
+                        drawCircle(
+                            color = shadow,
+                            radius = h * 0.24f,
+                            center = Offset(cx, cy + h * 0.10f),
+                            style = Stroke(width = 6.dp.toPx())
+                        )
+                        drawCircle(
+                            color = metalColor,
+                            radius = h * 0.24f,
+                            center = Offset(cx, cy + h * 0.10f),
+                            style = Stroke(width = 3.5.dp.toPx())
+                        )
+                        drawCircle(color = highlight, radius = 3f, center = Offset(cx, cy - h * 0.16f))
+                    }
+                    else -> {
+                        // Classic round mushroom pedestal knob
+                        val r = h * 0.30f
+                        drawCircle(color = shadow, radius = r * 1.05f, center = Offset(cx, cy + 2f))
+                        drawCircle(color = metalColor, radius = r, center = Offset(cx, cy))
+                        drawCircle(color = highlight, radius = r * 0.72f, center = Offset(cx, cy), style = Stroke(width = 2f))
+                        drawCircle(color = highlight.copy(alpha = 0.65f), radius = r * 0.26f, center = Offset(cx - r * 0.28f, cy - r * 0.28f))
+                    }
+                }
             }
         }
     }

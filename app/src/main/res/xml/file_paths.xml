@@ -5,4 +5,5 @@
     <files-path name="design_previews" path="previews/" />
     <files-path name="shop_assets" path="shop/" />
     <cache-path name="ai_photos" path="ai_photos/" />
+    <cache-path name="shared_snapshots" path="snapshots/" />
 </paths>

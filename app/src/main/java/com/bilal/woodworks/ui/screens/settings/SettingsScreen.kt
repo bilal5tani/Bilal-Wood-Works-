@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,26 +29,33 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,16 +78,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
+import com.bilal.woodworks.ai.AiProviderKeyStore
+import com.bilal.woodworks.ai.CustomAiProviderClient
 import com.bilal.woodworks.data.local.db.MaterialRateEntity
 import com.bilal.woodworks.data.local.db.ShopRuleEntity
+import com.bilal.woodworks.data.local.prefs.AiModelPreference
+import com.bilal.woodworks.data.local.prefs.AiProviderType
+import com.bilal.woodworks.data.local.prefs.AiResponseLanguage
+import com.bilal.woodworks.data.local.prefs.AiResponseStyle
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.model.JoineryConnectMode
 import com.bilal.woodworks.domain.model.JoineryPresetTemplate
@@ -90,6 +109,7 @@ import com.bilal.woodworks.ui.screens.settings.viewer.PickerBottomSheet
 import com.bilal.woodworks.ui.screens.settings.viewer.SettingsSearchBar
 import com.bilal.woodworks.ui.screens.settings.viewer.SettingsSection
 import com.bilal.woodworks.ui.screens.settings.viewer.SettingsSegmented
+import com.bilal.woodworks.ui.screens.settings.viewer.SettingsSwitchRow
 import com.bilal.woodworks.ui.screens.settings.viewer.SettingsValueRow
 import com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsColors
 import com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsDimens
@@ -105,16 +125,18 @@ import java.util.Locale
 
 private enum class AppSettingsPicker {
     CHOOL_MODE,
-    JOINERY_TEMPLATE
+    JOINERY_TEMPLATE,
+    AI_LANGUAGE,
+    AI_PROVIDER
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
-    rates: List<MaterialRateEntity>,
     shopRules: List<ShopRuleEntity>,
-    viewModel: MainViewModel
+    viewModel: MainViewModel,
+    onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -123,24 +145,43 @@ fun SettingsScreen(
     val backupSuccessMsg = stringResource(R.string.backup_success)
     val restoreSuccessMsg = stringResource(R.string.restore_success)
     val restoreFailedTemplate = stringResource(R.string.restore_failed_msg)
+    val aiResetToast = stringResource(R.string.ai_set_reset_toast)
+    val aiKeySavedToast = stringResource(R.string.ai_set_key_saved_toast)
+    val aiKeyRemovedToast = stringResource(R.string.ai_set_key_removed_toast)
+    val aiKeySaveFailedMsg = stringResource(R.string.ai_set_key_save_failed)
+    val aiMissingKeyMsg = stringResource(R.string.ai_set_missing_key_error)
+    val aiTestOkTemplate = stringResource(R.string.ai_set_test_ok)
+
+    val aiKeyStore = remember(context) { AiProviderKeyStore(context) }
 
     var shopName by remember(settings.shopName) { mutableStateOf(settings.shopName) }
     var shopPhone by remember(settings.shopPhone) { mutableStateOf(settings.shopPhone) }
     var shopAddress by remember(settings.shopAddress) { mutableStateOf(settings.shopAddress) }
     var currency by remember(settings.currencySymbol) { mutableStateOf(settings.currencySymbol) }
     var terms by remember(settings.defaultTerms) { mutableStateOf(settings.defaultTerms) }
-    var editingRate by remember { mutableStateOf<MaterialRateEntity?>(null) }
-    var showAddRateDialog by remember { mutableStateOf(false) }
+    var apiKeyInput by remember(settings.aiProviderType) { mutableStateOf("") }
+    var showApiKey by remember(settings.aiProviderType) { mutableStateOf(false) }
+    var maskedSavedKey by remember(settings.aiProviderType) {
+        mutableStateOf(aiKeyStore.maskedKey(settings.aiProviderType))
+    }
+    var customBaseUrlInput by remember(settings.aiCustomBaseUrl, settings.aiProviderType) {
+        mutableStateOf(settings.aiCustomBaseUrl)
+    }
+    var customModelIdInput by remember(settings.aiCustomModelId, settings.aiProviderType) {
+        mutableStateOf(settings.aiCustomModelId)
+    }
+    var isTestingAiConnection by remember(settings.aiProviderType) { mutableStateOf(false) }
+    var aiConnectionStatus by remember(settings.aiProviderType) { mutableStateOf<Pair<Boolean, String>?>(null) }
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     var activePicker by remember { mutableStateOf<AppSettingsPicker?>(null) }
 
     // Search & collapsible section states (matches ViewerSettingsScreen flat design)
     var searchQuery by remember { mutableStateOf("") }
-    var prefsExpanded by remember { mutableStateOf(true) }
+    var prefsExpanded by remember { mutableStateOf(false) }
+    var aiExpanded by remember { mutableStateOf(false) }
     var shopExpanded by remember { mutableStateOf(false) }
     var rulesExpanded by remember { mutableStateOf(false) }
     var backupExpanded by remember { mutableStateOf(false) }
-    var ratesExpanded by remember { mutableStateOf(true) }
 
     val q = searchQuery.trim().lowercase(Locale.ROOT)
     val isSearching = q.isNotEmpty()
@@ -148,6 +189,12 @@ fun SettingsScreen(
     val prefsMatches = !isSearching || matchesSettingsQuery(
         q, "preferences", "language", "english", "urdu", "theme", "light", "dark", "system",
         "unit", "units", "ft", "in", "mm", "cm", "joinery", "chool", "template", "mortise", "tenon"
+    )
+    val aiMatches = !isSearching || matchesSettingsQuery(
+        q, "ai", "assist", "gemini", "model", "smart", "fast", "response", "style",
+        "concise", "balanced", "detailed", "language", "roman", "urdu", "english",
+        "finish", "joint", "cloud", "plan", "provider", "api", "key", "openai",
+        "openrouter", "groq", "custom", "url", "endpoint", "quota", "token"
     )
     val shopMatches = !isSearching || matchesSettingsQuery(
         q, "shop", "profile", "name", "phone", "address", "currency", "terms", "logo"
@@ -158,24 +205,13 @@ fun SettingsScreen(
     val backupMatches = !isSearching || matchesSettingsQuery(
         q, "backup", "restore", "export", "import", "json"
     )
-    val matchingRates = remember(rates, q, isSearching) {
-        if (!isSearching) rates
-        else rates.filter {
-            it.name.contains(q, ignoreCase = true) ||
-                it.nameUrdu.contains(q, ignoreCase = true) ||
-                it.category.name.contains(q, ignoreCase = true)
-        }
-    }
-    val ratesHeaderMatches = !isSearching ||
-        matchesSettingsQuery(q, "material", "hardware", "rates", "price", "cost", "rate") ||
-        matchingRates.isNotEmpty()
-    val anyMatches = prefsMatches || shopMatches || rulesMatches || backupMatches || ratesHeaderMatches
+    val anyMatches = prefsMatches || aiMatches || shopMatches || rulesMatches || backupMatches
 
     val effectivePrefsOpen = if (isSearching) prefsMatches else prefsExpanded
+    val effectiveAiOpen = if (isSearching) aiMatches else aiExpanded
     val effectiveShopOpen = if (isSearching) shopMatches else shopExpanded
     val effectiveRulesOpen = if (isSearching) rulesMatches else rulesExpanded
     val effectiveBackupOpen = if (isSearching) backupMatches else backupExpanded
-    val effectiveRatesOpen = if (isSearching) ratesHeaderMatches else ratesExpanded
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -245,6 +281,43 @@ fun SettingsScreen(
     }
     val langSummary = if (settings.isUrdu) stringResource(R.string.language_urdu) else stringResource(R.string.language_english)
 
+    val aiProviderOptions = listOf(
+        AiProviderType.FIREBASE_DEFAULT to stringResource(R.string.ai_prov_firebase_default),
+        AiProviderType.GEMINI_API_KEY to stringResource(R.string.ai_prov_gemini_key),
+        AiProviderType.OPENAI to stringResource(R.string.ai_prov_openai),
+        AiProviderType.OPENROUTER to stringResource(R.string.ai_prov_openrouter),
+        AiProviderType.GROQ to stringResource(R.string.ai_prov_groq),
+        AiProviderType.CUSTOM_OPENAI_COMPATIBLE to stringResource(R.string.ai_prov_custom)
+    )
+    val aiProviderLabel = aiProviderOptions.first { it.first == settings.aiProviderType }.second
+
+    val aiLangOptions = listOf(
+        AiResponseLanguage.AUTO to stringResource(R.string.ai_set_lang_auto),
+        AiResponseLanguage.ENGLISH to stringResource(R.string.ai_set_lang_english),
+        AiResponseLanguage.ROMAN_URDU to stringResource(R.string.ai_set_lang_roman_urdu),
+        AiResponseLanguage.URDU to stringResource(R.string.ai_set_lang_urdu)
+    )
+    val aiLangLabel = aiLangOptions.first { it.first == settings.aiResponseLanguage }.second
+    val aiModelSummary = if (settings.aiModelPreference == AiModelPreference.FAST) {
+        stringResource(R.string.ai_set_model_fast)
+    } else {
+        stringResource(R.string.ai_set_model_smart)
+    }
+    val aiSectionSummary = if (!settings.aiAssistEnabled) {
+        stringResource(R.string.joint_type_none)
+    } else {
+        "$aiProviderLabel · $aiModelSummary"
+    }
+    val isAiModified = !settings.aiAssistEnabled ||
+        settings.aiProviderType != AiProviderType.FIREBASE_DEFAULT ||
+        settings.aiCustomBaseUrl.isNotBlank() ||
+        settings.aiCustomModelId.isNotBlank() ||
+        settings.aiResponseLanguage != AiResponseLanguage.AUTO ||
+        settings.aiResponseStyle != AiResponseStyle.BALANCED ||
+        settings.aiModelPreference != AiModelPreference.SMART ||
+        !settings.aiIncludeFinishInPlan ||
+        !settings.aiIncludeJointsInPlan
+
     Scaffold(
         containerColor = ViewerSettingsColors.screenBg,
         contentWindowInsets = WindowInsets.statusBars,
@@ -260,9 +333,24 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(ViewerSettingsDimens.topBarHeight)
-                        .padding(horizontal = ViewerSettingsDimens.sidePadding),
+                        .padding(
+                            start = if (onBack != null) 4.dp else ViewerSettingsDimens.sidePadding,
+                            end = ViewerSettingsDimens.sidePadding
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (onBack != null) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("settings_back_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back),
+                                tint = ViewerSettingsColors.textPrimary
+                            )
+                        }
+                    }
                     Text(
                         text = stringResource(R.string.settings_title),
                         color = ViewerSettingsColors.textPrimary,
@@ -397,6 +485,457 @@ fun SettingsScreen(
                                 showDivider = false,
                                 testTag = "app_settings_joinery_template_row"
                             )
+                        }
+                    }
+                }
+
+                // 1b. AI Settings
+                if (aiMatches) {
+                    item(key = "section_ai") {
+                        SettingsSection(
+                            icon = Icons.Default.AutoAwesome,
+                            title = stringResource(R.string.as_section_ai),
+                            summary = aiSectionSummary,
+                            expanded = effectiveAiOpen,
+                            onToggleExpand = { aiExpanded = !aiExpanded },
+                            testTag = "app_settings_section_ai"
+                        ) {
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.ai_set_enable_title),
+                                subtitle = stringResource(R.string.ai_set_enable_subtitle),
+                                checked = settings.aiAssistEnabled,
+                                onCheckedChange = { viewModel.updateAiSettings(assistEnabled = it) },
+                                switchTestTag = "ai_set_enable_switch"
+                            )
+
+                            SettingsValueRow(
+                                title = stringResource(R.string.ai_set_provider_label),
+                                valueText = aiProviderLabel,
+                                onClick = { activePicker = AppSettingsPicker.AI_PROVIDER },
+                                showDivider = settings.aiProviderType != AiProviderType.FIREBASE_DEFAULT,
+                                testTag = "app_settings_ai_provider_row"
+                            )
+
+                            if (settings.aiProviderType == AiProviderType.FIREBASE_DEFAULT) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = ViewerSettingsDimens.sidePadding,
+                                            vertical = ViewerSettingsDimens.grid
+                                        )
+                                        .clip(RoundedCornerShape(ViewerSettingsDimens.segmentedRadius))
+                                        .background(ViewerSettingsColors.surfaceSubtle)
+                                        .border(
+                                            ViewerSettingsDimens.borderWidth,
+                                            ViewerSettingsColors.border,
+                                            RoundedCornerShape(ViewerSettingsDimens.segmentedRadius)
+                                        )
+                                        .padding(
+                                            horizontal = ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid,
+                                            vertical = ViewerSettingsDimens.grid
+                                        )
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.ai_set_quota_note),
+                                        color = ViewerSettingsColors.textSecondary,
+                                        fontSize = ViewerSettingsDimens.subtitleSize
+                                    )
+                                }
+                            } else {
+                                val defaultModelForProvider = if (settings.aiModelPreference == AiModelPreference.FAST) {
+                                    settings.aiProviderType.defaultFastModel
+                                } else {
+                                    settings.aiProviderType.defaultSmartModel
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = ViewerSettingsDimens.sidePadding,
+                                            vertical = ViewerSettingsDimens.grid
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)
+                                ) {
+                                    OutlinedTextField(
+                                        value = apiKeyInput,
+                                        onValueChange = {
+                                            apiKeyInput = it
+                                            aiConnectionStatus = null
+                                        },
+                                        label = { Text(stringResource(R.string.ai_set_api_key_label)) },
+                                        placeholder = { Text(stringResource(R.string.ai_set_api_key_hint)) },
+                                        singleLine = true,
+                                        visualTransformation = if (showApiKey) {
+                                            VisualTransformation.None
+                                        } else {
+                                            PasswordVisualTransformation()
+                                        },
+                                        trailingIcon = {
+                                            IconButton(
+                                                onClick = { showApiKey = !showApiKey },
+                                                modifier = Modifier.testTag("ai_set_key_visibility_btn")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (showApiKey) {
+                                                        Icons.Default.VisibilityOff
+                                                    } else {
+                                                        Icons.Default.Visibility
+                                                    },
+                                                    contentDescription = if (showApiKey) "Hide API key" else "Show API key",
+                                                    tint = ViewerSettingsColors.textSecondary
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("ai_set_api_key_input")
+                                    )
+
+                                    Text(
+                                        text = if (maskedSavedKey != null) {
+                                            stringResource(R.string.ai_set_api_key_saved, maskedSavedKey.orEmpty())
+                                        } else {
+                                            stringResource(R.string.ai_set_api_key_missing)
+                                        },
+                                        color = if (maskedSavedKey != null) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        },
+                                        fontSize = ViewerSettingsDimens.subtitleSize
+                                    )
+
+                                    if (settings.aiProviderType == AiProviderType.CUSTOM_OPENAI_COMPATIBLE) {
+                                        OutlinedTextField(
+                                            value = customBaseUrlInput,
+                                            onValueChange = {
+                                                customBaseUrlInput = it
+                                                aiConnectionStatus = null
+                                            },
+                                            label = { Text(stringResource(R.string.ai_set_base_url_label)) },
+                                            placeholder = { Text(stringResource(R.string.ai_set_base_url_hint)) },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("ai_set_base_url_input")
+                                        )
+                                    }
+
+                                    OutlinedTextField(
+                                        value = customModelIdInput,
+                                        onValueChange = {
+                                            customModelIdInput = it
+                                            aiConnectionStatus = null
+                                        },
+                                        label = { Text(stringResource(R.string.ai_set_custom_model_label)) },
+                                        placeholder = {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.ai_set_custom_model_hint,
+                                                    defaultModelForProvider.ifBlank { "gpt-4o-mini" }
+                                                )
+                                            )
+                                        },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("ai_set_custom_model_input")
+                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                viewModel.updateAiSettings(
+                                                    customBaseUrl = customBaseUrlInput.trim(),
+                                                    customModelId = customModelIdInput.trim()
+                                                )
+                                                val keyToSave = apiKeyInput.trim()
+                                                if (keyToSave.isNotEmpty()) {
+                                                    val saved = aiKeyStore.saveKey(settings.aiProviderType, keyToSave)
+                                                    if (saved) {
+                                                        maskedSavedKey = aiKeyStore.maskedKey(settings.aiProviderType)
+                                                        apiKeyInput = ""
+                                                        showApiKey = false
+                                                        aiConnectionStatus = null
+                                                        scope.launch { snackbarHostState.showSnackbar(aiKeySavedToast) }
+                                                    } else {
+                                                        scope.launch { snackbarHostState.showSnackbar(aiKeySaveFailedMsg) }
+                                                    }
+                                                } else if (maskedSavedKey != null) {
+                                                    scope.launch { snackbarHostState.showSnackbar(aiKeySavedToast) }
+                                                } else {
+                                                    scope.launch { snackbarHostState.showSnackbar(aiMissingKeyMsg) }
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(ViewerSettingsDimens.buttonRadius),
+                                            elevation = ButtonDefaults.buttonElevation(
+                                                defaultElevation = ViewerSettingsDimens.none,
+                                                pressedElevation = ViewerSettingsDimens.none
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = ViewerSettingsDimens.buttonHeight)
+                                                .testTag("ai_set_save_key_btn")
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.ai_set_save_key_btn),
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                        if (maskedSavedKey != null) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    aiKeyStore.removeKey(settings.aiProviderType)
+                                                    maskedSavedKey = null
+                                                    apiKeyInput = ""
+                                                    aiConnectionStatus = null
+                                                    scope.launch { snackbarHostState.showSnackbar(aiKeyRemovedToast) }
+                                                },
+                                                shape = RoundedCornerShape(ViewerSettingsDimens.buttonRadius),
+                                                border = BorderStroke(
+                                                    ViewerSettingsDimens.borderWidth,
+                                                    MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+                                                ),
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = ViewerSettingsDimens.buttonHeight)
+                                                    .testTag("ai_set_remove_key_btn")
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.ai_set_remove_key_btn),
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    OutlinedButton(
+                                        enabled = !isTestingAiConnection,
+                                        onClick = {
+                                            val candidateKey = apiKeyInput.trim().ifEmpty {
+                                                aiKeyStore.getKey(settings.aiProviderType)?.trim().orEmpty()
+                                            }
+                                            if (candidateKey.isEmpty()) {
+                                                aiConnectionStatus = false to aiMissingKeyMsg
+                                                return@OutlinedButton
+                                            }
+                                            val cleanBaseUrl = customBaseUrlInput.trim()
+                                            val cleanModelId = customModelIdInput.trim()
+                                            viewModel.updateAiSettings(
+                                                customBaseUrl = cleanBaseUrl,
+                                                customModelId = cleanModelId
+                                            )
+                                            isTestingAiConnection = true
+                                            aiConnectionStatus = null
+                                            scope.launch {
+                                                val result = CustomAiProviderClient.testConnection(
+                                                    provider = settings.aiProviderType,
+                                                    apiKey = candidateKey,
+                                                    customBaseUrl = cleanBaseUrl,
+                                                    customModelId = cleanModelId,
+                                                    modelPreference = settings.aiModelPreference
+                                                )
+                                                isTestingAiConnection = false
+                                                aiConnectionStatus = result.fold(
+                                                    onSuccess = { model -> true to String.format(aiTestOkTemplate, model) },
+                                                    onFailure = { err ->
+                                                        false to (err.localizedMessage?.takeIf { it.isNotBlank() }
+                                                            ?: "Connection failed.")
+                                                    }
+                                                )
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(ViewerSettingsDimens.buttonRadius),
+                                        border = BorderStroke(
+                                            ViewerSettingsDimens.borderWidth,
+                                            ViewerSettingsColors.border
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = ViewerSettingsDimens.buttonHeight)
+                                            .testTag("ai_set_test_btn")
+                                    ) {
+                                        if (isTestingAiConnection) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                            Spacer(Modifier.width(ViewerSettingsDimens.grid))
+                                            Text(
+                                                text = stringResource(R.string.ai_set_testing),
+                                                color = ViewerSettingsColors.textPrimary,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        } else {
+                                            Text(
+                                                text = stringResource(R.string.ai_set_test_btn),
+                                                color = ViewerSettingsColors.textPrimary,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+
+                                    aiConnectionStatus?.let { (ok, msg) ->
+                                        Text(
+                                            text = msg,
+                                            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                            fontSize = ViewerSettingsDimens.subtitleSize
+                                        )
+                                    }
+
+                                    Text(
+                                        text = stringResource(R.string.ai_set_security_note),
+                                        color = ViewerSettingsColors.textSecondary,
+                                        fontSize = ViewerSettingsDimens.subtitleSize
+                                    )
+                                }
+                            }
+                            HorizontalDivider(
+                                thickness = ViewerSettingsDimens.dividerThickness,
+                                color = ViewerSettingsColors.divider,
+                                modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                            )
+
+                            FlatLabeledBlock(title = stringResource(R.string.ai_set_model_label)) {
+                                SettingsSegmented(
+                                    options = listOf(
+                                        AiModelPreference.SMART to stringResource(R.string.ai_set_model_smart),
+                                        AiModelPreference.FAST to stringResource(R.string.ai_set_model_fast)
+                                    ),
+                                    selected = settings.aiModelPreference,
+                                    onSelect = { viewModel.updateAiSettings(modelPreference = it) },
+                                    testTagPrefix = "ai_model_segment"
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (settings.aiModelPreference == AiModelPreference.FAST) {
+                                            R.string.ai_set_model_hint_fast
+                                        } else {
+                                            R.string.ai_set_model_hint_smart
+                                        }
+                                    ),
+                                    color = ViewerSettingsColors.textSecondary,
+                                    fontSize = ViewerSettingsDimens.subtitleSize
+                                )
+                            }
+                            HorizontalDivider(
+                                thickness = ViewerSettingsDimens.dividerThickness,
+                                color = ViewerSettingsColors.divider,
+                                modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                            )
+
+                            FlatLabeledBlock(title = stringResource(R.string.ai_set_style_label)) {
+                                SettingsSegmented(
+                                    options = listOf(
+                                        AiResponseStyle.CONCISE to stringResource(R.string.ai_set_style_concise),
+                                        AiResponseStyle.BALANCED to stringResource(R.string.ai_set_style_balanced),
+                                        AiResponseStyle.DETAILED to stringResource(R.string.ai_set_style_detailed)
+                                    ),
+                                    selected = settings.aiResponseStyle,
+                                    onSelect = { viewModel.updateAiSettings(responseStyle = it) },
+                                    testTagPrefix = "ai_style_segment"
+                                )
+                            }
+                            HorizontalDivider(
+                                thickness = ViewerSettingsDimens.dividerThickness,
+                                color = ViewerSettingsColors.divider,
+                                modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                            )
+
+                            SettingsValueRow(
+                                title = stringResource(R.string.ai_set_lang_label),
+                                valueText = aiLangLabel,
+                                onClick = { activePicker = AppSettingsPicker.AI_LANGUAGE },
+                                testTag = "app_settings_ai_lang_row"
+                            )
+
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.ai_set_plan_finish_title),
+                                subtitle = stringResource(R.string.ai_set_plan_finish_subtitle),
+                                checked = settings.aiIncludeFinishInPlan,
+                                onCheckedChange = { viewModel.updateAiSettings(includeFinishInPlan = it) },
+                                switchTestTag = "ai_set_plan_finish_switch"
+                            )
+
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.ai_set_plan_joints_title),
+                                subtitle = stringResource(R.string.ai_set_plan_joints_subtitle),
+                                checked = settings.aiIncludeJointsInPlan,
+                                onCheckedChange = { viewModel.updateAiSettings(includeJointsInPlan = it) },
+                                showDivider = false,
+                                switchTestTag = "ai_set_plan_joints_switch"
+                            )
+
+                            // Cloud info & safety note
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = ViewerSettingsDimens.sidePadding,
+                                        vertical = ViewerSettingsDimens.grid
+                                    )
+                                    .clip(RoundedCornerShape(ViewerSettingsDimens.segmentedRadius))
+                                    .background(ViewerSettingsColors.surfaceSubtle)
+                                    .border(
+                                        ViewerSettingsDimens.borderWidth,
+                                        ViewerSettingsColors.border,
+                                        RoundedCornerShape(ViewerSettingsDimens.segmentedRadius)
+                                    )
+                                    .padding(
+                                        horizontal = ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid,
+                                        vertical = ViewerSettingsDimens.grid
+                                    )
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ai_set_cloud_notice),
+                                    color = ViewerSettingsColors.textSecondary,
+                                    fontSize = ViewerSettingsDimens.subtitleSize
+                                )
+                            }
+
+                            if (isAiModified) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            start = ViewerSettingsDimens.sidePadding,
+                                            end = ViewerSettingsDimens.sidePadding,
+                                            bottom = ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid
+                                        )
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            viewModel.resetAiSettings()
+                                            scope.launch { snackbarHostState.showSnackbar(aiResetToast) }
+                                        },
+                                        shape = RoundedCornerShape(ViewerSettingsDimens.buttonRadius),
+                                        border = BorderStroke(
+                                            ViewerSettingsDimens.borderWidth,
+                                            ViewerSettingsColors.border
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = ViewerSettingsDimens.buttonHeight)
+                                            .testTag("ai_set_reset_btn")
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.ai_set_reset_btn),
+                                            color = ViewerSettingsColors.textPrimary,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -677,177 +1216,6 @@ fun SettingsScreen(
                         }
                     }
                 }
-
-                // 5. Material & Hardware Rates
-                if (ratesHeaderMatches) {
-                    item(key = "section_rates") {
-                        SettingsSection(
-                            icon = Icons.Default.Payments,
-                            title = stringResource(R.string.as_section_rates),
-                            summary = stringResource(R.string.as_rates_count, matchingRates.size),
-                            expanded = effectiveRatesOpen,
-                            onToggleExpand = { ratesExpanded = !ratesExpanded },
-                            testTag = "app_settings_section_rates"
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                // Disclaimer banner (flat, hairline border)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            horizontal = ViewerSettingsDimens.sidePadding,
-                                            vertical = ViewerSettingsDimens.grid
-                                        )
-                                        .clip(RoundedCornerShape(ViewerSettingsDimens.segmentedRadius))
-                                        .background(ViewerSettingsColors.surfaceSubtle)
-                                        .border(
-                                            ViewerSettingsDimens.borderWidth,
-                                            ViewerSettingsColors.border,
-                                            RoundedCornerShape(ViewerSettingsDimens.segmentedRadius)
-                                        )
-                                        .padding(
-                                            horizontal = ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid,
-                                            vertical = ViewerSettingsDimens.grid
-                                        )
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.sample_rates_disclaimer),
-                                        color = ViewerSettingsColors.textSecondary,
-                                        fontSize = ViewerSettingsDimens.subtitleSize
-                                    )
-                                }
-
-                                // Add custom rate row action
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            horizontal = ViewerSettingsDimens.sidePadding,
-                                            vertical = ViewerSettingsDimens.halfGrid
-                                        )
-                                ) {
-                                    OutlinedButton(
-                                        onClick = { showAddRateDialog = true },
-                                        shape = RoundedCornerShape(ViewerSettingsDimens.buttonRadius),
-                                        border = BorderStroke(
-                                            ViewerSettingsDimens.borderWidth,
-                                            ViewerSettingsColors.accent
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = ViewerSettingsDimens.buttonHeight)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Add,
-                                            contentDescription = null,
-                                            tint = ViewerSettingsColors.accent,
-                                            modifier = Modifier.size(ViewerSettingsDimens.smallIconSize)
-                                        )
-                                        Spacer(Modifier.width(ViewerSettingsDimens.halfGrid))
-                                        Text(
-                                            text = stringResource(R.string.add_custom_rate),
-                                            color = ViewerSettingsColors.accent,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-
-                                Spacer(Modifier.height(ViewerSettingsDimens.halfGrid))
-                                HorizontalDivider(
-                                    thickness = ViewerSettingsDimens.dividerThickness,
-                                    color = ViewerSettingsColors.divider,
-                                    modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
-                                )
-
-                                // Flat rate rows separated by 1dp dividers
-                                matchingRates.forEachIndexed { idx, rate ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = ViewerSettingsDimens.rowMinHeight)
-                                            .clickable { editingRate = rate }
-                                            .padding(
-                                                start = ViewerSettingsDimens.sidePadding,
-                                                end = ViewerSettingsDimens.halfGrid,
-                                                top = ViewerSettingsDimens.grid,
-                                                bottom = ViewerSettingsDimens.grid
-                                            ),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(ViewerSettingsDimens.rateSwatchSize)
-                                                .clip(CircleShape)
-                                                .background(Color(rate.colorHex))
-                                                .border(
-                                                    ViewerSettingsDimens.borderWidth,
-                                                    ViewerSettingsColors.border,
-                                                    CircleShape
-                                                )
-                                        )
-                                        Spacer(Modifier.width(ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid))
-                                        Column(Modifier.weight(1f)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.halfGrid)
-                                            ) {
-                                                Text(
-                                                    text = if (settings.isUrdu) rate.nameUrdu else rate.name,
-                                                    color = ViewerSettingsColors.textPrimary,
-                                                    fontSize = ViewerSettingsDimens.titleSize,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false)
-                                                )
-                                                if (rate.isSampleRate) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(ViewerSettingsDimens.chipRadius))
-                                                            .background(ViewerSettingsColors.surfaceSubtle)
-                                                            .padding(
-                                                                horizontal = ViewerSettingsDimens.halfGrid + ViewerSettingsDimens.halfGrid / 2,
-                                                                vertical = ViewerSettingsDimens.halfGrid / 2
-                                                            )
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(R.string.sample_rate_badge),
-                                                            color = ViewerSettingsColors.textSecondary,
-                                                            fontSize = ViewerSettingsDimens.captionSize
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            Text(
-                                                text = "${rate.category.name} • ${settings.currencySymbol} ${formatSettingDecimal(rate.rate)} / ${rate.unit}",
-                                                color = ViewerSettingsColors.textSecondary,
-                                                fontSize = ViewerSettingsDimens.subtitleSize,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        IconButton(onClick = { editingRate = rate }) {
-                                            Icon(
-                                                imageVector = Icons.Default.Edit,
-                                                contentDescription = stringResource(R.string.action_edit),
-                                                tint = ViewerSettingsColors.textValue,
-                                                modifier = Modifier.size(ViewerSettingsDimens.smallIconSize)
-                                            )
-                                        }
-                                    }
-                                    if (idx < matchingRates.lastIndex) {
-                                        HorizontalDivider(
-                                            thickness = ViewerSettingsDimens.dividerThickness,
-                                            color = ViewerSettingsColors.divider,
-                                            modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -868,158 +1236,21 @@ fun SettingsScreen(
             onSelect = { viewModel.setDefaultJoineryTemplate(it) },
             onDismiss = { activePicker = null }
         )
+        AppSettingsPicker.AI_LANGUAGE -> PickerBottomSheet(
+            title = stringResource(R.string.ai_set_lang_label),
+            options = aiLangOptions,
+            selected = settings.aiResponseLanguage,
+            onSelect = { viewModel.updateAiSettings(responseLanguage = it) },
+            onDismiss = { activePicker = null }
+        )
+        AppSettingsPicker.AI_PROVIDER -> PickerBottomSheet(
+            title = stringResource(R.string.ai_set_provider_label),
+            options = aiProviderOptions,
+            selected = settings.aiProviderType,
+            onSelect = { viewModel.updateAiSettings(providerType = it) },
+            onDismiss = { activePicker = null }
+        )
         null -> Unit
-    }
-
-    // Edit Rate Dialog
-    editingRate?.let { rate ->
-        var rateStr by remember(rate.id) { mutableStateOf(formatSettingDecimal(rate.rate)) }
-        var wastageStr by remember(rate.id) { mutableStateOf(formatSettingDecimal(rate.wastagePercent)) }
-        var colorHex by remember(rate.id) { mutableLongStateOf(rate.colorHex) }
-        val factoryHex = MaterialColorCatalog.factoryDefaultHex(rate.id, rate.category)
-        AlertDialog(
-            onDismissRequest = { editingRate = null },
-            title = { Text(if (settings.isUrdu) rate.nameUrdu else rate.name) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)
-                ) {
-                    OutlinedTextField(
-                        value = rateStr,
-                        onValueChange = { rateStr = it },
-                        label = { Text(stringResource(R.string.rate_with_unit_label, settings.currencySymbol, rate.unit)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    if (rate.category == MaterialCategory.SOLID_WOOD) {
-                        OutlinedTextField(
-                            value = wastageStr,
-                            onValueChange = { wastageStr = it },
-                            label = { Text(stringResource(R.string.wastage_percent)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true
-                        )
-                    }
-                    HorizontalDivider()
-                    MaterialColorSelectorBlock(
-                        category = rate.category,
-                        currentColorHex = colorHex,
-                        defaultColorHex = factoryHex,
-                        isUsingCustomPartOverride = false,
-                        onSelectColorHex = { colorHex = it },
-                        onResetDefault = { colorHex = factoryHex }
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    viewModel.saveMaterialRate(
-                        rate.copy(
-                            rate = rateStr.toDoubleOrNull() ?: rate.rate,
-                            wastagePercent = wastageStr.toDoubleOrNull() ?: rate.wastagePercent,
-                            colorHex = colorHex
-                        )
-                    )
-                    editingRate = null
-                }) { Text(stringResource(R.string.action_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingRate = null }) { Text(stringResource(R.string.action_cancel)) }
-            }
-        )
-    }
-
-    // Add Custom Rate Dialog
-    if (showAddRateDialog) {
-        var name by remember { mutableStateOf("") }
-        var category by remember { mutableStateOf(MaterialCategory.SOLID_WOOD) }
-        var rateStr by remember { mutableStateOf("") }
-        var thickStr by remember { mutableStateOf("25.4") }
-        var colorHex by remember(category) { mutableLongStateOf(MaterialColorCatalog.factoryDefaultHex("custom", category)) }
-
-        AlertDialog(
-            onDismissRequest = { showAddRateDialog = false },
-            title = { Text(stringResource(R.string.add_custom_rate)) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)
-                ) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text(stringResource(R.string.as_material_name_label)) },
-                        singleLine = true
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.halfGrid),
-                        verticalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.halfGrid)
-                    ) {
-                        listOf(
-                            MaterialCategory.SOLID_WOOD,
-                            MaterialCategory.SHEET,
-                            MaterialCategory.GLASS,
-                            MaterialCategory.MIRROR,
-                            MaterialCategory.JALI,
-                            MaterialCategory.HARDWARE
-                        ).forEach { cat ->
-                            FilterChip(
-                                selected = category == cat,
-                                onClick = { category = cat },
-                                label = { Text(cat.name, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = rateStr,
-                        onValueChange = { rateStr = it },
-                        label = { Text(stringResource(R.string.rate_currency_label, settings.currencySymbol)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = thickStr,
-                        onValueChange = { thickStr = it },
-                        label = { Text(stringResource(R.string.as_default_thickness_label)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true
-                    )
-                    HorizontalDivider()
-                    val factoryHex = MaterialColorCatalog.factoryDefaultHex("custom", category)
-                    MaterialColorSelectorBlock(
-                        category = category,
-                        currentColorHex = colorHex,
-                        defaultColorHex = factoryHex,
-                        isUsingCustomPartOverride = false,
-                        onSelectColorHex = { colorHex = it },
-                        onResetDefault = { colorHex = factoryHex }
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val unit = when (category) {
-                        MaterialCategory.SOLID_WOOD -> "CFT"
-                        MaterialCategory.SHEET -> "SHEET"
-                        MaterialCategory.HARDWARE -> "PIECE"
-                        else -> "SQFT"
-                    }
-                    viewModel.addCustomRate(
-                        name = name,
-                        category = category,
-                        unit = unit,
-                        rate = rateStr.toDoubleOrNull() ?: 0.0,
-                        thicknessMm = thickStr.toDoubleOrNull() ?: 19.0,
-                        colorHex = colorHex
-                    )
-                    showAddRateDialog = false
-                }) { Text(stringResource(R.string.action_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddRateDialog = false }) { Text(stringResource(R.string.action_cancel)) }
-            }
-        )
     }
 
     // Restore Backup Confirmation Dialog

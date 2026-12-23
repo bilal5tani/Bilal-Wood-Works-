@@ -54,69 +54,50 @@ fun UnitSelectorRow(
     modifier: Modifier = Modifier,
     compactPills: Boolean = false
 ) {
+    val units = listOf(
+        Triple(UnitSystem.FEET_INCHES_SUTAR, if (compactPills) R.string.unit_pill_ft else R.string.unit_ft_in_sutar, "unit_chip_ft_in_sutar"),
+        Triple(UnitSystem.INCHES_SUTAR, if (compactPills) R.string.unit_pill_in else R.string.unit_in_sutar, "unit_chip_in_sutar"),
+        Triple(UnitSystem.MM, if (compactPills) R.string.unit_pill_mm else R.string.unit_mm, "unit_chip_mm"),
+        Triple(UnitSystem.CM, if (compactPills) R.string.unit_pill_cm else R.string.unit_cm, "unit_chip_cm")
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(if (compactPills) 6.dp else 8.dp)
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val chipMinHeight = if (compactPills) 48.dp else 48.dp
-        FilterChip(
-            selected = selectedUnit == UnitSystem.FEET_INCHES_SUTAR,
-            onClick = { onSelectUnit(UnitSystem.FEET_INCHES_SUTAR) },
-            label = {
+        units.forEach { (unit, labelRes, tag) ->
+            val selected = selectedUnit == unit
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 42.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+                    )
+                    .clickable { onSelectUnit(unit) }
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .testTag(tag)
+            ) {
                 Text(
-                    text = stringResource(if (compactPills) R.string.unit_pill_ft else R.string.unit_ft_in_sutar),
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    textAlign = TextAlign.Center
                 )
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = chipMinHeight)
-                .testTag("unit_chip_ft_in_sutar")
-        )
-        FilterChip(
-            selected = selectedUnit == UnitSystem.INCHES_SUTAR,
-            onClick = { onSelectUnit(UnitSystem.INCHES_SUTAR) },
-            label = {
-                Text(
-                    text = stringResource(if (compactPills) R.string.unit_pill_in else R.string.unit_in_sutar),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = chipMinHeight)
-                .testTag("unit_chip_in_sutar")
-        )
-        FilterChip(
-            selected = selectedUnit == UnitSystem.MM,
-            onClick = { onSelectUnit(UnitSystem.MM) },
-            label = {
-                Text(
-                    text = stringResource(if (compactPills) R.string.unit_pill_mm else R.string.unit_mm),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = chipMinHeight)
-                .testTag("unit_chip_mm")
-        )
-        FilterChip(
-            selected = selectedUnit == UnitSystem.CM,
-            onClick = { onSelectUnit(UnitSystem.CM) },
-            label = {
-                Text(
-                    text = stringResource(if (compactPills) R.string.unit_pill_cm else R.string.unit_cm),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            },
-            modifier = Modifier
-                .defaultMinSize(minHeight = chipMinHeight)
-                .testTag("unit_chip_cm")
-        )
+            }
+        }
     }
 }
 

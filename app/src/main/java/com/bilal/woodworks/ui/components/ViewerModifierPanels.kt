@@ -27,6 +27,7 @@ import com.bilal.woodworks.domain.model.JoineryConnectMode
 import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.SnapTarget
 import com.bilal.woodworks.domain.model.StudioArrayAxis
+import com.bilal.woodworks.domain.model.WoodJointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.domain.units.UnitConverter
@@ -190,6 +191,8 @@ internal fun ScaleModifierContent(
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
     onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
     onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
+    onSetJointType: (partId: String, joint: WoodJointType) -> Unit = { _, _ -> },
+    onApplyJointTypeSelection: (joint: WoodJointType) -> Unit = {},
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
     defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
     isChoolPeekActive: Boolean = false,
@@ -418,6 +421,16 @@ internal fun ScaleModifierContent(
             )
         }
 
+        if (supportsWoodJointType(selectedPart)) {
+            WoodJointSelectorCard(
+                currentJoint = selectedPart.jointType,
+                selectedPartsCount = effectiveSelectedIds.size.coerceAtLeast(1),
+                onSelectJoint = { joint -> onSetJointType(selectedPart.id, joint) },
+                onApplyToAllSelected = onApplyJointTypeSelection,
+                testTagPrefix = "mod_joint_selector"
+            )
+        }
+
         if (EdgeBandingCatalog.supportsEdgeBanding(selectedPart)) {
             EdgeBandingSelectorCard(
                 part = selectedPart,
@@ -530,6 +543,8 @@ internal fun UniversalGizmoModifierContent(
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
     onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
     onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
+    onSetJointType: (partId: String, joint: WoodJointType) -> Unit = { _, _ -> },
+    onApplyJointTypeSelection: (joint: WoodJointType) -> Unit = {},
     onMirrorPartX: (partId: String) -> Unit,
     onToggleLockPart: (partId: String) -> Unit,
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
@@ -582,6 +597,8 @@ internal fun UniversalGizmoModifierContent(
             onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
             onSetGrainDirection = onSetGrainDirection,
             onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
+            onSetJointType = onSetJointType,
+            onApplyJointTypeSelection = onApplyJointTypeSelection,
             joineryConnectMode = joineryConnectMode,
             defaultJoineryTemplate = defaultJoineryTemplate,
             isChoolPeekActive = isChoolPeekActive,
@@ -652,6 +669,15 @@ internal fun UniversalGizmoModifierContent(
                         onSelectGrain = { grain -> onSetGrainDirection(selectedPart.id, grain) },
                         onApplyToAllSelected = onApplyGrainDirectionSelection,
                         testTagPrefix = "gizmo_style_grain_toggle"
+                    )
+                }
+                if (supportsWoodJointType(selectedPart)) {
+                    WoodJointSelectorCard(
+                        currentJoint = selectedPart.jointType,
+                        selectedPartsCount = effectiveSelectedIds.size.coerceAtLeast(1),
+                        onSelectJoint = { joint -> onSetJointType(selectedPart.id, joint) },
+                        onApplyToAllSelected = onApplyJointTypeSelection,
+                        testTagPrefix = "gizmo_style_joint_selector"
                     )
                 }
             } else {
@@ -805,6 +831,8 @@ internal fun InspectCameraModifierContent(
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
     onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
     onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
+    onSetJointType: (partId: String, joint: WoodJointType) -> Unit = { _, _ -> },
+    onApplyJointTypeSelection: (joint: WoodJointType) -> Unit = {},
     onMirrorPartX: (partId: String) -> Unit,
     onToggleLockPart: (partId: String) -> Unit,
     onOpenMaterialLibrary: () -> Unit,
@@ -870,6 +898,8 @@ internal fun InspectCameraModifierContent(
         onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
         onSetGrainDirection = onSetGrainDirection,
         onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
+        onSetJointType = onSetJointType,
+        onApplyJointTypeSelection = onApplyJointTypeSelection,
         joineryConnectMode = uiState.joineryConnectMode,
         defaultJoineryTemplate = uiState.defaultJoineryTemplate,
         isChoolPeekActive = uiState.explodedFactor > 0.05f,

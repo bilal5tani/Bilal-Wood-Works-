@@ -100,7 +100,8 @@ fun ViewCubeOverlay(
     onSelectProjectionMode: ((isPerspective: Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val hudSize: Dp = if (compactMode) 98.dp else 112.dp
+    val hudWidth: Dp = if (compactMode) 114.dp else 132.dp
+    val hudHeight: Dp = if (compactMode) 100.dp else 114.dp
     val density = LocalDensity.current
     val viewConfig = LocalViewConfiguration.current
     val touchSlop = viewConfig.touchSlop
@@ -166,22 +167,23 @@ fun ViewCubeOverlay(
     val labelMatrix = remember { Matrix() }
 
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier.testTag("viewcube_hud")
     ) {
         Box(
-            modifier = Modifier.size(hudSize)
+            modifier = Modifier.size(width = hudWidth, height = hudHeight)
         ) {
-            val hudPx = with(density) { hudSize.toPx() }
-            val centerPx = ViewCubeVec2(hudPx * 0.49f, hudPx * 0.50f)
-            val cubeSizePx = hudPx * 0.52f
-            val arrowHitRadiusPx = with(density) { 15.dp.toPx() }
-            val arrowOffsetPx = cubeSizePx * 0.63f
-            val rollRadiusPx = cubeSizePx * 0.66f
-            // Centers for Roll CCW (-62 deg) and Roll CW (-28 deg) in upper-right quadrant (0 deg = right, -90 deg = up)
-            val rollCcwAngle = (-66.0 * PI / 180.0).toFloat()
-            val rollCwAngle = (-26.0 * PI / 180.0).toFloat()
+            val hudPx = with(density) { hudWidth.toPx() }
+            val hudHPx = with(density) { hudHeight.toPx() }
+            val centerPx = ViewCubeVec2(hudPx * 0.46f, hudHPx * 0.47f)
+            val cubeSizePx = hudPx * 0.40f
+            val arrowHitRadiusPx = with(density) { (if (compactMode) 13.5.dp else 15.dp).toPx() }
+            val arrowOffsetPx = cubeSizePx * 0.72f
+            val rollRadiusPx = cubeSizePx * 0.80f
+            // Symmetrical CCW (-135 deg, upper-left) and CW (-45 deg, upper-right) roll arrows with wide clearance from step arrows and Home button
+            val rollCcwAngle = (-135.0 * PI / 180.0).toFloat()
+            val rollCwAngle = (-45.0 * PI / 180.0).toFloat()
             val rollCcwCenter = ViewCubeVec2(
                 centerPx.x + rollRadiusPx * cos(rollCcwAngle),
                 centerPx.y + rollRadiusPx * sin(rollCcwAngle)
@@ -615,14 +617,14 @@ fun ViewCubeOverlay(
                 }
             }
 
-            // 4. Top-left Home icon button (48dp minimum touch target via minimumInteractiveComponentSize BEFORE size)
+            // 4. Top-right Home icon button (48dp minimum touch target via minimumInteractiveComponentSize BEFORE size)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = (-2).dp, y = (-2).dp)
+                    .align(Alignment.TopEnd)
+                    .offset(x = 2.dp, y = 0.dp)
                     .minimumInteractiveComponentSize()
-                    .size(26.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onResetHome)
                     .testTag("viewcube_home_btn")
@@ -636,7 +638,7 @@ fun ViewCubeOverlay(
                         if (isHome) primaryBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                     ),
                     tonalElevation = 2.dp,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(26.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
@@ -667,7 +669,10 @@ fun ViewCubeOverlay(
         }
         val pillHighlighted = isPerspectiveFov || alignedFace != null
 
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            contentAlignment = Alignment.CenterEnd,
+            modifier = Modifier.padding(end = 2.dp)
+        ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier

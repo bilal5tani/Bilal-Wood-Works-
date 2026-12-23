@@ -91,6 +91,11 @@ class WoodCraftRepository(
         showAllDimensions: Boolean? = null,
         viewportTheme: ViewportTheme? = null,
         lightingBrightness: Float? = null,
+        lightingPreset: com.bilal.woodworks.data.local.prefs.LightingPreset? = null,
+        shadowsEnabled: Boolean? = null,
+        lightAzimuthDeg: Float? = null,
+        lightElevationDeg: Float? = null,
+        shadowIntensity: Float? = null,
         cameraSensitivity: Float? = null,
         smartGuidesEnabled: Boolean? = null,
         gizmoSize: GizmoSize? = null,
@@ -107,6 +112,11 @@ class WoodCraftRepository(
             showAllDimensions = showAllDimensions,
             viewportTheme = viewportTheme,
             lightingBrightness = lightingBrightness,
+            lightingPreset = lightingPreset,
+            shadowsEnabled = shadowsEnabled,
+            lightAzimuthDeg = lightAzimuthDeg,
+            lightElevationDeg = lightElevationDeg,
+            shadowIntensity = shadowIntensity,
             cameraSensitivity = cameraSensitivity,
             smartGuidesEnabled = smartGuidesEnabled,
             gizmoSize = gizmoSize,
@@ -248,6 +258,23 @@ class WoodCraftRepository(
     suspend fun updatePreviewImage(designId: String, path: String) {
         val existing = db.designDao().getById(designId) ?: return
         db.designDao().upsert(existing.copy(previewImagePath = path, updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun renameDesign(designId: String, newTitle: String): DesignEntity? {
+        val trimmed = newTitle.trim()
+        if (trimmed.isEmpty()) return null
+        val existing = db.designDao().getById(designId) ?: return null
+        val updatedJson = runCatching {
+            val decoded = AppJson.decodeFromString<DesignModel>(existing.designJson)
+            encodeDesignModel(decoded.copy(title = trimmed))
+        }.getOrElse { existing.designJson }
+        val updated = existing.copy(
+            name = trimmed,
+            designJson = updatedJson,
+            updatedAt = System.currentTimeMillis()
+        )
+        db.designDao().upsert(updated)
+        return updated
     }
 
     suspend fun deleteDesign(id: String) = db.designDao().deleteById(id)

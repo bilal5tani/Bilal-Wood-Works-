@@ -1,9 +1,11 @@
 package com.bilal.woodworks.ui.screens.quotation
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -15,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -30,6 +33,7 @@ import com.bilal.woodworks.data.pdf.PdfQuotationGenerator
 import com.bilal.woodworks.data.pdf.QuotationPdfType
 import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.units.UnitConverter
+import com.bilal.woodworks.ui.screens.settings.viewer.SettingsSegmented
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import kotlinx.coroutines.Dispatchers
@@ -128,25 +132,16 @@ fun QuotationPreviewScreen(
                 }
             }
 
-            // Mode Switcher: Client PDF vs Workshop PDF
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                FilterChip(
-                    selected = pdfType == QuotationPdfType.CLIENT,
-                    onClick = { pdfType = QuotationPdfType.CLIENT },
-                    label = { Text(stringResource(R.string.pdf_client_mode), maxLines = 1, softWrap = false) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                )
-                FilterChip(
-                    selected = pdfType == QuotationPdfType.WORKSHOP,
-                    onClick = { pdfType = QuotationPdfType.WORKSHOP },
-                    label = { Text(stringResource(R.string.pdf_workshop_mode), maxLines = 1, softWrap = false) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                )
-            }
+            // Mode Switcher: Client PDF vs Workshop PDF (Board 03 flat segmented)
+            SettingsSegmented(
+                options = listOf(
+                    QuotationPdfType.CLIENT to stringResource(R.string.pdf_client_mode),
+                    QuotationPdfType.WORKSHOP to stringResource(R.string.pdf_workshop_mode)
+                ),
+                selected = pdfType,
+                onSelect = { pdfType = it },
+                testTagPrefix = "pdf_mode_segment"
+            )
 
             Text(
                 text = if (pdfType == QuotationPdfType.CLIENT) stringResource(R.string.pdf_client_desc)
@@ -155,46 +150,93 @@ fun QuotationPreviewScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            // Preview Summary Card
+            // Preview Summary Card — high-contrast warm paper invoice sheet (Board 03)
+            val paperBg = Color(0xFFFAF6F0)
+            val paperInk = Color(0xFF2A1A0E)
+            val paperMuted = Color(0xFF6B5342)
+            val paperBorder = Color(0xFFD7C4AE)
+            val paperAccent = Color(0xFF7A4A25)
+
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = paperBg,
+                    contentColor = paperInk
+                ),
+                border = BorderStroke(1.dp, paperBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(settings.shopName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("${settings.shopPhone} • ${settings.shopAddress}", style = MaterialTheme.typography.bodySmall)
-                    HorizontalDivider()
-                    Text(design.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            settings.shopName.uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = paperInk,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "REV ${uiState.designEntity?.revisionNumber ?: 1}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = paperAccent
+                        )
+                    }
+                    Text(
+                        "${settings.shopPhone} • ${settings.shopAddress}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = paperMuted
+                    )
+                    HorizontalDivider(color = paperBorder)
+                    Text(
+                        design.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = paperInk
+                    )
                     Text(
                         "W: ${UnitConverter.format(design.spec.overallWidthMm, uiState.activeUnit)} × " +
                             "H: ${UnitConverter.format(design.spec.overallHeightMm, uiState.activeUnit)} × " +
                             "D: ${UnitConverter.format(design.spec.overallDepthMm, uiState.activeUnit)}",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = paperMuted
                     )
                     uiState.linkedClient?.let { c ->
-                        Text("Client: ${c.name} (${c.phone})", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Client: ${c.name} (${c.phone})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = paperInk
+                        )
                     }
-                    HorizontalDivider()
+                    HorizontalDivider(color = paperBorder)
 
                     if (pdfType == QuotationPdfType.CLIENT) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(stringResource(R.string.final_total_label), fontWeight = FontWeight.Bold)
-                            Text("$cur ${cost.finalTotal.roundToInt()}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.final_total_label), fontWeight = FontWeight.Bold, color = paperInk)
+                            Text("$cur ${cost.finalTotal.roundToInt()}", fontWeight = FontWeight.ExtraBold, color = paperAccent)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(stringResource(R.string.advance_amount))
-                            Text("$cur ${advance.roundToInt()}")
+                            Text(stringResource(R.string.advance_amount), color = paperMuted)
+                            Text("$cur ${advance.roundToInt()}", color = paperInk, fontWeight = FontWeight.Medium)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(stringResource(R.string.balance_amount), fontWeight = FontWeight.SemiBold)
-                            Text("$cur ${balance.roundToInt()}", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.balance_amount), fontWeight = FontWeight.SemiBold, color = paperInk)
+                            Text("$cur ${balance.roundToInt()}", fontWeight = FontWeight.Bold, color = paperInk)
                         }
                         if (cost.hardwareLines.isNotEmpty()) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = paperBorder)
                             Text(
                                 text = stringResource(R.string.quotation_hardware_included_title),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = paperInk
                             )
                             cost.hardwareLines.forEach { hw ->
                                 Row(
@@ -204,7 +246,7 @@ fun QuotationPreviewScreen(
                                     Text(
                                         text = "• ${hw.item.name.removeSuffix(" (Catalog)")}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = paperMuted,
                                         modifier = Modifier.weight(1f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -212,13 +254,14 @@ fun QuotationPreviewScreen(
                                     Text(
                                         text = "${hw.item.quantity} pcs",
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Medium,
+                                        color = paperInk
                                     )
                                 }
                             }
                         }
                         if (cost.edgeBandingLines.isNotEmpty()) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = paperBorder)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -226,13 +269,14 @@ fun QuotationPreviewScreen(
                                 Text(
                                     text = stringResource(R.string.quotation_edge_banding_included),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = paperInk
                                 )
                                 Text(
                                     text = "${String.format("%.2f", cost.edgeBandingMeters)} m",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = paperAccent
                                 )
                             }
                             cost.edgeBandingLines.forEach { ebLine ->
@@ -244,7 +288,7 @@ fun QuotationPreviewScreen(
                                     Text(
                                         text = "• ${ebLine.materialName} ($typeLabel)",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = paperMuted,
                                         modifier = Modifier.weight(1f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -252,25 +296,26 @@ fun QuotationPreviewScreen(
                                     Text(
                                         text = "${String.format("%.2f", ebLine.linearMeters)} m",
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium
+                                        fontWeight = FontWeight.Medium,
+                                        color = paperInk
                                     )
                                 }
                             }
                         }
                     } else {
-                        Text("Cutting List Items: ${design.parts.size}", fontWeight = FontWeight.SemiBold)
+                        Text("Cutting List Items: ${design.parts.size}", fontWeight = FontWeight.SemiBold, color = paperInk)
                         cost.sheetLines.forEach { s ->
-                            Text("• ${s.materialName}: ${s.sheetsRequired} sheets", style = MaterialTheme.typography.bodySmall)
+                            Text("• ${s.materialName}: ${s.sheetsRequired} sheets", style = MaterialTheme.typography.bodySmall, color = paperInk)
                         }
                         cost.solidWoodLines.forEach { w ->
-                            Text("• ${w.materialName}: ${String.format("%.2f", w.billableCft)} CFT", style = MaterialTheme.typography.bodySmall)
+                            Text("• ${w.materialName}: ${String.format("%.2f", w.billableCft)} CFT", style = MaterialTheme.typography.bodySmall, color = paperInk)
                         }
                         cost.trimLines.forEach { t ->
-                            Text("• ${t.materialName}: ${String.format("%.1f", t.billableRft)} RFT", style = MaterialTheme.typography.bodySmall)
+                            Text("• ${t.materialName}: ${String.format("%.1f", t.billableRft)} RFT", style = MaterialTheme.typography.bodySmall, color = paperInk)
                         }
 
                         if (cost.edgeBandingLines.isNotEmpty()) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = paperBorder)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -278,13 +323,14 @@ fun QuotationPreviewScreen(
                                 Text(
                                     text = stringResource(R.string.edge_banding_meters_section),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = paperInk
                                 )
                                 Text(
                                     text = "${String.format("%.2f", cost.edgeBandingMeters)} m • $cur ${cost.edgeBandingCost.roundToInt()}",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = paperAccent
                                 )
                             }
                             cost.edgeBandingLines.forEach { ebLine ->
@@ -295,6 +341,7 @@ fun QuotationPreviewScreen(
                                     Text(
                                         text = "• ${ebLine.materialName}: ${String.format("%.2f", ebLine.linearMeters)} m @ $cur ${ebLine.ratePerMeter.roundToInt()}/m",
                                         style = MaterialTheme.typography.bodySmall,
+                                        color = paperInk,
                                         modifier = Modifier.weight(1f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -302,14 +349,14 @@ fun QuotationPreviewScreen(
                                     Text(
                                         text = "$cur ${ebLine.cost.roundToInt()}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = paperMuted
                                     )
                                 }
                             }
                         }
 
                         if (cost.hardwareLines.isNotEmpty()) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = paperBorder)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -317,13 +364,14 @@ fun QuotationPreviewScreen(
                                 Text(
                                     text = stringResource(R.string.quotation_hardware_bom_title),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = paperInk
                                 )
                                 Text(
                                     text = "$cur ${cost.hardwareTotalCost.roundToInt()}",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = paperAccent
                                 )
                             }
                             cost.hardwareLines.forEach { hw ->
@@ -334,6 +382,7 @@ fun QuotationPreviewScreen(
                                     Text(
                                         text = "• ${hw.item.name} × ${hw.item.quantity}",
                                         style = MaterialTheme.typography.bodySmall,
+                                        color = paperInk,
                                         modifier = Modifier.weight(1f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -341,7 +390,7 @@ fun QuotationPreviewScreen(
                                     Text(
                                         text = "$cur ${hw.cost.roundToInt()}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = paperMuted
                                     )
                                 }
                             }
@@ -349,11 +398,12 @@ fun QuotationPreviewScreen(
 
                         if (design.hardwareAttachments.isNotEmpty()) {
                             val partNames = remember(design.parts) { design.parts.associate { it.id to it.name } }
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = paperBorder)
                             Text(
                                 text = stringResource(R.string.quotation_panel_schedule_title, design.hardwareAttachments.size),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = paperInk
                             )
                             design.hardwareAttachments.forEach { att ->
                                 val partLabel = partNames[att.partId] ?: att.partId
@@ -361,7 +411,7 @@ fun QuotationPreviewScreen(
                                 Text(
                                     text = "• $partLabel → ${att.name} ($edgeLabel) × ${att.quantity}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = paperMuted
                                 )
                             }
                         }
@@ -370,11 +420,12 @@ fun QuotationPreviewScreen(
                             design.parts.filter { it.edgeBanding.hasAnyEdge() }
                         }
                         if (bandedParts.isNotEmpty()) {
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = paperBorder)
                             Text(
                                 text = stringResource(R.string.quotation_edge_schedule_title, bandedParts.size),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = paperInk
                             )
                             bandedParts.forEach { part ->
                                 val stripSpec = EdgeBandingCatalog.findById(part.edgeBanding.bandMaterialId)
@@ -388,7 +439,7 @@ fun QuotationPreviewScreen(
                                 Text(
                                     text = "• ${part.name}$qtyTag → ${part.edgeBanding.shortEdgesCode()} ($stripLabel) — ${String.format("%.2f", partMeters)} m",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = paperMuted
                                 )
                             }
                         }
@@ -397,6 +448,54 @@ fun QuotationPreviewScreen(
             }
 
             if (pdfType == QuotationPdfType.CLIENT) {
+                // Side-by-side Advance Paid (paper) / Balance Due (flat tinted) cards (Board 03)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = paperBg, contentColor = paperInk),
+                        border = BorderStroke(1.dp, paperBorder),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.advance_amount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = paperMuted
+                            )
+                            Text(
+                                text = "$cur ${advance.roundToInt()}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = paperInk
+                            )
+                        }
+                    }
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.balance_amount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "$cur ${balance.roundToInt()}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = advanceInput,
                     onValueChange = { advanceInput = it },
@@ -452,6 +551,8 @@ fun QuotationPreviewScreen(
                     }
                 },
                 enabled = !isGenerating,
+                shape = RoundedCornerShape(12.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()

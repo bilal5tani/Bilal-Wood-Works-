@@ -46,6 +46,7 @@ import com.bilal.woodworks.domain.model.StudioArrayAxis
 import com.bilal.woodworks.domain.model.Vector3Mm
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.ui.components.ChoolJoinAssignmentDialog
+import com.bilal.woodworks.ui.components.FullscreenSystemBarsEffect
 import com.bilal.woodworks.ui.components.HardwareJoinerySideDrawer
 import com.bilal.woodworks.ui.components.MaterialLibrarySideDrawer
 import com.bilal.woodworks.ui.components.SceneView3DViewport
@@ -87,11 +88,25 @@ fun ScratchStudioScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    var isFullScreen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf(StudioDockTab.CREATE) }
     var showWoodCreateSheet by remember { mutableStateOf(false) }
     var showToolModifierSheet by remember { mutableStateOf(false) }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
     var showViewerSettingsSheet by remember { mutableStateOf(false) }
+    var showLightingPanel by remember { mutableStateOf(false) }
+    var showWoodTexturePanel by remember { mutableStateOf(false) }
+    var showAiAssistPanel by remember { mutableStateOf(false) }
+    var showAssemblyGuide by remember { mutableStateOf(false) }
+    var assemblyStepIndex by remember(design?.id) { androidx.compose.runtime.mutableIntStateOf(0) }
+    var assemblyDisplayMode by remember(design?.id) {
+        mutableStateOf(com.bilal.woodworks.ui.components.AssemblyDisplayMode.BUILD_UP)
+    }
+    var isAssemblyAutoPlaying by remember(design?.id) { mutableStateOf(false) }
+    var pendingSnapshotBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(settings.aiAssistEnabled) {
+        if (!settings.aiAssistEnabled) showAiAssistPanel = false
+    }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showMaterialLibraryDrawer by remember { mutableStateOf(false) }
     var showHardwareDrawer by remember { mutableStateOf(false) }
@@ -102,22 +117,38 @@ fun ScratchStudioScreen(
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
     val tapeCopiedMsg = stringResource(R.string.tape_measure_copied)
 
-    BackHandler(enabled = showToolModifierSheet || showWoodCreateSheet) {
-        if (showToolModifierSheet) {
-            showToolModifierSheet = false
-        } else {
-            showWoodCreateSheet = false
+    BackHandler(enabled = isFullScreen || showToolModifierSheet || showWoodCreateSheet || showWoodTexturePanel || showLightingPanel || showAiAssistPanel || showAssemblyGuide) {
+        when {
+            showAssemblyGuide -> {
+                showAssemblyGuide = false
+                isAssemblyAutoPlaying = false
+            }
+            showAiAssistPanel -> showAiAssistPanel = false
+            showWoodTexturePanel -> showWoodTexturePanel = false
+            showLightingPanel -> showLightingPanel = false
+            showToolModifierSheet -> showToolModifierSheet = false
+            showWoodCreateSheet -> showWoodCreateSheet = false
+            else -> isFullScreen = false
         }
     }
+
+    FullscreenSystemBarsEffect(isFullScreen = isFullScreen)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.systemBars)
+            .windowInsetsPadding(
+                if (isFullScreen) {
+                    WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+                } else {
+                    WindowInsets.systemBars
+                }
+            )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Compact Top Studio Bar: Back, Title + Live Cost, Undo/Redo, Cut List, Quote PDF, Settings
+            // Compact Top Studio Bar (hidden when Fullscreen mode is active)
+            if (!isFullScreen) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 2.dp
@@ -230,6 +261,7 @@ fun ScratchStudioScreen(
                     }
                 }
             }
+            }
 
             if (uiState.isLoading || design == null) {
                 Box(
@@ -264,22 +296,44 @@ fun ScratchStudioScreen(
                 val density = LocalDensity.current
                 var bottomOverlayHeightDp by remember { mutableStateOf(296.dp) }
                 val hasAnySelection = effectiveSelectedIds.isNotEmpty()
-                val dynamicViewCubeTopPadding by animateDpAsState(
-                    targetValue = if (hasAnySelection) 120.dp else 64.dp,
-                    label = "studioViewCubeTopPad"
-                )
                 val effectiveReadoutBottomOffset = when {
                     showToolModifierSheet || showWoodCreateSheet -> bottomOverlayHeightDp + 10.dp
                     hasAnySelection -> 72.dp
                     else -> 20.dp
                 }
 
-                // Constant-size 3D Workspace Box: bottom dock & modifier sheet overlay without resizing SurfaceView
-                Box(
+                // Constant-size 3D Workspace BoxWithConstraints: detects landscape cleanly & keeps SurfaceView persistent
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
+                    val isLandscape = maxWidth > maxHeight && maxWidth >= 520.dp
+                    val dynamicViewCubeTopPadding by animateDpAsState(
+                        targetValue = if (isLandscape) 56.dp else 112.dp,
+                        label = "studioViewCubeTopPad"
+                    )
+                    val assemblySteps = remember(design) {
+                        com.bilal.woodworks.domain.calc.AssemblyGuideEngine.buildSteps(design)
+                    }
+                    val safeAssemblyStep = if (showAssemblyGuide && assemblySteps.isNotEmpty()) {
+                        assemblySteps[assemblyStepIndex.coerceIn(0, assemblySteps.lastIndex)]
+                    } else null
+                    val assemblyVisibleIds = when {
+                        safeAssemblyStep == null -> null
+                        assemblyDisplayMode == com.bilal.woodworks.ui.components.AssemblyDisplayMode.SHOW_ALL -> null
+                        assemblyDisplayMode == com.bilal.woodworks.ui.components.AssemblyDisplayMode.ISOLATE_STEP -> safeAssemblyStep.activePartIds
+                        else -> safeAssemblyStep.cumulativePartIds
+                    }
+                    val assemblyHighlightIds = if (
+                        safeAssemblyStep != null &&
+                        assemblyDisplayMode != com.bilal.woodworks.ui.components.AssemblyDisplayMode.SHOW_ALL
+                    ) {
+                        safeAssemblyStep.activePartIds
+                    } else {
+                        emptySet()
+                    }
+
                     SceneView3DViewport(
                         design = design,
                         engine = engine,
@@ -289,6 +343,8 @@ fun ScratchStudioScreen(
                         selectedCompartmentId = uiState.selectedCompartmentId,
                         doorsOpen = uiState.doorsOpen,
                         explodedFactor = uiState.explodedFactor,
+                        assemblyVisiblePartIds = assemblyVisibleIds,
+                        assemblyHighlightPartIds = assemblyHighlightIds,
                         showDimensions = uiState.showDimensions,
                         showAllPartsDimensions = uiState.showAllPartsDimensions,
                         cameraPreset = uiState.cameraPreset,
@@ -297,7 +353,11 @@ fun ScratchStudioScreen(
                             viewModel.selectPart(partId)
                         },
                         onEmptySpaceTapped = {
-                            viewModel.clearSelectionKeepTool()
+                            if (uiState.isMultiSelectMode) {
+                                viewModel.deactivateMultiSelectAndRestoreTool()
+                            } else {
+                                viewModel.clearSelectionKeepTool()
+                            }
                             showToolModifierSheet = false
                             showMaterialLibraryDrawer = false
                             showHardwareDrawer = false
@@ -305,14 +365,17 @@ fun ScratchStudioScreen(
                         onPartLongPressed = { partId ->
                             viewModel.longPressSelectPart(partId)
                         },
+                        onEmptySpaceLongPressed = {
+                            viewModel.activateMultiSelectFromEmptyLongPress()
+                            showToolModifierSheet = false
+                            showMaterialLibraryDrawer = false
+                            showHardwareDrawer = false
+                        },
                         onSnapshotReady = { trigger -> snapshotTrigger = trigger },
                         onBitmapCaptured = { bmp ->
-                            scope.launch {
-                                viewModel.savePreviewBitmap(context, bmp)
-                                snackbarHostState.showSnackbar(snapshotSavedMsg)
-                            }
+                            pendingSnapshotBitmap = bmp
                         },
-                        isFullScreen = true,
+                        isFullScreen = isFullScreen,
                         isWireframeMode = uiState.isWireframeMode,
                         isTransformGizmoMode = uiState.isTransformGizmoMode,
                         isEdgeEditMode = uiState.isEdgeEditMode,
@@ -334,6 +397,11 @@ fun ScratchStudioScreen(
                         showAxes = uiState.viewerShowAxes,
                         viewportTheme = uiState.viewerTheme,
                         lightingBrightness = uiState.viewerLightingBrightness,
+                        lightingPreset = uiState.viewerLightingPreset,
+                        shadowsEnabled = uiState.viewerShadowsEnabled,
+                        lightAzimuthDeg = uiState.viewerLightAzimuthDeg,
+                        lightElevationDeg = uiState.viewerLightElevationDeg,
+                        shadowIntensity = uiState.viewerShadowIntensity,
                         cameraSensitivity = uiState.viewerCameraSensitivity,
                         smartGuidesEnabled = uiState.viewerSmartGuidesEnabled,
                         gizmoSize = uiState.viewerGizmoSize,
@@ -346,6 +414,7 @@ fun ScratchStudioScreen(
                         viewCubeTopPadding = dynamicViewCubeTopPadding,
                         focusPartTrigger = uiState.focusPartTrigger,
                         resetCameraTrigger = uiState.resetCameraTrigger,
+                        cameraPresetTrigger = uiState.cameraPresetTrigger,
                         onMarqueeSelected = { ids, additive ->
                             viewModel.selectPartsMarquee(ids, additive)
                         },
@@ -386,10 +455,11 @@ fun ScratchStudioScreen(
                             selectedPart = selectedPart,
                             hasDoors = hasDoors,
                             hasDrawers = hasDrawers,
-                            isFullScreen = true,
-                            showFullScreenToggle = false,
-                            showFullscreenUndoRedo = false,
-                            showSettingsButton = false,
+                            isFullScreen = isFullScreen,
+                            showFullScreenToggle = true,
+                            showFullscreenUndoRedo = true,
+                            showSettingsButton = isFullScreen,
+                            isLandscapeLeftTray = isLandscape,
                             isModifierSheetOpen = showToolModifierSheet,
                             onToggleModifierSheet = {
                                 val next = !showToolModifierSheet
@@ -437,21 +507,98 @@ fun ScratchStudioScreen(
                             onToggleMaterialDrawer = {
                                 val next = !showMaterialLibraryDrawer
                                 showMaterialLibraryDrawer = next
-                                if (next) showHardwareDrawer = false
+                                if (next) {
+                                    showHardwareDrawer = false
+                                    showWoodTexturePanel = false
+                                    showLightingPanel = false
+                                    showAiAssistPanel = false
+                                    showAssemblyGuide = false
+                                    isAssemblyAutoPlaying = false
+                                }
                             },
                             isHardwareDrawerOpen = showHardwareDrawer,
                             onToggleHardwareDrawer = {
                                 val next = !showHardwareDrawer
                                 showHardwareDrawer = next
-                                if (next) showMaterialLibraryDrawer = false
+                                if (next) {
+                                    showMaterialLibraryDrawer = false
+                                    showWoodTexturePanel = false
+                                    showLightingPanel = false
+                                    showAiAssistPanel = false
+                                    showAssemblyGuide = false
+                                    isAssemblyAutoPlaying = false
+                                }
                             },
                             onZoomSelectedPart = { viewModel.requestZoomToSelectedPart() },
                             onCaptureSnapshot = { snapshotTrigger?.invoke() },
                             onExplodedChange = { viewModel.setExplodedFactor(it) },
                             onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
                             onDeleteSelection = { viewModel.deleteSelectedPart() },
-                            onToggleFullScreen = {},
+                            onToggleFullScreen = { isFullScreen = !isFullScreen },
                             onOpenViewerSettings = { showViewerSettingsSheet = true },
+                            isWoodTexturePanelOpen = showWoodTexturePanel,
+                            onToggleWoodTexturePanel = {
+                                val next = !showWoodTexturePanel
+                                showWoodTexturePanel = next
+                                if (next) {
+                                    showLightingPanel = false
+                                    showAiAssistPanel = false
+                                    showAssemblyGuide = false
+                                    isAssemblyAutoPlaying = false
+                                    showToolModifierSheet = false
+                                    showWoodCreateSheet = false
+                                    showMaterialLibraryDrawer = false
+                                    showHardwareDrawer = false
+                                }
+                            },
+                            isLightingPanelOpen = showLightingPanel,
+                            onToggleLightingPanel = {
+                                val next = !showLightingPanel
+                                showLightingPanel = next
+                                if (next) {
+                                    showWoodTexturePanel = false
+                                    showAiAssistPanel = false
+                                    showAssemblyGuide = false
+                                    isAssemblyAutoPlaying = false
+                                    showToolModifierSheet = false
+                                    showWoodCreateSheet = false
+                                    showMaterialLibraryDrawer = false
+                                    showHardwareDrawer = false
+                                }
+                            },
+                            isAssemblyGuideOpen = showAssemblyGuide,
+                            onToggleAssemblyGuide = {
+                                val next = !showAssemblyGuide
+                                showAssemblyGuide = next
+                                isAssemblyAutoPlaying = false
+                                if (next) {
+                                    assemblyStepIndex = 0
+                                    showWoodTexturePanel = false
+                                    showLightingPanel = false
+                                    showAiAssistPanel = false
+                                    showToolModifierSheet = false
+                                    showWoodCreateSheet = false
+                                    showMaterialLibraryDrawer = false
+                                    showHardwareDrawer = false
+                                }
+                            },
+                            isAiAssistOpen = showAiAssistPanel,
+                            onToggleAiAssist = if (settings.aiAssistEnabled) {
+                                {
+                                    val next = !showAiAssistPanel
+                                    showAiAssistPanel = next
+                                    if (next) {
+                                        showWoodTexturePanel = false
+                                        showLightingPanel = false
+                                        showAssemblyGuide = false
+                                        isAssemblyAutoPlaying = false
+                                        showToolModifierSheet = false
+                                        showWoodCreateSheet = false
+                                        showMaterialLibraryDrawer = false
+                                        showHardwareDrawer = false
+                                    }
+                                }
+                            } else null,
                             onUndo = { viewModel.undo() },
                             onRedo = { viewModel.redo() },
                             isAdditiveMarquee = isAdditiveMarquee,
@@ -484,13 +631,17 @@ fun ScratchStudioScreen(
                             }
                         )
 
-                        if (design.parts.isEmpty() && !showWoodCreateSheet && !showToolModifierSheet) {
+                        if (design.parts.isEmpty() && !showWoodCreateSheet && !showToolModifierSheet && !showWoodTexturePanel && !showLightingPanel && !showAiAssistPanel && !uiState.isTapeMeasureMode) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(start = 16.dp, end = 84.dp, bottom = 18.dp)
+                                    .padding(
+                                        start = if (isLandscape) 64.dp else 16.dp,
+                                        end = 84.dp,
+                                        bottom = 72.dp
+                                    )
                             ) {
                                 Text(
                                     text = stringResource(R.string.empty_scratch_hint),
@@ -519,11 +670,16 @@ fun ScratchStudioScreen(
                                 onClose = { viewModel.toggleTapeMeasureMode() },
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                                    .padding(
+                                        start = if (isLandscape) 62.dp else 12.dp,
+                                        end = 12.dp,
+                                        top = 12.dp,
+                                        bottom = 12.dp
+                                    )
                             )
                         }
 
-                        if (hasAnySelection && !showToolModifierSheet && !showWoodCreateSheet && !uiState.isTapeMeasureMode) {
+                        if (hasAnySelection && !showToolModifierSheet && !showWoodCreateSheet && !uiState.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
                             SelectionModifierUpArrowPill(
                                 selectedCount = effectiveSelectedIds.size,
                                 partName = selectedPart?.name,
@@ -531,7 +687,163 @@ fun ScratchStudioScreen(
                             )
                         }
 
-                        if (!showWoodCreateSheet && !showToolModifierSheet && !uiState.isTapeMeasureMode) {
+                        val activeWoodFinishId = remember(effectiveSelectedIds, design.parts) {
+                            val pool = if (effectiveSelectedIds.isNotEmpty()) {
+                                design.parts.filter { it.id in effectiveSelectedIds }
+                            } else {
+                                design.parts
+                            }
+                            pool.mapNotNull { it.surfaceFinishId }.distinct().singleOrNull()
+                        }
+
+                        com.bilal.woodworks.ui.components.WoodTextureSelectorPanel(
+                            visible = showWoodTexturePanel,
+                            selectedCount = effectiveSelectedIds.size,
+                            activeFinishId = activeWoodFinishId,
+                            onApplyToSelection = { spec ->
+                                viewModel.applyMaterialFinishToSelection(spec, applyLinkedCostMaterial = false)
+                            },
+                            onApplyToAll = { spec ->
+                                viewModel.applyMaterialFinishToAllParts(spec, applyLinkedCostMaterial = false)
+                            },
+                            onOpenFullLibrary = {
+                                showMaterialLibraryDrawer = true
+                            },
+                            onDismiss = { showWoodTexturePanel = false },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    start = if (isLandscape) 62.dp else 12.dp,
+                                    end = 12.dp,
+                                    top = 10.dp,
+                                    bottom = 10.dp
+                                )
+                        )
+
+                        com.bilal.woodworks.ui.components.LightingShadowFloatingPanel(
+                            visible = showLightingPanel,
+                            preset = uiState.viewerLightingPreset,
+                            brightness = uiState.viewerLightingBrightness,
+                            shadowsEnabled = uiState.viewerShadowsEnabled,
+                            azimuthDeg = uiState.viewerLightAzimuthDeg,
+                            elevationDeg = uiState.viewerLightElevationDeg,
+                            shadowIntensity = uiState.viewerShadowIntensity,
+                            onSelectPreset = { viewModel.setViewerLightingPreset(it) },
+                            onSetBrightness = { viewModel.setViewerLightingBrightness(it) },
+                            onSetShadowsEnabled = { viewModel.setViewerShadowsEnabled(it) },
+                            onSetAzimuthDeg = { viewModel.setViewerLightAzimuthDeg(it) },
+                            onSetElevationDeg = { viewModel.setViewerLightElevationDeg(it) },
+                            onSetShadowIntensity = { viewModel.setViewerShadowIntensity(it) },
+                            onReset = {
+                                viewModel.setViewerLightingPreset(com.bilal.woodworks.data.local.prefs.LightingPreset.STUDIO)
+                                viewModel.setViewerShadowsEnabled(true)
+                            },
+                            onDismiss = { showLightingPanel = false },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    start = if (isLandscape) 62.dp else 12.dp,
+                                    end = 12.dp,
+                                    top = 10.dp,
+                                    bottom = 10.dp
+                                )
+                        )
+
+                        com.bilal.woodworks.ui.components.AiEditorAssistHost(
+                            visible = showAiAssistPanel,
+                            design = design,
+                            uiState = uiState,
+                            effectiveSelectedIds = effectiveSelectedIds,
+                            ratesMap = ratesMap,
+                            currencySymbol = settings.currencySymbol,
+                            isUrdu = settings.isUrdu,
+                            responseLanguage = settings.aiResponseLanguage,
+                            responseStyle = settings.aiResponseStyle,
+                            modelPreference = settings.aiModelPreference,
+                            includeFinishInPlan = settings.aiIncludeFinishInPlan,
+                            includeJointsInPlan = settings.aiIncludeJointsInPlan,
+                            providerType = settings.aiProviderType,
+                            customBaseUrl = settings.aiCustomBaseUrl,
+                            customModelId = settings.aiCustomModelId,
+                            onApplySuggestions = { finishId, jointMap ->
+                                viewModel.applyAiSuggestions(finishId, jointMap)
+                            },
+                            onShowToast = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
+                            onDismiss = { showAiAssistPanel = false },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .imePadding()
+                                .padding(
+                                    start = if (isLandscape) 62.dp else 12.dp,
+                                    end = 12.dp,
+                                    top = 10.dp,
+                                    bottom = 10.dp
+                                )
+                        )
+
+                        com.bilal.woodworks.ui.components.AssemblyGuidePanel(
+                            visible = showAssemblyGuide,
+                            steps = assemblySteps,
+                            currentStepIndex = assemblyStepIndex,
+                            displayMode = assemblyDisplayMode,
+                            isAutoPlaying = isAssemblyAutoPlaying,
+                            explodedFactor = uiState.explodedFactor,
+                            isUrdu = settings.isUrdu,
+                            onStepChange = { assemblyStepIndex = it },
+                            onDisplayModeChange = { assemblyDisplayMode = it },
+                            onToggleAutoPlay = { isAssemblyAutoPlaying = !isAssemblyAutoPlaying },
+                            onExplodedChange = { viewModel.setExplodedFactor(it) },
+                            onDismiss = {
+                                showAssemblyGuide = false
+                                isAssemblyAutoPlaying = false
+                            },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    start = if (isLandscape) 62.dp else 12.dp,
+                                    end = 12.dp,
+                                    top = 10.dp,
+                                    bottom = 10.dp
+                                )
+                        )
+
+                        pendingSnapshotBitmap?.let { rawBmp ->
+                            com.bilal.woodworks.ui.components.SnapshotShareDialog(
+                                rawBitmap = rawBmp,
+                                design = design,
+                                activeUnit = uiState.activeUnit,
+                                shopName = settings.shopName,
+                                shopPhone = settings.shopPhone,
+                                currencySymbol = settings.currencySymbol,
+                                estimatedTotal = uiState.costBreakdown?.finalTotal,
+                                onSave = { composed ->
+                                    scope.launch {
+                                        viewModel.savePreviewBitmap(context, composed)
+                                        snackbarHostState.showSnackbar(snapshotSavedMsg)
+                                    }
+                                },
+                                onShowMessage = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                },
+                                onDismiss = { pendingSnapshotBitmap = null }
+                            )
+                        }
+
+                        if (!showWoodCreateSheet && !showToolModifierSheet && !uiState.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
+                            com.bilal.woodworks.ui.components.CameraPresetChipBar(
+                                activePreset = uiState.cameraPreset,
+                                onSelectPreset = { preset -> viewModel.setCameraPreset(preset) },
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(
+                                        start = if (isLandscape) 60.dp else 12.dp,
+                                        bottom = 14.dp,
+                                        end = 84.dp
+                                    )
+                            )
+
                             FloatingActionButton(
                                 onClick = {
                                     activeTab = StudioDockTab.CREATE
@@ -653,6 +965,12 @@ fun ScratchStudioScreen(
                                 },
                                 onApplyGrainDirectionSelection = { grain ->
                                     viewModel.setSelectionGrainDirection(grain)
+                                },
+                                onSetJointType = { partId, joint ->
+                                    viewModel.updatePartOverride(partId = partId, jointType = joint)
+                                },
+                                onApplyJointTypeSelection = { joint ->
+                                    viewModel.setSelectionJointType(joint)
                                 },
                                 onMirrorPartX = { partId ->
                                     viewModel.mirrorFreePartX(partId)
@@ -846,6 +1164,9 @@ fun ScratchStudioScreen(
                     isOpen = showMaterialLibraryDrawer,
                     selectedParts = design.parts.filter { it.id in effectiveSelectedIds },
                     totalPartsCount = design.parts.size,
+                    attachments = design.hardwareAttachments,
+                    ratesMap = ratesMap,
+                    currencySymbol = settings.currencySymbol,
                     onSelectAllParts = { viewModel.selectAllParts() },
                     onApplyFinish = { finish, syncCost ->
                         viewModel.applyMaterialFinishToSelection(finish, syncCost)
@@ -855,6 +1176,9 @@ fun ScratchStudioScreen(
                     },
                     onSetGrainDirection = { grain ->
                         viewModel.setSelectionGrainDirection(grain)
+                    },
+                    onAttachHardware = { spec, edge, qty ->
+                        viewModel.attachHardwareToSelection(spec, edge, qty)
                     },
                     onDismiss = { showMaterialLibraryDrawer = false }
                 )
@@ -933,6 +1257,11 @@ fun ScratchStudioScreen(
             onSetShowAllPartsDimensions = { viewModel.setShowAllPartsDimensions(it) },
             onSetViewportTheme = { viewModel.setViewerTheme(it) },
             onSetLightingBrightness = { viewModel.setViewerLightingBrightness(it) },
+            onSetLightingPreset = { viewModel.setViewerLightingPreset(it) },
+            onSetShadowsEnabled = { viewModel.setViewerShadowsEnabled(it) },
+            onSetLightAzimuthDeg = { viewModel.setViewerLightAzimuthDeg(it) },
+            onSetLightElevationDeg = { viewModel.setViewerLightElevationDeg(it) },
+            onSetShadowIntensity = { viewModel.setViewerShadowIntensity(it) },
             onSetCameraSensitivity = { viewModel.setViewerCameraSensitivity(it) },
             onSetSmartGuidesEnabled = { viewModel.setViewerSmartGuidesEnabled(it) },
             onSetGizmoSize = { viewModel.setViewerGizmoSize(it) },

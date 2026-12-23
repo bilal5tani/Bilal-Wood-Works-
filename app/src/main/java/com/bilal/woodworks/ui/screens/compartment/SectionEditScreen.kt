@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -15,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -102,10 +104,25 @@ fun SectionEditScreen(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            UnitSelectorRow(
-                selectedUnit = uiState.activeUnit,
-                onSelectUnit = { viewModel.setActiveUnit(it) }
-            )
+            // Inline Unit segmented pill bar matching Board 02
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Unit",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                UnitSelectorRow(
+                    selectedUnit = uiState.activeUnit,
+                    onSelectUnit = { viewModel.setActiveUnit(it) },
+                    compactPills = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             uiState.blockedReason?.let { reason ->
                 BlockedReasonBanner(
@@ -142,10 +159,12 @@ fun SectionEditScreen(
                 HorizontalDivider()
                 OutlinedButton(
                     onClick = { showConvertConfirm = true },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(26.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minHeight = 50.dp)
                         .testTag("section_convert_free_btn")
                 ) {
                     Icon(Icons.Default.DesignServices, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -192,33 +211,39 @@ private fun AlmariCompartmentEditor(
     val selectedId = uiState.selectedCompartmentId ?: spec.compartments.firstOrNull()?.id
     val selectedComp = spec.compartments.firstOrNull { it.id == selectedId }
 
-    // Front View Interactive Schematic
-    Text("Front View — Tap any Khana", style = MaterialTheme.typography.titleSmall)
+    // Front View Interactive Wireframe Schematic (matches Board 02)
+    Text(
+        "Front View — Tap any Bay",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
     Card(
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(170.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
+                    .height(186.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.background)
                     .padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 val totalInner = spec.compartments.sumOf { it.widthMm }.coerceAtLeast(1.0)
                 spec.compartments.forEach { comp ->
-                    val weight = (comp.widthMm / totalInner).toFloat().coerceAtLeast(0.1f)
+                    val weight = (comp.widthMm / totalInner).toFloat().coerceAtLeast(0.12f)
                     val isSelected = comp.id == selectedComp?.id
+                    val borderTint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                     Surface(
-                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
                         else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                        ),
-                        shape = MaterialTheme.shapes.small,
+                        border = BorderStroke(width = if (isSelected) 1.8.dp else 1.dp, color = borderTint),
+                        shape = RoundedCornerShape(6.dp),
                         modifier = Modifier
                             .weight(weight)
                             .fillMaxHeight()
@@ -232,22 +257,73 @@ private fun AlmariCompartmentEditor(
                             verticalArrangement = Arrangement.SpaceBetween,
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(comp.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                if (comp.isLocked) {
-                                    Spacer(Modifier.width(3.dp))
-                                    Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.locked_label), modifier = Modifier.size(12.dp))
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        comp.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (comp.isLocked) {
+                                        Spacer(Modifier.width(3.dp))
+                                        Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.locked_label), modifier = Modifier.size(11.dp), tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                if (comp.hasHangerRod) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.75f)
+                                            .height(2.dp)
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                                    )
+                                    Text("Hanging", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
                             }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (comp.hasHangerRod) Text("Rod", style = MaterialTheme.typography.labelSmall)
-                                Text("${comp.shelvesCount} Sh", style = MaterialTheme.typography.labelSmall)
-                                if (comp.drawersCount > 0) Text("${comp.drawersCount} Drw", style = MaterialTheme.typography.labelSmall)
+
+                            // Drawn wireframe shelf lines inside the bay
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(vertical = 4.dp),
+                                verticalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                repeat(comp.shelvesCount.coerceAtMost(5)) {
+                                    HorizontalDivider(
+                                        thickness = 1.dp,
+                                        color = borderTint.copy(alpha = 0.55f)
+                                    )
+                                }
                             }
+
+                            // Drawn wireframe drawer boxes at bottom of bay
+                            if (comp.drawersCount > 0) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    repeat(comp.drawersCount.coerceAtMost(3)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(10.dp)
+                                                .background(borderTint.copy(alpha = 0.14f), RoundedCornerShape(2.dp))
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(3.dp))
+                            }
+
                             Text(
                                 text = UnitConverter.format(comp.widthMm, uiState.activeUnit),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
                             )
                         }
                     }
@@ -315,7 +391,10 @@ private fun AlmariCompartmentEditor(
         }
 
         Card(
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -651,25 +730,31 @@ internal fun StepperRow(
     onDecrement: () -> Unit,
     onIncrement: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, style = MaterialTheme.typography.titleSmall)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(onClick = onDecrement, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
-                Icon(Icons.Default.Remove, contentDescription = "-")
-            }
-            Text(
-                text = value.toString(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 14.dp)
-            )
-            FilledTonalIconButton(onClick = onIncrement, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
-                Icon(Icons.Default.Add, contentDescription = "+")
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onDecrement, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
+                    Icon(Icons.Default.Remove, contentDescription = "-", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(
+                    text = value.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                IconButton(onClick = onIncrement, modifier = Modifier.defaultMinSize(48.dp, 48.dp)) {
+                    Icon(Icons.Default.Add, contentDescription = "+", tint = MaterialTheme.colorScheme.primary)
+                }
             }
         }
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
     }
 }
