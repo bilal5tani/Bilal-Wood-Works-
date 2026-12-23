@@ -539,51 +539,46 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
 
                     if (trayScrollState.canScrollBackward) {
                         Box(
-                            contentAlignment = Alignment.CenterStart,
                             modifier = Modifier
                                 .align(Alignment.CenterStart)
-                                .matchParentSize()
-                                .wrapContentWidth(Alignment.Start)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(34.dp)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(bottomStart = 14.dp))
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(traySurfaceColor.copy(alpha = 0.95f), Color.Transparent)
-                                        )
+                                .width(36.dp)
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(bottomStart = 14.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(traySurfaceColor.copy(alpha = 0.95f), Color.Transparent)
                                     )
-                            )
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        trayScope.launch {
-                                            trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
-                                        }
+                                )
+                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = 2.dp)
+                                .minimumInteractiveComponentSize()
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    trayScope.launch {
+                                        trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
                                     }
-                                    .testTag("tray_scroll_left_indicator")
+                                }
+                                .testTag("tray_scroll_left_indicator")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = traySurfaceColor.copy(alpha = 0.98f),
+                                shadowElevation = 2.dp,
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                modifier = Modifier.size(22.dp)
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = traySurfaceColor.copy(alpha = 0.98f),
-                                    shadowElevation = 2.dp,
-                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                                    modifier = Modifier.size(22.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Icon(
-                                            imageVector = Icons.Default.ChevronLeft,
-                                            contentDescription = stringResource(R.string.scroll_tray_left),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronLeft,
+                                        contentDescription = stringResource(R.string.scroll_tray_left),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }
@@ -591,51 +586,46 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
 
                     if (trayScrollState.canScrollForward) {
                         Box(
-                            contentAlignment = Alignment.CenterEnd,
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .matchParentSize()
-                                .wrapContentWidth(Alignment.End)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(34.dp)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(bottomEnd = 14.dp))
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(Color.Transparent, traySurfaceColor.copy(alpha = 0.95f))
-                                        )
+                                .width(36.dp)
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(bottomEnd = 14.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(Color.Transparent, traySurfaceColor.copy(alpha = 0.95f))
                                     )
-                            )
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        trayScope.launch {
-                                            trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
-                                        }
+                                )
+                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 2.dp)
+                                .minimumInteractiveComponentSize()
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    trayScope.launch {
+                                        trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
                                     }
-                                    .testTag("tray_scroll_right_indicator")
+                                }
+                                .testTag("tray_scroll_right_indicator")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = traySurfaceColor.copy(alpha = 0.98f),
+                                shadowElevation = 2.dp,
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                modifier = Modifier.size(22.dp)
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = traySurfaceColor.copy(alpha = 0.98f),
-                                    shadowElevation = 2.dp,
-                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                                    modifier = Modifier.size(22.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Icon(
-                                            imageVector = Icons.Default.ChevronRight,
-                                            contentDescription = stringResource(R.string.scroll_tray_right),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = Icons.Default.ChevronRight,
+                                        contentDescription = stringResource(R.string.scroll_tray_right),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }
@@ -698,8 +688,9 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                         BoxWithConstraints(modifier = if (fillSubTray) Modifier.fillMaxWidth() else Modifier) {
                             val rowMod = if (fillSubTray) {
                                 Modifier
-                                    .widthIn(min = maxWidth)
+                                    .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
+                                    .widthIn(min = maxWidth)
                                     .padding(horizontal = 6.dp, vertical = 3.dp)
                             } else {
                                 Modifier
