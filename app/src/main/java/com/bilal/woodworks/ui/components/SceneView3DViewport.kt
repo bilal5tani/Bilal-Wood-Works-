@@ -1,12 +1,17 @@
 package com.bilal.woodworks.ui.components
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect as AndroidRect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.Window
 import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.SurfaceView
@@ -44,7 +49,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -63,6 +71,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.ViewportTheme
+import com.bilal.woodworks.ui.theme.LocalGlassBackdropState
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.blurBitmapWithLuma
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
+import kotlin.math.roundToInt
 import com.bilal.woodworks.domain.calc.ChoolCutAxis
 import com.bilal.woodworks.domain.calc.ChoolJointType
 import com.bilal.woodworks.domain.calc.FrameChoolJoint
@@ -483,6 +501,8 @@ fun SceneView3DViewport(
     isWireframeMode: Boolean = false,
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
     defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    showJointsInViewer: Boolean = false,
+    onJointClick: (FrameChoolJoint) -> Unit = {},
     isTransformGizmoMode: Boolean = false,
     isEdgeEditMode: Boolean = false,
     isMovePartMode: Boolean = false,
@@ -2046,6 +2066,246 @@ fun SceneView3DViewport(
         }
     }
 
+    // Live frosted-glass backdrop capture for floating 3D viewer overlays.
+    // SurfaceView pixels live on a separate hardware composer layer beneath Compose, so Compose's
+    // Modifier.blur() cannot sample them directly. We capture a tiny (~144 px) PixelCopy snapshot,
+    // run a 3-pass box blur off the main thread, and publish the ImageBitmap to LocalGlassBackdropState.
+    val liveGlassStyle = LocalGlassStyle.current
+    val liveGlassBackdrop = LocalGlassBackdropState.current
+    val currentBlurRadiusDp by rememberUpdatedState(liveGlassStyle.blurRadiusDp)
+    val currentGlassEnabled by rememberUpdatedState(liveGlassStyle.enabled)
+    val liveOpenProgress by rememberUpdatedState(openProgress)
+
+    // Track logical scene changes so we immediately re-capture when geometry, materials, lighting, or theme change.
+    val backdropSceneVersion = remember(
+        design,
+        rates,
+        viewportTheme,
+        doorsOpen,
+        explodedFactor,
+        isWireframeMode,
+        shadowsEnabled,
+        lightingBrightness,
+        lightingPreset,
+        lightAzimuthDeg,
+        lightElevationDeg,
+        shadowIntensity,
+        showGrid,
+        showAxes,
+        showJointsInViewer,
+        cameraPresetTrigger,
+        resetCameraTrigger,
+        focusPartTrigger,
+        viewportSize.width,
+        viewportSize.height
+    ) { System.nanoTime() }
+    val currentBackdropSceneVersion by rememberUpdatedState(backdropSceneVersion)
+
+    // Instant blur-slider response: re-blur cached downscaled bitmap with zero PixelCopy cost.
+    LaunchedEffect(liveGlassBackdrop, liveGlassStyle.enabled, liveGlassStyle.blurRadiusDp) {
+        if (liveGlassBackdrop == null) return@LaunchedEffect
+        if (!liveGlassStyle.enabled || liveGlassStyle.blurRadiusDp <= 0.5f) {
+            liveGlassBackdrop.blurredBitmap = null
+            liveGlassBackdrop.lastBlurredRadiusDp = -1f
+            return@LaunchedEffect
+        }
+        val cachedRaw = liveGlassBackdrop.rawBitmap ?: return@LaunchedEffect
+        val blurRadiusDp = liveGlassStyle.blurRadiusDp
+        val kernelRadius = (blurRadiusDp * 0.28f).roundToInt().coerceIn(1, 14)
+        val result = withContext(Dispatchers.Default) {
+            runCatching { blurBitmapWithLuma(cachedRaw, kernelRadius) }.getOrNull()
+        }
+        if (result != null && currentGlassEnabled && currentBlurRadiusDp == blurRadiusDp) {
+            liveGlassBackdrop.lumaGrid = result.lumaGrid
+            liveGlassBackdrop.blurredBitmap = result.bitmap.asImageBitmap()
+            liveGlassBackdrop.lastBlurredRadiusDp = blurRadiusDp
+        }
+    }
+
+    // Continuous adaptive PixelCopy loop (only active when Glassmorphism + blur > 0.5 dp).
+    // Includes real-device hardening: largest valid SurfaceView selection, explicit srcRect,
+    // blank-frame detection, Window PixelCopy fallback (API 26+), stuck-copy watchdog, and
+    // blurred isometric fallback so frosted glass always works across mobile GPUs & OEM skins.
+    LaunchedEffect(liveGlassBackdrop, liveGlassStyle.enabled, liveGlassStyle.blurRadiusDp > 0.5f, rootView) {
+        if (liveGlassBackdrop == null || !liveGlassStyle.enabled || liveGlassStyle.blurRadiusDp <= 0.5f) {
+            return@LaunchedEffect
+        }
+        val mainHandler = Handler(Looper.getMainLooper())
+        val copyInFlight = AtomicBoolean(false)
+        var lastCopyStartMs = 0L
+        var lastCapturedSceneVersion = -1L
+        var lastCamX = Float.NaN
+        var lastCamY = Float.NaN
+        var lastCamZ = Float.NaN
+        var lastDist = Float.NaN
+        var lastYaw = Float.NaN
+        var lastPitch = Float.NaN
+        var lastOpen = Float.NaN
+        var lastCaptureMs = 0L
+        var needsSettleCapture = false
+        var consecutiveFailures = 0
+
+        fun publishRawAndBlur(rawBmp: Bitmap) {
+            if (!currentGlassEnabled || currentBlurRadiusDp <= 0.5f) {
+                copyInFlight.set(false)
+                return
+            }
+            val appliedBlurDp = currentBlurRadiusDp
+            val kernelRadius = (appliedBlurDp * 0.28f).roundToInt().coerceIn(1, 14)
+            liveGlassBackdrop.rawBitmap = rawBmp
+            snapScope.launch {
+                val result = withContext(Dispatchers.Default) {
+                    runCatching { blurBitmapWithLuma(rawBmp, kernelRadius) }.getOrNull()
+                }
+                if (result != null && currentGlassEnabled && currentBlurRadiusDp > 0.5f) {
+                    liveGlassBackdrop.lumaGrid = result.lumaGrid
+                    liveGlassBackdrop.blurredBitmap = result.bitmap.asImageBitmap()
+                    liveGlassBackdrop.lastBlurredRadiusDp = appliedBlurDp
+                }
+                copyInFlight.set(false)
+            }
+        }
+
+        fun publishIsometricFallback() {
+            consecutiveFailures++
+            if (liveGlassBackdrop.blurredBitmap != null && consecutiveFailures < 4) {
+                copyInFlight.set(false)
+                return
+            }
+            snapScope.launch {
+                val fallback = withContext(Dispatchers.Default) {
+                    runCatching {
+                        val iso = renderFallbackIsometricBitmap(design, rates)
+                        val scaled = Bitmap.createScaledBitmap(iso, 144, 96, true)
+                        if (scaled !== iso) iso.recycle()
+                        scaled
+                    }.getOrNull()
+                }
+                if (fallback != null && currentGlassEnabled && currentBlurRadiusDp > 0.5f) {
+                    publishRawAndBlur(fallback)
+                } else {
+                    copyInFlight.set(false)
+                }
+            }
+        }
+
+        fun tryWindowFallback(sv: SurfaceView, targetW: Int, targetH: Int) {
+            val hostWindow = findHostWindow(rootView.context)
+            if (hostWindow == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                publishIsometricFallback()
+                return
+            }
+            val loc = IntArray(2)
+            sv.getLocationInWindow(loc)
+            val winRect = AndroidRect(loc[0], loc[1], loc[0] + sv.width, loc[1] + sv.height)
+            if (winRect.width() <= 16 || winRect.height() <= 16) {
+                publishIsometricFallback()
+                return
+            }
+            val winBmp = try {
+                Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+            } catch (_: Throwable) {
+                publishIsometricFallback()
+                return
+            }
+            try {
+                PixelCopy.request(hostWindow, winRect, winBmp, { winRes ->
+                    if (winRes == PixelCopy.SUCCESS && hasVisibleContent(winBmp)) {
+                        consecutiveFailures = 0
+                        publishRawAndBlur(winBmp)
+                    } else {
+                        publishIsometricFallback()
+                    }
+                }, mainHandler)
+            } catch (_: Throwable) {
+                publishIsometricFallback()
+            }
+        }
+
+        fun requestLiveCopy() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+                if (copyInFlight.compareAndSet(false, true)) {
+                    lastCopyStartMs = System.currentTimeMillis()
+                    publishIsometricFallback()
+                }
+                return
+            }
+            if (!currentGlassEnabled || currentBlurRadiusDp <= 0.5f) return
+            val nowMs = System.currentTimeMillis()
+            // Watchdog: recover automatically if a platform callback was dropped during pause/resume
+            if (copyInFlight.get() && (nowMs - lastCopyStartMs) > 2200L) {
+                copyInFlight.set(false)
+            }
+            if (!copyInFlight.compareAndSet(false, true)) return
+            lastCopyStartMs = nowMs
+
+            val sv = findSurfaceView(rootView)
+            if (sv == null || !sv.isAttachedToWindow || sv.width <= 16 || sv.height <= 16 || sv.holder.surface?.isValid != true) {
+                publishIsometricFallback()
+                return
+            }
+            val maxSide = 144f
+            val scale = (maxSide / max(sv.width, sv.height).toFloat()).coerceAtMost(1f)
+            val targetW = (sv.width * scale).roundToInt().coerceIn(24, 160)
+            val targetH = (sv.height * scale).roundToInt().coerceIn(24, 160)
+            val copyBmp = try {
+                Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+            } catch (_: Throwable) {
+                copyInFlight.set(false)
+                return
+            }
+            val srcRect = AndroidRect(0, 0, sv.width, sv.height)
+            try {
+                PixelCopy.request(sv, srcRect, copyBmp, { result ->
+                    if (result == PixelCopy.SUCCESS && hasVisibleContent(copyBmp)) {
+                        consecutiveFailures = 0
+                        publishRawAndBlur(copyBmp)
+                    } else {
+                        // Real-device GPU fallback: retry from host Window compositor buffer
+                        tryWindowFallback(sv, targetW, targetH)
+                    }
+                }, mainHandler)
+            } catch (_: Throwable) {
+                tryWindowFallback(sv, targetW, targetH)
+            }
+        }
+
+        // Wait briefly for Filament's initial frame on screen entry
+        delay(180L)
+        while (currentGlassEnabled && currentBlurRadiusDp > 0.5f) {
+            val nowMs = System.currentTimeMillis()
+            val curSceneVer = currentBackdropSceneVersion
+            val t = cameraManipulator.target
+            val d = cameraManipulator.distance
+            val yaw = cameraManipulator.yawRad
+            val pitch = cameraManipulator.pitchRad
+            val op = liveOpenProgress
+
+            val camMoved = lastCamX != t.x || lastCamY != t.y || lastCamZ != t.z ||
+                lastDist != d || lastYaw != yaw || lastPitch != pitch ||
+                abs(lastOpen - op) > 0.002f
+            val sceneChanged = curSceneVer != lastCapturedSceneVersion
+            val heartbeatDue = liveGlassBackdrop.blurredBitmap == null || (nowMs - lastCaptureMs) > 1500L
+
+            if (sceneChanged || camMoved || needsSettleCapture || heartbeatDue) {
+                lastCapturedSceneVersion = curSceneVer
+                lastCamX = t.x
+                lastCamY = t.y
+                lastCamZ = t.z
+                lastDist = d
+                lastYaw = yaw
+                lastPitch = pitch
+                lastOpen = op
+                lastCaptureMs = nowMs
+                needsSettleCapture = sceneChanged || camMoved
+                requestLiveCopy()
+                delay(if (camMoved) 120L else if (consecutiveFailures > 0) 350L else 200L)
+            } else {
+                delay(180L)
+            }
+        }
+    }
+
     // Desktop-style Window-Edge Resize, Move & Rotate 3D target state (single item OR multi-selected group)
     val isCustomDesign = design.spec is ProductSpec.CustomSpec
     val selectedPartsList = remember(design.parts, effectiveSelectedIds) {
@@ -2346,6 +2606,9 @@ fun SceneView3DViewport(
     val currentPinnedTapeMeasurements by rememberUpdatedState(pinnedTapeMeasurements)
     val currentOnTapeMeasurePartTapped by rememberUpdatedState(onTapeMeasurePartTapped)
     val currentIsWireframeMode by rememberUpdatedState(isWireframeMode)
+    val currentShowJointsInViewer by rememberUpdatedState(showJointsInViewer)
+    val currentOnJointClick by rememberUpdatedState(onJointClick)
+    val jointHitRadiusPx = with(density) { 28.dp.toPx() }
     val currentShowDimensions by rememberUpdatedState(showDimensions)
     val currentSelectedPart by rememberUpdatedState(singleTargetForBox)
     val currentSelectedPartsList by rememberUpdatedState(selectedPartsList)
@@ -2480,7 +2743,14 @@ fun SceneView3DViewport(
             )
     ) {
         Scene(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    val rect = coords.boundsInRoot()
+                    if (liveGlassBackdrop != null && rect != liveGlassBackdrop.surfaceBoundsInRoot) {
+                        liveGlassBackdrop.surfaceBoundsInRoot = rect
+                    }
+                },
             engine = engine,
             materialLoader = materialLoader,
             environmentLoader = environmentLoader,
@@ -3738,21 +4008,96 @@ fun SceneView3DViewport(
                                 }
                             }
                         } else {
-                            val tappedId = pickPartByRay(
-                                cameraManipulator = cameraManipulator,
-                                fovDeg = currentActiveFovDeg,
-                                vpW = currentViewportSize.width.toFloat(),
-                                vpH = currentViewportSize.height.toFloat(),
-                                screenX = motionEvent.x,
-                                screenY = motionEvent.y,
-                                bindings = currentPartBindings,
-                                bvh = currentPartBvh,
-                                isOrtho = currentUseTrueOrtho2d
-                            )
-                            if (tappedId == null) {
-                                currentOnEmptySpaceTapped()
+                            val hitJointBinding = if (currentShowJointsInViewer && currentChoolBindings.isNotEmpty()) {
+                                val tapX = motionEvent.x
+                                val tapY = motionEvent.y
+                                val vpW = currentViewportSize.width.toFloat()
+                                val vpH = currentViewportSize.height.toFloat()
+                                var best: ChoolNodeBinding? = null
+                                var bestScore = Float.POSITIVE_INFINITY
+                                for (cb in currentChoolBindings) {
+                                    val cPx = projectWorldToPx(Float3(cb.worldX, cb.worldY, cb.worldZ)) ?: continue
+                                    if (cPx.x < -jointHitRadiusPx || cPx.x > vpW + jointHitRadiusPx ||
+                                        cPx.y < -jointHitRadiusPx || cPx.y > vpH + jointHitRadiusPx
+                                    ) continue
+                                    val dist = hypot(cPx.x - tapX, cPx.y - tapY)
+                                    val matchesCenter = dist <= jointHitRadiusPx
+                                    var insideBox = false
+                                    if (!matchesCenter && cb.sizeX > 0f && cb.sizeY > 0f && cb.sizeZ > 0f) {
+                                        val hx = cb.sizeX * 0.5f
+                                        val hy = cb.sizeY * 0.5f
+                                        val hz = cb.sizeZ * 0.5f
+                                        var minSx = Float.POSITIVE_INFINITY
+                                        var maxSx = Float.NEGATIVE_INFINITY
+                                        var minSy = Float.POSITIVE_INFINITY
+                                        var maxSy = Float.NEGATIVE_INFINITY
+                                        for (sySign in -1..1 step 2) {
+                                            for (szSign in -1..1 step 2) {
+                                                for (sxSign in -1..1 step 2) {
+                                                    val r = FreeDesignEngine.rotateVecByQuat(
+                                                        cb.totalQuat,
+                                                        (sxSign * hx).toDouble(),
+                                                        (sySign * hy).toDouble(),
+                                                        (szSign * hz).toDouble()
+                                                    )
+                                                    val pt = projectWorldToPx(
+                                                        Float3(
+                                                            cb.worldX + r.x.toFloat(),
+                                                            cb.worldY + r.y.toFloat(),
+                                                            cb.worldZ + r.z.toFloat()
+                                                        )
+                                                    )
+                                                    if (pt != null) {
+                                                        if (pt.x < minSx) minSx = pt.x
+                                                        if (pt.x > maxSx) maxSx = pt.x
+                                                        if (pt.y < minSy) minSy = pt.y
+                                                        if (pt.y > maxSy) maxSy = pt.y
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        val boxPad = 10f
+                                        insideBox = maxSx > minSx &&
+                                            tapX in (minSx - boxPad)..(maxSx + boxPad) &&
+                                            tapY in (minSy - boxPad)..(maxSy + boxPad)
+                                    }
+                                    if (matchesCenter || insideBox) {
+                                        val selBoost = if (
+                                            currentSelectedPartsList.any {
+                                                it.id == cb.joint.tenonPartId || it.id == cb.joint.mortisePartId
+                                            }
+                                        ) -4f else 0f
+                                        val score = dist + selBoost
+                                        if (score < bestScore) {
+                                            bestScore = score
+                                            best = cb
+                                        }
+                                    }
+                                }
+                                best
                             } else {
-                                currentOnPartTapped(tappedId)
+                                null
+                            }
+                            if (hitJointBinding != null) {
+                                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentOnJointClick(hitJointBinding.joint)
+                            } else {
+                                val tappedId = pickPartByRay(
+                                    cameraManipulator = cameraManipulator,
+                                    fovDeg = currentActiveFovDeg,
+                                    vpW = currentViewportSize.width.toFloat(),
+                                    vpH = currentViewportSize.height.toFloat(),
+                                    screenX = motionEvent.x,
+                                    screenY = motionEvent.y,
+                                    bindings = currentPartBindings,
+                                    bvh = currentPartBvh,
+                                    isOrtho = currentUseTrueOrtho2d
+                                )
+                                if (tappedId == null) {
+                                    currentOnEmptySpaceTapped()
+                                } else {
+                                    currentOnPartTapped(tappedId)
+                                }
                             }
                         }
                     }
@@ -4754,6 +5099,147 @@ fun SceneView3DViewport(
                                 topLeft = Offset(badgeX + padH, badgeY + padV)
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        // Interactive Joint Markers overlay (when Settings -> Joinery Settings -> Show joints is ON)
+        if (showJointsInViewer && choolBindings.isNotEmpty() && viewportSize.width > 10 && viewportSize.height > 10) {
+            val vpW = viewportSize.width.toFloat()
+            val vpH = viewportSize.height.toFloat()
+            val jointTick = projectedTick
+            val boxEdges = remember {
+                intArrayOf(
+                    0, 1, 1, 3, 3, 2, 2, 0,
+                    4, 5, 5, 7, 7, 6, 6, 4,
+                    0, 4, 1, 5, 2, 6, 3, 7
+                )
+            }
+            val boxFaces = remember {
+                arrayOf(
+                    intArrayOf(0, 1, 3, 2),
+                    intArrayOf(4, 5, 7, 6),
+                    intArrayOf(0, 1, 5, 4),
+                    intArrayOf(2, 3, 7, 6),
+                    intArrayOf(0, 2, 6, 4),
+                    intArrayOf(1, 3, 7, 5)
+                )
+            }
+
+            fun projectJointPt(worldPos: Float3): Offset? {
+                return try {
+                    val uv = cameraNode.worldToView(worldPos)
+                    val sx = uv.x * vpW
+                    val sy = (1f - uv.y) * vpH
+                    if (sx.isNaN() || sy.isNaN() || !sx.isFinite() || !sy.isFinite()) null else Offset(sx, sy)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                @Suppress("UNUSED_VARIABLE")
+                val tickGuard = jointTick
+                val haloBg = if (viewportTheme == ViewportTheme.DARK_STUDIO) {
+                    Color(0xD91A130D)
+                } else {
+                    Color(0xE8FFF8F0)
+                }
+                val outerStrokeW = 2.dp.toPx()
+                val boxStrokeW = 1.6.dp.toPx()
+                val selBoxStrokeW = 2.2.dp.toPx()
+
+                val ordered = choolBindings.sortedBy { cb ->
+                    val j = cb.joint
+                    if (j.tenonPartId in effectiveSelectedIds || j.mortisePartId in effectiveSelectedIds) 1 else 0
+                }
+                val drawnCenters = mutableListOf<Offset>()
+
+                ordered.forEach { cb ->
+                    val joint = cb.joint
+                    val isSelectedJoint = joint.tenonPartId in effectiveSelectedIds ||
+                        joint.mortisePartId in effectiveSelectedIds
+                    val markerColor = when {
+                        isSelectedJoint -> wirePalette.choolSelected
+                        joint.jointType == ChoolJointType.MORTISE_TENON -> wirePalette.choolMortise
+                        joint.jointType == ChoolJointType.HALF_LAP -> wirePalette.choolHalfLap
+                        joint.jointType == ChoolJointType.DOVETAIL -> wirePalette.choolDovetail
+                        else -> wirePalette.choolDado
+                    }
+
+                    // Show translucent joint wireframe box in solid mode too
+                    if (!isWireframeMode && cb.sizeX > 0f && cb.sizeY > 0f && cb.sizeZ > 0f) {
+                        val hx = cb.sizeX * 0.5f
+                        val hy = cb.sizeY * 0.5f
+                        val hz = cb.sizeZ * 0.5f
+                        val corners = arrayOfNulls<Offset>(8)
+                        var idx = 0
+                        for (sySign in -1..1 step 2) {
+                            for (szSign in -1..1 step 2) {
+                                for (sxSign in -1..1 step 2) {
+                                    val r = FreeDesignEngine.rotateVecByQuat(
+                                        cb.totalQuat,
+                                        (sxSign * hx).toDouble(),
+                                        (sySign * hy).toDouble(),
+                                        (szSign * hz).toDouble()
+                                    )
+                                    corners[idx++] = projectJointPt(
+                                        Float3(
+                                            cb.worldX + r.x.toFloat(),
+                                            cb.worldY + r.y.toFloat(),
+                                            cb.worldZ + r.z.toFloat()
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        val fPath = androidx.compose.ui.graphics.Path()
+                        val fillTint = markerColor.copy(alpha = if (isSelectedJoint) 0.24f else 0.14f)
+                        boxFaces.forEach { face ->
+                            val p0 = corners[face[0]] ?: return@forEach
+                            val p1 = corners[face[1]] ?: return@forEach
+                            val p2 = corners[face[2]] ?: return@forEach
+                            val p3 = corners[face[3]] ?: return@forEach
+                            fPath.reset()
+                            fPath.moveTo(p0.x, p0.y)
+                            fPath.lineTo(p1.x, p1.y)
+                            fPath.lineTo(p2.x, p2.y)
+                            fPath.lineTo(p3.x, p3.y)
+                            fPath.close()
+                            drawPath(path = fPath, color = fillTint)
+                        }
+                        var ei = 0
+                        val edgeColor = markerColor.copy(alpha = if (isSelectedJoint) 0.96f else 0.80f)
+                        val sw = if (isSelectedJoint) selBoxStrokeW else boxStrokeW
+                        while (ei < boxEdges.size) {
+                            val a = corners[boxEdges[ei]]
+                            val b = corners[boxEdges[ei + 1]]
+                            if (a != null && b != null) {
+                                drawLine(color = edgeColor, start = a, end = b, strokeWidth = sw)
+                            }
+                            ei += 2
+                        }
+                    }
+
+                    // Draw crisp tappable joint dot/ring handle at center
+                    val centerPx = projectJointPt(Float3(cb.worldX, cb.worldY, cb.worldZ))
+                    if (centerPx != null &&
+                        centerPx.x in 12f..(vpW - 12f) &&
+                        centerPx.y in 12f..(vpH - 12f) &&
+                        (isSelectedJoint || drawnCenters.none { hypot(it.x - centerPx.x, it.y - centerPx.y) < 10.dp.toPx() })
+                    ) {
+                        drawnCenters += centerPx
+                        val outerR = if (isSelectedJoint) 11.5.dp.toPx() else 9.dp.toPx()
+                        val innerR = if (isSelectedJoint) 5.dp.toPx() else 4.dp.toPx()
+                        drawCircle(color = haloBg, radius = outerR, center = centerPx)
+                        drawCircle(
+                            color = markerColor,
+                            radius = outerR,
+                            center = centerPx,
+                            style = Stroke(width = outerStrokeW)
+                        )
+                        drawCircle(color = markerColor, radius = innerR, center = centerPx)
                     }
                 }
             }
@@ -6264,13 +6750,61 @@ private fun resolveBoxDimensionsM(part: WoodPart): Triple<Float, Float, Float> {
 }
 
 private fun findSurfaceView(view: View): SurfaceView? {
-    if (view is SurfaceView) return view
-    if (view is ViewGroup) {
-        for (i in 0 until view.childCount) {
-            findSurfaceView(view.getChildAt(i))?.let { return it }
+    var best: SurfaceView? = null
+    var bestArea = 0L
+    fun walk(v: View) {
+        if (v is SurfaceView) {
+            val valid = v.isAttachedToWindow && v.isShown && v.width > 16 && v.height > 16 &&
+                v.holder.surface?.isValid == true
+            val area = v.width.toLong() * v.height.toLong()
+            if (valid && area > bestArea) {
+                best = v
+                bestArea = area
+            }
+        }
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                walk(v.getChildAt(i))
+            }
         }
     }
+    walk(view)
+    return best
+}
+
+private fun findHostWindow(context: Context): Window? {
+    var ctx: Context? = context
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx.window
+        ctx = ctx.baseContext
+    }
     return null
+}
+
+/**
+ * Checks a 5×5 sample grid to catch real-device GPU drivers that report PixelCopy.SUCCESS
+ * while returning an empty transparent or solid-black uninitialized buffer.
+ */
+private fun hasVisibleContent(bmp: Bitmap): Boolean {
+    val w = bmp.width
+    val h = bmp.height
+    if (w < 4 || h < 4) return false
+    var opaqueSamples = 0
+    var nonBlackSamples = 0
+    for (gy in 0 until 5) {
+        val y = ((gy + 0.5f) * h / 5f).toInt().coerceIn(0, h - 1)
+        for (gx in 0 until 5) {
+            val x = ((gx + 0.5f) * w / 5f).toInt().coerceIn(0, w - 1)
+            val c = bmp.getPixel(x, y)
+            val a = (c ushr 24) and 0xFF
+            val r = (c ushr 16) and 0xFF
+            val g = (c ushr 8) and 0xFF
+            val b = c and 0xFF
+            if (a > 24) opaqueSamples++
+            if (r > 4 || g > 4 || b > 4) nonBlackSamples++
+        }
+    }
+    return opaqueSamples >= 12 && nonBlackSamples >= 4
 }
 
 private fun renderFallbackIsometricBitmap(

@@ -1,5 +1,10 @@
 package com.bilal.woodworks.ui.components
 
+import androidx.compose.ui.graphics.Color
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassLiveBackdrop
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -93,14 +98,16 @@ fun ViewerModifierBottomSheet(
         else -> stringResource(R.string.modifier_overall_dims)
     }
 
+    val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        tonalElevation = 8.dp,
-        shadowElevation = 10.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+        color = Color.Transparent,
+        shape = sheetShape,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = null,
         modifier = modifier
             .fillMaxWidth()
+            .glassLiveBackdrop(shape = sheetShape, variant = GlassVariant.SHEET)
             .testTag("viewer_modifier_bottom_sheet")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

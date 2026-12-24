@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.*
 import com.bilal.woodworks.data.local.prefs.AppSettings
+import androidx.compose.ui.graphics.Color
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassAmbientBackground
 import com.bilal.woodworks.ui.viewmodel.MainViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -51,8 +54,10 @@ fun ClientsOrdersScreen(
 ) {
     var showAddClient by remember { mutableStateOf(false) }
     var pendingDeleteClient by remember { mutableStateOf<ClientEntity?>(null) }
+    val glass = LocalGlassStyle.current
 
     Scaffold(
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.statusBars,
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -61,8 +66,8 @@ fun ClientsOrdersScreen(
                 text = { Text(stringResource(R.string.add_client), fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(14.dp),
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+                shape = RoundedCornerShape(22.dp),
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 0.dp),
                 modifier = Modifier.testTag("add_client_fab")
             )
         }
@@ -71,38 +76,64 @@ fun ClientsOrdersScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background)
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Text(
-                text = stringResource(R.string.clients_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.clients_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                if (clients.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "${clients.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
 
             if (clients.isEmpty()) {
                 Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+                    border = glass.borderStroke(1.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.PeopleOutline, contentDescription = null, modifier = Modifier.size(40.dp))
-                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(18.dp))
+                        ) {
+                            Icon(Icons.Default.PeopleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                        }
                         Text(stringResource(R.string.empty_clients), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 84.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
                     items(clients, key = { it.id }) { client ->
                         val clientOrders = orders.filter { it.clientId == client.id }
@@ -120,9 +151,9 @@ fun ClientsOrdersScreen(
                         val balance = (quotedTotal - paidTotal).coerceAtLeast(0.0)
 
                         Card(
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+                            border = glass.borderStroke(1.dp),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -135,20 +166,20 @@ fun ClientsOrdersScreen(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(48.dp)
                                         .background(
                                             MaterialTheme.colorScheme.primaryContainer,
-                                            RoundedCornerShape(12.dp)
+                                            RoundedCornerShape(16.dp)
                                         )
                                 ) {
-                                    Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 }
                                 Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
                                         client.name,
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -159,17 +190,17 @@ fun ClientsOrdersScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Spacer(Modifier.height(2.dp))
+                                    Spacer(Modifier.height(1.dp))
                                     val showDue = balance > 0.5
-                                    val badgeBg = if (showDue) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-                                    val badgeFg = if (showDue) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    val badgeBg = if (showDue) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
+                                    val badgeFg = if (showDue) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
                                     val badgeText = when {
                                         showDue -> "Due: $currencySymbol ${balance.roundToInt()}"
                                         quotedTotal > 0.5 -> "Paid"
                                         else -> "No quotes yet"
                                     }
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = RoundedCornerShape(50),
                                         color = badgeBg
                                     ) {
                                         Text(
@@ -177,7 +208,7 @@ fun ClientsOrdersScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = badgeFg,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -207,6 +238,7 @@ fun ClientsOrdersScreen(
         var address by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddClient = false },
+            containerColor = glass.dialogColor,
             title = { Text(stringResource(R.string.add_client)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -230,6 +262,7 @@ fun ClientsOrdersScreen(
     pendingDeleteClient?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDeleteClient = null },
+            containerColor = glass.dialogColor,
             title = { Text(stringResource(R.string.delete_client_title)) },
             text = { Text(stringResource(R.string.delete_client_message, target.name)) },
             confirmButton = {
@@ -275,10 +308,17 @@ fun ClientDetailScreen(
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
+    val glass = LocalGlassStyle.current
 
     Scaffold(
+        modifier = Modifier.glassAmbientBackground(),
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = glass.barColor,
+                    scrolledContainerColor = glass.barColor
+                ),
                 title = { Text(client?.name ?: "Client") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -306,16 +346,15 @@ fun ClientDetailScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background),
+                .padding(innerPadding),
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+                    border = glass.borderStroke(1.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -352,9 +391,9 @@ fun ClientDetailScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+                        border = glass.borderStroke(1.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -373,8 +412,8 @@ fun ClientDetailScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer
                                 ) {
                                     Text(
                                         text = statusLabel,
@@ -425,9 +464,9 @@ fun ClientDetailScreen(
                                     Triple("Due", "$cur ${balance.roundToInt()}", if (balance > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                                 ).forEach { (label, amount, tint) ->
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = glass.subtleColor,
+                                        border = glass.borderStroke(1.dp, subtle = true),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Column(
@@ -435,7 +474,7 @@ fun ClientDetailScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
                                             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(amount, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(amount, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -444,7 +483,7 @@ fun ClientDetailScreen(
                             orderDesigns.forEach { d ->
                                 OutlinedButton(
                                     onClick = { onOpenDesign(d.id) },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp)
@@ -452,8 +491,8 @@ fun ClientDetailScreen(
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(32.dp)
-                                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                                            .size(34.dp)
+                                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(11.dp))
                                     ) {
                                         Icon(
                                             Icons.Default.ViewInAr,
@@ -517,9 +556,9 @@ fun ClientDetailScreen(
                     // Payment History card (matches Board 04)
                     if (orderPayments.isNotEmpty()) {
                         Card(
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+                            border = glass.borderStroke(1.dp),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                         ) {
                             Column(
@@ -535,7 +574,7 @@ fun ClientDetailScreen(
                                     if (idx > 0) {
                                         HorizontalDivider(
                                             thickness = 1.dp,
-                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                                            color = glass.dividerColor
                                         )
                                     }
                                     val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(payment.paidAt))
@@ -592,6 +631,7 @@ fun ClientDetailScreen(
 
         AlertDialog(
             onDismissRequest = { showAddOrder = false },
+            containerColor = glass.dialogColor,
             title = { Text(stringResource(R.string.add_order)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -640,6 +680,7 @@ fun ClientDetailScreen(
 
         AlertDialog(
             onDismissRequest = { paymentOrderTarget = null },
+            containerColor = glass.dialogColor,
             title = { Text(stringResource(R.string.add_payment)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -83,6 +83,52 @@ class WoodCraftRepository(
         settingsStore.setDefaultJoineryTemplate(template)
     }
 
+    suspend fun setShowJointsInViewer(show: Boolean) {
+        settingsStore.setShowJointsInViewer(show)
+    }
+
+    suspend fun setGlassmorphismEnabled(enabled: Boolean) {
+        settingsStore.setGlassmorphismEnabled(enabled)
+    }
+
+    suspend fun setGlassOpacity(opacity: Float) {
+        settingsStore.setGlassOpacity(opacity)
+    }
+
+    suspend fun setGlassBlurRadiusDp(radiusDp: Float) {
+        settingsStore.setGlassBlurRadiusDp(radiusDp)
+    }
+
+    suspend fun setGlassTintPreset(preset: com.bilal.woodworks.ui.theme.GlassTintPreset) {
+        settingsStore.setGlassTintPreset(preset)
+    }
+
+    suspend fun setGlassBorderEnabled(enabled: Boolean) {
+        settingsStore.setGlassBorderEnabled(enabled)
+    }
+
+    suspend fun setGlassShadowEnabled(enabled: Boolean) {
+        settingsStore.setGlassShadowEnabled(enabled)
+    }
+
+    suspend fun applyGlassPreset(
+        enabled: Boolean = true,
+        opacity: Float,
+        blurRadiusDp: Float,
+        tintPreset: com.bilal.woodworks.ui.theme.GlassTintPreset? = null,
+        borderEnabled: Boolean = true,
+        shadowEnabled: Boolean = true
+    ) {
+        settingsStore.applyGlassPreset(
+            enabled = enabled,
+            opacity = opacity,
+            blurRadiusDp = blurRadiusDp,
+            tintPreset = tintPreset,
+            borderEnabled = borderEnabled,
+            shadowEnabled = shadowEnabled
+        )
+    }
+
     suspend fun updateViewerSettings(
         showGrid: Boolean? = null,
         gridSpacingMm: Int? = null,

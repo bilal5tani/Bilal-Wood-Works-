@@ -79,12 +79,60 @@ class MainViewModel(
         viewModelScope.launch { settingsStore.setDefaultUnit(unit) }
     }
 
+    fun setGlassmorphismEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setGlassmorphismEnabled(enabled) }
+    }
+
+    fun setGlassOpacity(opacity: Float) {
+        viewModelScope.launch { settingsStore.setGlassOpacity(opacity) }
+    }
+
+    fun setGlassBlurRadiusDp(radiusDp: Float) {
+        viewModelScope.launch { settingsStore.setGlassBlurRadiusDp(radiusDp) }
+    }
+
+    fun setGlassTintPreset(preset: com.bilal.woodworks.ui.theme.GlassTintPreset) {
+        viewModelScope.launch { settingsStore.setGlassTintPreset(preset) }
+    }
+
+    fun setGlassBorderEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setGlassBorderEnabled(enabled) }
+    }
+
+    fun setGlassShadowEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setGlassShadowEnabled(enabled) }
+    }
+
+    fun applyGlassPreset(
+        enabled: Boolean = true,
+        opacity: Float,
+        blurRadiusDp: Float,
+        tintPreset: com.bilal.woodworks.ui.theme.GlassTintPreset? = null,
+        borderEnabled: Boolean = true,
+        shadowEnabled: Boolean = true
+    ) {
+        viewModelScope.launch {
+            settingsStore.applyGlassPreset(
+                enabled = enabled,
+                opacity = opacity,
+                blurRadiusDp = blurRadiusDp,
+                tintPreset = tintPreset,
+                borderEnabled = borderEnabled,
+                shadowEnabled = shadowEnabled
+            )
+        }
+    }
+
     fun setJoineryConnectMode(mode: JoineryConnectMode) {
         viewModelScope.launch { settingsStore.setJoineryConnectMode(mode) }
     }
 
     fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
         viewModelScope.launch { settingsStore.setDefaultJoineryTemplate(template) }
+    }
+
+    fun setShowJointsInViewer(show: Boolean) {
+        viewModelScope.launch { settingsStore.setShowJointsInViewer(show) }
     }
 
     fun updateAiSettings(
@@ -398,6 +446,13 @@ data class EditorUiState(
     val tapeStepMm: Double = 25.4,
     val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
     val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    val showJointsInViewer: Boolean = false,
+    val glassmorphismEnabled: Boolean = true,
+    val glassOpacity: Float = com.bilal.woodworks.ui.theme.DEFAULT_GLASS_OPACITY,
+    val glassBlurRadiusDp: Float = com.bilal.woodworks.ui.theme.DEFAULT_GLASS_BLUR_DP,
+    val glassTintPreset: com.bilal.woodworks.ui.theme.GlassTintPreset = com.bilal.woodworks.ui.theme.GlassTintPreset.WARM_CREAM,
+    val glassBorderEnabled: Boolean = true,
+    val glassShadowEnabled: Boolean = true,
     val pendingChoolAttachPair: TouchJoinCandidate? = null
 )
 
@@ -464,7 +519,14 @@ class EditorViewModel(
                 gizmoRotationSensitivity = st.viewerGizmoRotationSensitivity,
                 gizmoScalingSensitivity = st.viewerGizmoScalingSensitivity,
                 joineryConnectMode = st.joineryConnectMode,
-                defaultJoineryTemplate = st.defaultJoineryTemplate
+                defaultJoineryTemplate = st.defaultJoineryTemplate,
+                showJointsInViewer = st.showJointsInViewer,
+                glassmorphismEnabled = st.glassmorphismEnabled,
+                glassOpacity = st.glassOpacity,
+                glassBlurRadiusDp = st.glassBlurRadiusDp,
+                glassTintPreset = st.glassTintPreset,
+                glassBorderEnabled = st.glassBorderEnabled,
+                glassShadowEnabled = st.glassShadowEnabled
             )
         }.stateIn(
             scope = viewModelScope,
@@ -521,6 +583,13 @@ class EditorViewModel(
                         viewerGizmoScalingSensitivity = s.viewerGizmoScalingSensitivity,
                         joineryConnectMode = s.joineryConnectMode,
                         defaultJoineryTemplate = s.defaultJoineryTemplate,
+                        showJointsInViewer = s.showJointsInViewer,
+                        glassmorphismEnabled = s.glassmorphismEnabled,
+                        glassOpacity = s.glassOpacity,
+                        glassBlurRadiusDp = s.glassBlurRadiusDp,
+                        glassTintPreset = s.glassTintPreset,
+                        glassBorderEnabled = s.glassBorderEnabled,
+                        glassShadowEnabled = s.glassShadowEnabled,
                         pendingChoolAttachPair = if (s.joineryConnectMode == JoineryConnectMode.AUTO_SMART) null else it.pendingChoolAttachPair
                     )
                 }
@@ -1719,6 +1788,41 @@ class EditorViewModel(
         viewModelScope.launch { repository.setDefaultJoineryTemplate(template) }
     }
 
+    fun setShowJointsInViewer(show: Boolean) {
+        _state.update { it.copy(showJointsInViewer = show) }
+        viewModelScope.launch { repository.setShowJointsInViewer(show) }
+    }
+
+    fun setGlassmorphismEnabled(enabled: Boolean) {
+        _state.update { it.copy(glassmorphismEnabled = enabled) }
+        viewModelScope.launch { repository.setGlassmorphismEnabled(enabled) }
+    }
+
+    fun setGlassOpacity(opacity: Float) {
+        _state.update { it.copy(glassOpacity = opacity) }
+        viewModelScope.launch { repository.setGlassOpacity(opacity) }
+    }
+
+    fun setGlassBlurRadiusDp(radiusDp: Float) {
+        _state.update { it.copy(glassBlurRadiusDp = radiusDp) }
+        viewModelScope.launch { repository.setGlassBlurRadiusDp(radiusDp) }
+    }
+
+    fun setGlassTintPreset(preset: com.bilal.woodworks.ui.theme.GlassTintPreset) {
+        _state.update { it.copy(glassTintPreset = preset) }
+        viewModelScope.launch { repository.setGlassTintPreset(preset) }
+    }
+
+    fun setGlassBorderEnabled(enabled: Boolean) {
+        _state.update { it.copy(glassBorderEnabled = enabled) }
+        viewModelScope.launch { repository.setGlassBorderEnabled(enabled) }
+    }
+
+    fun setGlassShadowEnabled(enabled: Boolean) {
+        _state.update { it.copy(glassShadowEnabled = enabled) }
+        viewModelScope.launch { repository.setGlassShadowEnabled(enabled) }
+    }
+
     fun toggleChoolPeek() {
         _state.update {
             it.copy(explodedFactor = if (it.explodedFactor < 0.05f) 0.22f else 0f)
@@ -1809,6 +1913,34 @@ class EditorViewModel(
 
     fun openChoolAttachPromptForCandidate(candidate: TouchJoinCandidate) {
         _state.update { it.copy(pendingChoolAttachPair = candidate) }
+    }
+
+    fun openChoolSetupForJoint(joint: FrameChoolJoint) {
+        val current = _state.value.design ?: return
+        val partA = current.parts.firstOrNull { it.id == joint.tenonPartId } ?: return
+        val partB = current.parts.firstOrNull { it.id == joint.mortisePartId } ?: return
+        val canonKey = FrameJoineryEngine.canonicalPairKey(partA.id, partB.id)
+        val existing = current.choolJointAssignments.firstOrNull {
+            FrameJoineryEngine.canonicalPairKey(it.tenonPartId, it.mortisePartId) == canonKey
+        }
+        val involvesSolidWood = partA.materialCategory == MaterialCategory.SOLID_WOOD ||
+            partB.materialCategory == MaterialCategory.SOLID_WOOD
+        val candidate = TouchJoinCandidate(
+            partA = partA,
+            partB = partB,
+            suggestedTenonPartId = joint.tenonPartId,
+            suggestedMortisePartId = joint.mortisePartId,
+            existingAssignment = existing,
+            contactAxis = joint.cutAxis,
+            involvesSolidWood = involvesSolidWood
+        )
+        _state.update {
+            it.copy(
+                selectedPartId = joint.tenonPartId,
+                selectedPartIds = setOf(joint.tenonPartId, joint.mortisePartId),
+                pendingChoolAttachPair = candidate
+            )
+        }
     }
 
     private fun maybePromptAttachChool(updatedDesign: DesignModel, focusPartId: String) {

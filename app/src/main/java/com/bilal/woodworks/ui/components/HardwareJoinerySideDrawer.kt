@@ -1,5 +1,8 @@
 package com.bilal.woodworks.ui.components
 
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.glassLiveBackdrop
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -58,6 +61,7 @@ import com.bilal.woodworks.domain.model.HardwareJoineryCatalog
 import com.bilal.woodworks.domain.model.HardwareVisualStyle
 import com.bilal.woodworks.domain.model.PartHardwareAttachment
 import com.bilal.woodworks.domain.model.WoodPart
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import kotlin.math.roundToInt
 
 /**
@@ -128,14 +132,16 @@ fun BoxScope.HardwareJoinerySideDrawer(
             .widthIn(min = 272.dp, max = 324.dp)
             .fillMaxWidth(0.80f)
     ) {
+        val drawerShape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-            shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
-            tonalElevation = 8.dp,
-            shadowElevation = 16.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            color = Color.Transparent,
+            shape = drawerShape,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = null,
             modifier = Modifier
                 .fillMaxSize()
+                .glassLiveBackdrop(shape = drawerShape, variant = GlassVariant.DRAWER)
                 .testTag("hardware_catalog_side_drawer")
         ) {
             Column(

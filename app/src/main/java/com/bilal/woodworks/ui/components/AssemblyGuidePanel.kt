@@ -1,5 +1,9 @@
 package com.bilal.woodworks.ui.components
 
+import androidx.compose.ui.graphics.Color
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.glassLiveBackdrop
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.calc.AssemblyStep
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -83,14 +88,16 @@ fun AssemblyGuidePanel(
         exit = fadeOut() + slideOutVertically { it / 2 },
         modifier = modifier
     ) {
+        val panelShape = RoundedCornerShape(20.dp)
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-            tonalElevation = 6.dp,
-            shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            shape = panelShape,
+            color = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = null,
             modifier = Modifier
                 .fillMaxWidth()
+                .glassLiveBackdrop(shape = panelShape, variant = GlassVariant.SHEET)
                 .testTag("assembly_guide_panel")
         ) {
             if (steps.isEmpty()) {
@@ -163,12 +170,9 @@ fun AssemblyGuidePanel(
                         }
                     }
 
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                    ExpressiveWavyLinearProgress(
+                        progress = progress,
+                        modifier = Modifier.fillMaxWidth()
                     )
 
                     Spacer(Modifier.height(8.dp))

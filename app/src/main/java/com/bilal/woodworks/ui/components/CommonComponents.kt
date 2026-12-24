@@ -54,51 +54,34 @@ fun UnitSelectorRow(
     modifier: Modifier = Modifier,
     compactPills: Boolean = false
 ) {
-    val units = listOf(
-        Triple(UnitSystem.FEET_INCHES_SUTAR, if (compactPills) R.string.unit_pill_ft else R.string.unit_ft_in_sutar, "unit_chip_ft_in_sutar"),
-        Triple(UnitSystem.INCHES_SUTAR, if (compactPills) R.string.unit_pill_in else R.string.unit_in_sutar, "unit_chip_in_sutar"),
-        Triple(UnitSystem.MM, if (compactPills) R.string.unit_pill_mm else R.string.unit_mm, "unit_chip_mm"),
-        Triple(UnitSystem.CM, if (compactPills) R.string.unit_pill_cm else R.string.unit_cm, "unit_chip_cm")
+    val segments = listOf(
+        ExpressiveSegment(
+            value = UnitSystem.FEET_INCHES_SUTAR,
+            label = stringResource(if (compactPills) R.string.unit_pill_ft else R.string.unit_ft_in_sutar),
+            testTag = "unit_chip_ft_in_sutar"
+        ),
+        ExpressiveSegment(
+            value = UnitSystem.INCHES_SUTAR,
+            label = stringResource(if (compactPills) R.string.unit_pill_in else R.string.unit_in_sutar),
+            testTag = "unit_chip_in_sutar"
+        ),
+        ExpressiveSegment(
+            value = UnitSystem.MM,
+            label = stringResource(if (compactPills) R.string.unit_pill_mm else R.string.unit_mm),
+            testTag = "unit_chip_mm"
+        ),
+        ExpressiveSegment(
+            value = UnitSystem.CM,
+            label = stringResource(if (compactPills) R.string.unit_pill_cm else R.string.unit_cm),
+            testTag = "unit_chip_cm"
+        )
     )
-    Row(
+    ExpressiveConnectedButtonGroup(
+        items = segments,
+        selectedValue = selectedUnit,
+        onSelect = onSelectUnit,
         modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        units.forEach { (unit, labelRes, tag) ->
-            val selected = selectedUnit == unit
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 42.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
-                    )
-                    .clickable { onSelectUnit(unit) }
-                    .padding(horizontal = 4.dp, vertical = 6.dp)
-                    .testTag(tag)
-            ) {
-                Text(
-                    text = stringResource(labelRes),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
+    )
 }
 
 private fun textFieldAtEnd(text: String): TextFieldValue =
@@ -419,7 +402,7 @@ private fun UnitSegmentStepperCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         color = containerColor,
         border = BorderStroke(if (isScrubbing || isFocused) 1.5.dp else 1.dp, borderColor),
         modifier = modifier
@@ -547,7 +530,7 @@ private fun UnitSegmentStepperCard(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(bottomStart = 12.dp))
+                        .clip(RoundedCornerShape(bottomStart = 18.dp))
                         .clickable(enabled = enabled) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onStep(-1)
@@ -573,7 +556,7 @@ private fun UnitSegmentStepperCard(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(bottomEnd = 12.dp))
+                        .clip(RoundedCornerShape(bottomEnd = 18.dp))
                         .clickable(enabled = enabled) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onStep(1)
@@ -625,7 +608,7 @@ private fun UnitSingleStepperBar(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         color = containerColor,
         border = BorderStroke(if (isScrubbing || isFocused) 1.5.dp else 1.dp, borderColor),
         modifier = modifier.fillMaxWidth()
@@ -638,7 +621,7 @@ private fun UnitSingleStepperBar(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
+                    .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
                     .clickable(enabled = enabled) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onStep(-1)
@@ -771,7 +754,7 @@ private fun UnitSingleStepperBar(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp))
+                    .clip(RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp))
                     .clickable(enabled = enabled) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onStep(1)

@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -25,8 +26,10 @@ import com.bilal.woodworks.data.local.db.OrderEntity
 import com.bilal.woodworks.domain.model.CustomStarterMode
 import com.bilal.woodworks.domain.model.ProductType
 import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.components.ExpressiveMorphButton
 import com.bilal.woodworks.ui.components.UnitDimensionInput
 import com.bilal.woodworks.ui.components.UnitSelectorRow
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -59,6 +62,7 @@ fun NewDesignScreen(
     var thicknessMm by remember { mutableDoubleStateOf(19.0) }
     var selectedOrderId by remember { mutableStateOf(preselectedOrderId) }
     var orderMenuExpanded by remember { mutableStateOf(false) }
+    val glass = LocalGlassStyle.current
 
     fun applyTemplateDefaults(type: ProductType) {
         selectedType = type
@@ -109,17 +113,34 @@ fun NewDesignScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = stringResource(R.string.new_design_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.new_design_title),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    text = "11",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+        }
 
         // Phase 1 & Phase 2 Active Templates
         ProductTemplateCard(
@@ -234,6 +255,11 @@ fun NewDesignScreen(
             onValueChange = { title = it },
             label = { Text(stringResource(R.string.design_name_label)) },
             singleLine = true,
+            shape = RoundedCornerShape(20.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = glass.cardColor,
+                unfocusedContainerColor = glass.subtleColor
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("new_design_title_input")
@@ -246,7 +272,7 @@ fun NewDesignScreen(
                 val linkedClient = clients.firstOrNull { it.id == linkedOrder?.clientId }
                 OutlinedButton(
                     onClick = { orderMenuExpanded = true },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(50),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -263,7 +289,8 @@ fun NewDesignScreen(
                 }
                 DropdownMenu(
                     expanded = orderMenuExpanded,
-                    onDismissRequest = { orderMenuExpanded = false }
+                    onDismissRequest = { orderMenuExpanded = false },
+                    containerColor = glass.dropdownColor
                 ) {
                     DropdownMenuItem(
                         text = { Text("None") },
@@ -371,7 +398,7 @@ fun NewDesignScreen(
             }
         }
 
-        Button(
+        ExpressiveMorphButton(
             onClick = {
                 onCreateDesign(
                     selectedType,
@@ -384,18 +411,17 @@ fun NewDesignScreen(
                     customStarterMode
                 )
             },
-            shape = RoundedCornerShape(26.dp),
-            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 52.dp)
+                .defaultMinSize(minHeight = 54.dp)
                 .testTag("create_design_button")
         ) {
             Icon(Icons.Default.ViewInAr, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(
                 stringResource(R.string.create_and_open_3d),
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -414,17 +440,17 @@ private fun ProductTemplateCard(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val glass = LocalGlassStyle.current
     Card(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.surface
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (glass.enabled) 0.85f else 1f) else glass.cardColor
         ),
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-        ),
+        border = if (selected) {
+            glass.accentBorderStroke(MaterialTheme.colorScheme.primary, 1.5.dp)
+        } else {
+            glass.borderStroke(1.dp)
+        },
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -432,18 +458,35 @@ private fun ProductTemplateCard(
             .testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                icon,
-                contentDescription = title,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp)
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
+                    )
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = title,
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Text(
                     text = desc,
                     style = MaterialTheme.typography.bodySmall,
@@ -455,14 +498,14 @@ private fun ProductTemplateCard(
             if (badge != null) {
                 Spacer(Modifier.width(8.dp))
                 Surface(
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(50),
+                    border = glass.accentBorderStroke(MaterialTheme.colorScheme.primary, 1.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
@@ -485,7 +528,7 @@ private fun ProductTemplateCard(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }

@@ -41,9 +41,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -58,6 +60,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -73,6 +76,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.ViewportTheme
+import com.bilal.woodworks.ui.components.ExpressiveMotion
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassSurface
 
 private const val ANIM_DURATION_MS = 200
 
@@ -92,12 +99,10 @@ fun SettingsSearchBar(
             .fillMaxWidth()
             .padding(horizontal = ViewerSettingsDimens.sidePadding)
             .height(ViewerSettingsDimens.searchHeight)
-            .clip(RoundedCornerShape(ViewerSettingsDimens.searchRadius))
-            .background(ViewerSettingsColors.surface)
-            .border(
-                width = ViewerSettingsDimens.borderWidth,
-                color = ViewerSettingsColors.border,
-                shape = RoundedCornerShape(ViewerSettingsDimens.searchRadius)
+            .glassSurface(
+                shape = RoundedCornerShape(ViewerSettingsDimens.searchRadius),
+                variant = GlassVariant.CARD,
+                borderWidth = ViewerSettingsDimens.borderWidth
             )
             .padding(start = ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid),
         verticalAlignment = Alignment.CenterVertically
@@ -426,54 +431,104 @@ fun SettingsSection(
         animationSpec = tween(ANIM_DURATION_MS),
         label = "section_chevron"
     )
-    Column(modifier = modifier.fillMaxWidth()) {
+    val glass = LocalGlassStyle.current
+    val sectionShape = RoundedCornerShape(24.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .then(
+                if (glass.enabled) {
+                    Modifier.glassSurface(
+                        shape = sectionShape,
+                        variant = GlassVariant.CARD,
+                        borderWidth = ViewerSettingsDimens.borderWidth
+                    )
+                } else {
+                    Modifier
+                        .clip(sectionShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(
+                            width = ViewerSettingsDimens.borderWidth,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            shape = sectionShape
+                        )
+                }
+            )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = ViewerSettingsDimens.rowMinHeight)
+                .defaultMinSize(minHeight = 60.dp)
                 .clickable(onClick = onToggleExpand)
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
                 .padding(
-                    horizontal = ViewerSettingsDimens.sidePadding,
-                    vertical = ViewerSettingsDimens.grid
+                    horizontal = 14.dp,
+                    vertical = 10.dp
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = ViewerSettingsColors.accent,
-                modifier = Modifier.size(ViewerSettingsDimens.iconSize)
-            )
-            Spacer(Modifier.width(ViewerSettingsDimens.grid + ViewerSettingsDimens.halfGrid))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        if (expanded) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+                    )
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(ViewerSettingsDimens.iconSize)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Text(
                 text = title,
                 color = ViewerSettingsColors.textPrimary,
                 fontSize = ViewerSettingsDimens.titleSize,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             if (!expanded && summary.isNotBlank()) {
-                Spacer(Modifier.width(ViewerSettingsDimens.grid))
-                Text(
-                    text = summary,
-                    color = ViewerSettingsColors.textValue,
-                    fontSize = ViewerSettingsDimens.subtitleSize,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                ) {
+                    Text(
+                        text = summary,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontSize = ViewerSettingsDimens.captionSize,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            ) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = ViewerSettingsColors.textPrimary,
+                    modifier = Modifier
+                        .size(ViewerSettingsDimens.chevronSize)
+                        .rotate(chevronRotation)
                 )
             }
-            Spacer(Modifier.width(ViewerSettingsDimens.halfGrid))
-            Icon(
-                imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = null,
-                tint = ViewerSettingsColors.textSecondary,
-                modifier = Modifier
-                    .size(ViewerSettingsDimens.chevronSize)
-                    .rotate(chevronRotation)
-            )
         }
 
         AnimatedVisibility(
@@ -482,20 +537,17 @@ fun SettingsSection(
             exit = shrinkVertically(animationSpec = tween(ANIM_DURATION_MS)) + fadeOut(tween(ANIM_DURATION_MS))
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
                 content = content
             )
         }
-
-        HorizontalDivider(
-            thickness = ViewerSettingsDimens.dividerThickness,
-            color = ViewerSettingsColors.divider
-        )
     }
 }
 
 /**
- * Custom flat switch: ON = orange track (#E8A33D), OFF = #3A2F23 track, 48dp touch area.
+ * Material 3 Expressive-style pill switch with check icon badge inside the active thumb.
  */
 @Composable
 private fun FlatSwitch(
@@ -504,9 +556,14 @@ private fun FlatSwitch(
     modifier: Modifier = Modifier
 ) {
     val trackColor by animateColorAsState(
-        targetValue = if (checked) ViewerSettingsColors.accent else ViewerSettingsColors.switchOff,
-        animationSpec = tween(ANIM_DURATION_MS),
+        targetValue = if (checked) ViewerSettingsColors.accent else MaterialTheme.colorScheme.surfaceContainerHighest,
+        animationSpec = ExpressiveMotion.effectsSpring(),
         label = "switch_track"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) ViewerSettingsColors.accent else MaterialTheme.colorScheme.outline,
+        animationSpec = ExpressiveMotion.effectsSpring(),
+        label = "switch_border"
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) {
@@ -514,8 +571,13 @@ private fun FlatSwitch(
         } else {
             ViewerSettingsDimens.switchThumbPadding
         },
-        animationSpec = tween(ANIM_DURATION_MS),
+        animationSpec = ExpressiveMotion.effectsSpring(),
         label = "switch_thumb"
+    )
+    val thumbSize by animateDpAsState(
+        targetValue = if (checked) ViewerSettingsDimens.switchThumbSize else 18.dp,
+        animationSpec = ExpressiveMotion.effectsSpring(),
+        label = "switch_thumb_size"
     )
     Box(
         contentAlignment = Alignment.CenterStart,
@@ -525,6 +587,7 @@ private fun FlatSwitch(
             .height(ViewerSettingsDimens.switchHeight)
             .clip(CircleShape)
             .background(trackColor)
+            .border(width = if (checked) 0.dp else 1.5.dp, color = borderColor, shape = CircleShape)
             .clickable(
                 role = Role.Switch,
                 interactionSource = remember { MutableInteractionSource() },
@@ -533,15 +596,25 @@ private fun FlatSwitch(
             )
     ) {
         Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .offset(x = thumbOffset)
-                .size(ViewerSettingsDimens.switchThumbSize)
+                .offset(x = thumbOffset.coerceAtLeast(0.dp) + if (checked) 0.dp else 2.dp)
+                .size(thumbSize.coerceAtLeast(16.dp))
                 .clip(CircleShape)
                 .background(
                     if (checked) ViewerSettingsColors.switchThumb
-                    else ViewerSettingsColors.switchThumbOff
+                    else MaterialTheme.colorScheme.outline
                 )
-        )
+        ) {
+            if (checked) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = ViewerSettingsColors.accent,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
     }
 }
 
@@ -665,14 +738,21 @@ fun SettingsValueRow(
                 }
             }
             Spacer(Modifier.width(ViewerSettingsDimens.grid))
-            Text(
-                text = valueText,
-                color = ViewerSettingsColors.textValue,
-                fontSize = ViewerSettingsDimens.valueSize,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+            ) {
+                Text(
+                    text = valueText,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontSize = ViewerSettingsDimens.captionSize,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(Modifier.width(4.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
@@ -833,16 +913,18 @@ fun <T> SettingsSegmented(
                         else Modifier
                     )
             ) {
+                val segBg by animateColorAsState(
+                    targetValue = if (isSelected) ViewerSettingsColors.accent else Color.Transparent,
+                    animationSpec = ExpressiveMotion.effectsSpring(),
+                    label = "seg_bg"
+                )
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(ViewerSettingsDimens.segmentedHeight)
                         .clip(RoundedCornerShape(ViewerSettingsDimens.segmentedInnerRadius))
-                        .background(
-                            if (isSelected) ViewerSettingsColors.accent
-                            else Color.Transparent
-                        )
+                        .background(segBg)
                         .padding(horizontal = ViewerSettingsDimens.halfGrid)
                 ) {
                     Text(
@@ -853,7 +935,7 @@ fun <T> SettingsSegmented(
                             else -> ViewerSettingsColors.textValue
                         },
                         fontSize = ViewerSettingsDimens.valueSize,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -968,11 +1050,12 @@ fun <T> PickerBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val glass = LocalGlassStyle.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ViewerSettingsColors.surface,
-        scrimColor = ViewerSettingsColors.scrim,
+        containerColor = glass.sheetColor,
+        scrimColor = glass.scrimColor,
         shape = RoundedCornerShape(
             topStart = ViewerSettingsDimens.sheetTopRadius,
             topEnd = ViewerSettingsDimens.sheetTopRadius
@@ -1012,43 +1095,52 @@ fun <T> PickerBottomSheet(
             )
             options.forEachIndexed { idx, (value, label) ->
                 val isSelected = value == selected
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = ViewerSettingsDimens.rowMinHeight)
+                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+                            else Color.Transparent
+                        )
                         .clickable {
                             onSelect(value)
                             onDismiss()
                         }
-                        .padding(
-                            horizontal = ViewerSettingsDimens.sidePadding,
-                            vertical = ViewerSettingsDimens.grid
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) ViewerSettingsColors.accent else ViewerSettingsColors.textPrimary,
-                        fontSize = ViewerSettingsDimens.titleSize,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (isSelected) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = ViewerSettingsColors.accent,
-                            modifier = Modifier.size(ViewerSettingsDimens.smallIconSize)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 52.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else ViewerSettingsColors.textPrimary,
+                            fontSize = ViewerSettingsDimens.titleSize,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (isSelected) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(ViewerSettingsColors.accent)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = ViewerSettingsColors.onAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
-                }
-                if (idx < options.lastIndex) {
-                    HorizontalDivider(
-                        thickness = ViewerSettingsDimens.dividerThickness,
-                        color = ViewerSettingsColors.divider,
-                        modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
-                    )
                 }
             }
         }

@@ -81,7 +81,7 @@ fun SimpleCarpenterCreateTab(
                     FilledTonalButton(
                         onClick = { onAddEvenShelves(count) },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(50),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("carpenter_shelves_$count")
@@ -95,8 +95,8 @@ fun SimpleCarpenterCreateTab(
             studioPresetTools.forEach { presetTool ->
                 OutlinedButton(
                     onClick = { onAddPreset(presetTool.preset) },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("carpenter_preset_${presetTool.preset.name.lowercase()}")
@@ -139,7 +139,7 @@ fun SimpleCarpenterCreateTab(
                 Surface(
                     onClick = { onOpenCutDialog(tool.primitive) },
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .widthIn(min = 140.dp)
@@ -249,7 +249,7 @@ fun SimpleCarpenterJoinTab(
                 OutlinedButton(
                     onClick = { joinTargetMenuOpen = true },
                     enabled = !selectedPart.isLocked,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -297,7 +297,7 @@ fun SimpleCarpenterJoinTab(
                     onClick = { viewModel.joinFreePartToAnchor(selectedPart.id, joinTargetId, side) },
                     enabled = !selectedPart.isLocked,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("carpenter_join_${side.name.lowercase()}")

@@ -28,6 +28,9 @@ import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.model.FinishType
 import com.bilal.woodworks.domain.model.LabourMode
+import androidx.compose.ui.graphics.Color
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassAmbientBackground
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import kotlinx.coroutines.launch
@@ -48,11 +51,18 @@ fun MaterialCostScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val quoteSavedMsg = stringResource(R.string.quotation_saved_msg)
+    val glass = LocalGlassStyle.current
 
     Scaffold(
+        modifier = Modifier.glassAmbientBackground(),
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = glass.barColor,
+                    scrolledContainerColor = glass.barColor
+                ),
                 title = { Text(stringResource(R.string.material_cost_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -76,14 +86,13 @@ fun MaterialCostScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(rememberScrollState())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (cost.missingRateNames.isNotEmpty()) {
                 Card(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -430,33 +439,33 @@ fun MaterialCostScreen(
 
             // Breakdown Summary Card
             Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+                border = glass.borderStroke(1.dp),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(stringResource(R.string.subtotal_label), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("$cur ${cost.baseSubtotal.roundToInt()}", fontWeight = FontWeight.Medium)
+                        Text("$cur ${cost.baseSubtotal.roundToInt()}", fontWeight = FontWeight.SemiBold)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${stringResource(R.string.profit_percent)} (${cost.profitPercent.roundToInt()}%)", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("$cur ${cost.profitAmount.roundToInt()}", fontWeight = FontWeight.Medium)
+                        Text("$cur ${cost.profitAmount.roundToInt()}", fontWeight = FontWeight.SemiBold)
                     }
                     if (cost.discountAmount > 0) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(stringResource(R.string.discount_amount), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("- $cur ${cost.discountAmount.roundToInt()}", fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error)
+                            Text("- $cur ${cost.discountAmount.roundToInt()}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
             }
 
-            // Bold Filled Grand Total Banner (Board 03)
+            // Bold Filled Grand Total Banner
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.fillMaxWidth()
@@ -528,17 +537,18 @@ fun MaterialCostScreen(
                         snackbarHostState.showSnackbar(quoteSavedMsg)
                     }
                 },
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 50.dp)
+                    .defaultMinSize(minHeight = 52.dp)
                     .testTag("save_quotation_snapshot_btn")
             ) {
                 Icon(Icons.Default.BookmarkAdded, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     stringResource(R.string.save_quotation_snapshot),
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -550,16 +560,17 @@ fun MaterialCostScreen(
 
 @Composable
 private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val glass = LocalGlassStyle.current
     Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(8.dp))
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(10.dp))
             content()
         }
     }
@@ -573,6 +584,7 @@ private fun NumericCostField(
     modifier: Modifier = Modifier
 ) {
     var text by remember(value) { mutableStateOf(formatCostDecimal(value)) }
+    val glass = LocalGlassStyle.current
     OutlinedTextField(
         value = text,
         onValueChange = {
@@ -582,6 +594,10 @@ private fun NumericCostField(
         label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = glass.cardColor,
+            unfocusedContainerColor = glass.subtleColor
+        ),
         modifier = modifier
     )
 }

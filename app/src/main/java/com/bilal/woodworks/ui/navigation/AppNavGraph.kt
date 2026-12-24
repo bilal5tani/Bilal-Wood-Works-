@@ -1,12 +1,58 @@
 package com.bilal.woodworks.ui.navigation
 
+import com.bilal.woodworks.ui.components.ExpressiveIconBounce
+import com.bilal.woodworks.ui.components.ExpressiveMotion
+
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.bilal.woodworks.ui.theme.GlassBlurredBackdrop
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassAmbientBackground
+import com.bilal.woodworks.ui.theme.glassSurface
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.People
@@ -40,6 +86,7 @@ import com.bilal.woodworks.ui.screens.materialcost.MaterialCostScreen
 import com.bilal.woodworks.ui.screens.newdesign.NewDesignScreen
 import com.bilal.woodworks.ui.screens.photodesign.PhotoDesignScreen
 import com.bilal.woodworks.domain.model.ProductType
+import com.bilal.woodworks.ui.screens.quotation.PendingQuotesScreen
 import com.bilal.woodworks.ui.screens.quotation.QuotationPreviewScreen
 import com.bilal.woodworks.ui.screens.rates.RatesScreen
 import com.bilal.woodworks.ui.screens.settings.SettingsScreen
@@ -84,70 +131,41 @@ fun AppNavGraph(
             dest.hasRoute<AppRoute.SettingsRates>()
     } ?: true
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    val glass = LocalGlassStyle.current
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (showBottomBar) {
+            GlassBlurredBackdrop()
+        }
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            modifier = if (showBottomBar) Modifier.fillMaxSize() else Modifier.fillMaxSize().glassAmbientBackground(),
         bottomBar = {
             if (showBottomBar) {
-                Column {
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                    )
-                    NavigationBar(
-                        windowInsets = WindowInsets.navigationBars,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                    NavigationBarItem(
-                        selected = currentDest?.hasRoute<AppRoute.Home>() == true,
-                        onClick = {
-                            navController.navigate(AppRoute.Home) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                        label = { Text(stringResource(R.string.nav_home)) }
-                    )
-                    NavigationBarItem(
-                        selected = currentDest?.hasRoute<AppRoute.NewDesign>() == true,
-                        onClick = {
-                            navController.navigate(AppRoute.NewDesign()) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(Icons.Default.AddBox, contentDescription = null) },
-                        label = { Text(stringResource(R.string.nav_new_design)) }
-                    )
-                    NavigationBarItem(
-                        selected = currentDest?.hasRoute<AppRoute.ClientsOrders>() == true,
-                        onClick = {
-                            navController.navigate(AppRoute.ClientsOrders) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(Icons.Default.People, contentDescription = null) },
-                        label = { Text(stringResource(R.string.nav_clients)) }
-                    )
-                    NavigationBarItem(
-                        selected = currentDest?.hasRoute<AppRoute.Rates>() == true,
-                        onClick = {
-                            navController.navigate(AppRoute.Rates) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(Icons.Default.Payments, contentDescription = null) },
-                        label = { Text(stringResource(R.string.nav_settings)) }
-                    )
+                val isHome = currentDest?.hasRoute<AppRoute.Home>() == true
+                val isNew = currentDest?.hasRoute<AppRoute.NewDesign>() == true
+                val isClients = currentDest?.hasRoute<AppRoute.ClientsOrders>() == true
+                val isRates = currentDest?.hasRoute<AppRoute.Rates>() == true
+
+                val navigateTopLevel: (AppRoute) -> Unit = { route ->
+                    navController.navigate(route) {
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
                     }
                 }
+
+                ExpressiveFloatingBottomDock(
+                    glassEnabled = glass.enabled,
+                    isHome = isHome,
+                    isNew = isNew,
+                    isClients = isClients,
+                    isRates = isRates,
+                    onHomeClick = { navigateTopLevel(AppRoute.Home) },
+                    onClientsClick = { navigateTopLevel(AppRoute.ClientsOrders) },
+                    onRatesClick = { navigateTopLevel(AppRoute.Rates) },
+                    onNewDesignClick = { navigateTopLevel(AppRoute.NewDesign()) }
+                )
             }
         }
     ) { innerPadding ->
@@ -186,7 +204,8 @@ fun AppNavGraph(
                     onDeleteDesign = { mainViewModel.deleteDesign(it) },
                     onRenameDesign = { id, newName -> mainViewModel.renameDesign(id, newName) },
                     onOpenClients = { navController.navigate(AppRoute.ClientsOrders) },
-                    onOpenSettings = { navController.navigate(AppRoute.SettingsRates) }
+                    onOpenSettings = { navController.navigate(AppRoute.SettingsRates) },
+                    onOpenPendingQuotes = { navController.navigate(AppRoute.PendingQuotes) }
                 )
             }
 
@@ -357,12 +376,45 @@ fun AppNavGraph(
                 )
             }
 
-            composable<AppRoute.QuotationPreview> {
+            composable<AppRoute.QuotationPreview> { backEntry ->
+                val route: AppRoute.QuotationPreview = backEntry.toRoute()
+                LaunchedEffect(route.designId) {
+                    if (editorUiState.designEntity?.id != route.designId && !editorUiState.isLoading) {
+                        editorViewModel.loadDesign(route.designId)
+                    }
+                }
                 QuotationPreviewScreen(
                     uiState = editorUiState,
                     settings = settings,
                     viewModel = editorViewModel,
                     onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable<AppRoute.PendingQuotes> {
+                PendingQuotesScreen(
+                    quotations = quotations,
+                    designs = designs,
+                    orders = orders,
+                    clients = clients,
+                    currencySymbol = settings.currencySymbol,
+                    onBack = { navController.popBackStack() },
+                    onOpenQuoteForDesign = { designId ->
+                        editorViewModel.loadDesign(designId)
+                        navController.navigate(AppRoute.QuotationPreview(designId))
+                    },
+                    onOpenDesign3D = { designId ->
+                        editorViewModel.loadDesign(designId)
+                        val entity = designs.firstOrNull { it.id == designId }
+                        val isStudio = entity?.designJson?.contains("\"isScratchStudio\":true") == true
+                        if (isStudio) {
+                            navController.navigate(AppRoute.ScratchStudio(designId))
+                        } else {
+                            navController.navigate(AppRoute.Editor3D(designId))
+                        }
+                    },
+                    onOpenClient = { clientId -> navController.navigate(AppRoute.ClientDetail(clientId)) },
+                    onStartNewDesign = { navController.navigate(AppRoute.NewDesign()) }
                 )
             }
 
@@ -416,4 +468,222 @@ fun AppNavGraph(
             }
         }
     }
+    }
 }
+
+@Composable
+private fun ExpressiveFloatingBottomDock(
+    glassEnabled: Boolean,
+    isHome: Boolean,
+    isNew: Boolean,
+    isClients: Boolean,
+    isRates: Boolean,
+    onHomeClick: () -> Unit,
+    onClientsClick: () -> Unit,
+    onRatesClick: () -> Unit,
+    onNewDesignClick: () -> Unit
+) {
+    val dockShape = RoundedCornerShape(34.dp)
+    val dockModifier = if (glassEnabled) {
+        Modifier
+            .glassSurface(
+                shape = dockShape,
+                variant = GlassVariant.BAR,
+                borderWidth = 1.dp
+            )
+    } else {
+        Modifier
+            .shadow(elevation = 8.dp, shape = dockShape, clip = false)
+            .clip(dockShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                shape = dockShape
+            )
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = dockModifier
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ExpressiveDockTab(
+                label = stringResource(R.string.nav_home),
+                icon = Icons.Default.Home,
+                selected = isHome,
+                onClick = onHomeClick,
+                testTag = "nav_tab_home"
+            )
+            ExpressiveDockTab(
+                label = stringResource(R.string.nav_clients),
+                icon = Icons.Default.People,
+                selected = isClients,
+                onClick = onClientsClick,
+                testTag = "nav_tab_clients"
+            )
+            ExpressiveDockTab(
+                label = stringResource(R.string.nav_settings),
+                icon = Icons.Default.Payments,
+                selected = isRates,
+                onClick = onRatesClick,
+                testTag = "nav_tab_rates"
+            )
+        }
+
+        ExpressiveDockFab(
+            selected = isNew,
+            contentDescription = stringResource(R.string.nav_new_design),
+            onClick = onNewDesignClick,
+            testTag = "nav_fab_new_design"
+        )
+    }
+}
+
+@Composable
+private fun ExpressiveDockTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = ExpressiveMotion.effectsSpring(),
+        label = "dock_tab_bg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = ExpressiveMotion.effectsSpring(),
+        label = "dock_tab_fg"
+    )
+    val horizontalPadding by animateDpAsState(
+        targetValue = if (selected) 16.dp else 0.dp,
+        animationSpec = ExpressiveMotion.effectsSpring(),
+        label = "dock_tab_pad"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 50.dp, minHeight = 48.dp)
+            .height(48.dp)
+            .clip(RoundedCornerShape(50))
+            .background(bgColor)
+            .clickable(
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .padding(horizontal = horizontalPadding.coerceAtLeast(0.dp))
+            .testTag(testTag)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            ExpressiveIconBounce(selected = selected) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = if (selected) null else label,
+                    tint = contentColor,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            AnimatedVisibility(
+                visible = selected,
+                enter = expandHorizontally(animationSpec = ExpressiveMotion.spatialSpring()) + fadeIn(animationSpec = ExpressiveMotion.effectsSpring()),
+                exit = shrinkHorizontally(animationSpec = ExpressiveMotion.effectsSpring()) + fadeOut(animationSpec = ExpressiveMotion.effectsSpring())
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = contentColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpressiveDockFab(
+    selected: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cornerRadius by animateDpAsState(
+        targetValue = when {
+            pressed -> 14.dp
+            selected -> 28.dp
+            else -> 20.dp
+        },
+        animationSpec = ExpressiveMotion.spatialSpring(),
+        label = "dock_fab_corner"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = ExpressiveMotion.spatialSpring(),
+        label = "dock_fab_scale"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
+        animationSpec = ExpressiveMotion.effectsSpring(),
+        label = "dock_fab_bg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary,
+        animationSpec = ExpressiveMotion.effectsSpring(),
+        label = "dock_fab_fg"
+    )
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(cornerRadius),
+        color = containerColor,
+        shadowElevation = 6.dp,
+        border = if (selected) {
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
+        modifier = Modifier
+            .size(58.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .testTag(testTag)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            ExpressiveIconBounce(selected = selected) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = contentDescription,
+                    tint = contentColor,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+    }
+}
+

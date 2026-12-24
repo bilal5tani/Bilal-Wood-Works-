@@ -14,6 +14,13 @@ import com.bilal.woodworks.domain.calc.GizmoToolMode
 import com.bilal.woodworks.domain.model.JoineryConnectMode
 import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.theme.DEFAULT_GLASS_BLUR_DP
+import com.bilal.woodworks.ui.theme.DEFAULT_GLASS_OPACITY
+import com.bilal.woodworks.ui.theme.GlassTintPreset
+import com.bilal.woodworks.ui.theme.MAX_GLASS_BLUR_DP
+import com.bilal.woodworks.ui.theme.MAX_GLASS_OPACITY
+import com.bilal.woodworks.ui.theme.MIN_GLASS_BLUR_DP
+import com.bilal.woodworks.ui.theme.MIN_GLASS_OPACITY
 import com.bilal.woodworks.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -129,6 +136,7 @@ data class AppSettings(
     val viewerGizmoScalingSensitivity: Float = 1.0f,
     val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
     val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    val showJointsInViewer: Boolean = false,
     val aiAssistEnabled: Boolean = true,
     val aiResponseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO,
     val aiResponseStyle: AiResponseStyle = AiResponseStyle.BALANCED,
@@ -137,7 +145,13 @@ data class AppSettings(
     val aiIncludeJointsInPlan: Boolean = true,
     val aiProviderType: AiProviderType = AiProviderType.FIREBASE_DEFAULT,
     val aiCustomBaseUrl: String = "",
-    val aiCustomModelId: String = ""
+    val aiCustomModelId: String = "",
+    val glassmorphismEnabled: Boolean = true,
+    val glassOpacity: Float = DEFAULT_GLASS_OPACITY,
+    val glassBlurRadiusDp: Float = DEFAULT_GLASS_BLUR_DP,
+    val glassTintPreset: GlassTintPreset = GlassTintPreset.WARM_CREAM,
+    val glassBorderEnabled: Boolean = true,
+    val glassShadowEnabled: Boolean = true
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -173,6 +187,7 @@ class SettingsDataStore(private val context: Context) {
         val VIEWER_GIZMO_SCALE_SENS = floatPreferencesKey("viewer_gizmo_scaling_sensitivity")
         val JOINERY_CONNECT_MODE = stringPreferencesKey("joinery_connect_mode")
         val DEFAULT_JOINERY_TEMPLATE = stringPreferencesKey("default_joinery_template")
+        val SHOW_JOINTS_IN_VIEWER = booleanPreferencesKey("show_joints_in_viewer")
         val AI_ASSIST_ENABLED = booleanPreferencesKey("ai_assist_enabled")
         val AI_RESPONSE_LANGUAGE = stringPreferencesKey("ai_response_language")
         val AI_RESPONSE_STYLE = stringPreferencesKey("ai_response_style")
@@ -182,6 +197,12 @@ class SettingsDataStore(private val context: Context) {
         val AI_PROVIDER_TYPE = stringPreferencesKey("ai_provider_type")
         val AI_CUSTOM_BASE_URL = stringPreferencesKey("ai_custom_base_url")
         val AI_CUSTOM_MODEL_ID = stringPreferencesKey("ai_custom_model_id")
+        val GLASSMORPHISM_ENABLED = booleanPreferencesKey("glassmorphism_enabled")
+        val GLASS_OPACITY = floatPreferencesKey("glass_opacity")
+        val GLASS_BLUR_RADIUS_DP = floatPreferencesKey("glass_blur_radius_dp")
+        val GLASS_TINT_PRESET = stringPreferencesKey("glass_tint_preset")
+        val GLASS_BORDER_ENABLED = booleanPreferencesKey("glass_border_enabled")
+        val GLASS_SHADOW_ENABLED = booleanPreferencesKey("glass_shadow_enabled")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -230,6 +251,7 @@ class SettingsDataStore(private val context: Context) {
             defaultJoineryTemplate = prefs[Keys.DEFAULT_JOINERY_TEMPLATE]?.let {
                 runCatching { JoineryPresetTemplate.valueOf(it) }.getOrNull()
             } ?: JoineryPresetTemplate.AUTO_SMART,
+            showJointsInViewer = prefs[Keys.SHOW_JOINTS_IN_VIEWER] ?: false,
             aiAssistEnabled = prefs[Keys.AI_ASSIST_ENABLED] ?: true,
             aiResponseLanguage = prefs[Keys.AI_RESPONSE_LANGUAGE]?.let {
                 runCatching { AiResponseLanguage.valueOf(it) }.getOrNull()
@@ -246,7 +268,15 @@ class SettingsDataStore(private val context: Context) {
                 runCatching { AiProviderType.valueOf(it) }.getOrNull()
             } ?: AiProviderType.FIREBASE_DEFAULT,
             aiCustomBaseUrl = prefs[Keys.AI_CUSTOM_BASE_URL] ?: "",
-            aiCustomModelId = prefs[Keys.AI_CUSTOM_MODEL_ID] ?: ""
+            aiCustomModelId = prefs[Keys.AI_CUSTOM_MODEL_ID] ?: "",
+            glassmorphismEnabled = prefs[Keys.GLASSMORPHISM_ENABLED] ?: true,
+            glassOpacity = (prefs[Keys.GLASS_OPACITY] ?: DEFAULT_GLASS_OPACITY).coerceIn(MIN_GLASS_OPACITY, MAX_GLASS_OPACITY),
+            glassBlurRadiusDp = (prefs[Keys.GLASS_BLUR_RADIUS_DP] ?: DEFAULT_GLASS_BLUR_DP).coerceIn(MIN_GLASS_BLUR_DP, MAX_GLASS_BLUR_DP),
+            glassTintPreset = prefs[Keys.GLASS_TINT_PRESET]?.let {
+                runCatching { GlassTintPreset.valueOf(it) }.getOrNull()
+            } ?: GlassTintPreset.WARM_CREAM,
+            glassBorderEnabled = prefs[Keys.GLASS_BORDER_ENABLED] ?: true,
+            glassShadowEnabled = prefs[Keys.GLASS_SHADOW_ENABLED] ?: true
         )
     }
 
@@ -262,6 +292,48 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setDefaultUnit(unit: UnitSystem) {
         context.dataStore.edit { it[Keys.DEFAULT_UNIT] = unit.name }
+    }
+
+    suspend fun setGlassmorphismEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.GLASSMORPHISM_ENABLED] = enabled }
+    }
+
+    suspend fun setGlassOpacity(opacity: Float) {
+        context.dataStore.edit { it[Keys.GLASS_OPACITY] = opacity.coerceIn(MIN_GLASS_OPACITY, MAX_GLASS_OPACITY) }
+    }
+
+    suspend fun setGlassBlurRadiusDp(radiusDp: Float) {
+        context.dataStore.edit { it[Keys.GLASS_BLUR_RADIUS_DP] = radiusDp.coerceIn(MIN_GLASS_BLUR_DP, MAX_GLASS_BLUR_DP) }
+    }
+
+    suspend fun setGlassTintPreset(preset: GlassTintPreset) {
+        context.dataStore.edit { it[Keys.GLASS_TINT_PRESET] = preset.name }
+    }
+
+    suspend fun setGlassBorderEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.GLASS_BORDER_ENABLED] = enabled }
+    }
+
+    suspend fun setGlassShadowEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.GLASS_SHADOW_ENABLED] = enabled }
+    }
+
+    suspend fun applyGlassPreset(
+        enabled: Boolean = true,
+        opacity: Float,
+        blurRadiusDp: Float,
+        tintPreset: GlassTintPreset? = null,
+        borderEnabled: Boolean = true,
+        shadowEnabled: Boolean = true
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.GLASSMORPHISM_ENABLED] = enabled
+            prefs[Keys.GLASS_OPACITY] = opacity.coerceIn(MIN_GLASS_OPACITY, MAX_GLASS_OPACITY)
+            prefs[Keys.GLASS_BLUR_RADIUS_DP] = blurRadiusDp.coerceIn(MIN_GLASS_BLUR_DP, MAX_GLASS_BLUR_DP)
+            if (tintPreset != null) prefs[Keys.GLASS_TINT_PRESET] = tintPreset.name
+            prefs[Keys.GLASS_BORDER_ENABLED] = borderEnabled
+            prefs[Keys.GLASS_SHADOW_ENABLED] = shadowEnabled
+        }
     }
 
     suspend fun updateViewerSettings(
@@ -314,6 +386,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
         context.dataStore.edit { it[Keys.DEFAULT_JOINERY_TEMPLATE] = template.name }
+    }
+
+    suspend fun setShowJointsInViewer(show: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_JOINTS_IN_VIEWER] = show }
     }
 
     suspend fun updateAiSettings(
@@ -404,6 +480,7 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.VIEWER_GIZMO_SCALE_SENS] = settings.viewerGizmoScalingSensitivity
             prefs[Keys.JOINERY_CONNECT_MODE] = settings.joineryConnectMode.name
             prefs[Keys.DEFAULT_JOINERY_TEMPLATE] = settings.defaultJoineryTemplate.name
+            prefs[Keys.SHOW_JOINTS_IN_VIEWER] = settings.showJointsInViewer
             prefs[Keys.AI_ASSIST_ENABLED] = settings.aiAssistEnabled
             prefs[Keys.AI_RESPONSE_LANGUAGE] = settings.aiResponseLanguage.name
             prefs[Keys.AI_RESPONSE_STYLE] = settings.aiResponseStyle.name
@@ -413,6 +490,12 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.AI_PROVIDER_TYPE] = settings.aiProviderType.name
             prefs[Keys.AI_CUSTOM_BASE_URL] = settings.aiCustomBaseUrl
             prefs[Keys.AI_CUSTOM_MODEL_ID] = settings.aiCustomModelId
+            prefs[Keys.GLASSMORPHISM_ENABLED] = settings.glassmorphismEnabled
+            prefs[Keys.GLASS_OPACITY] = settings.glassOpacity.coerceIn(MIN_GLASS_OPACITY, MAX_GLASS_OPACITY)
+            prefs[Keys.GLASS_BLUR_RADIUS_DP] = settings.glassBlurRadiusDp.coerceIn(MIN_GLASS_BLUR_DP, MAX_GLASS_BLUR_DP)
+            prefs[Keys.GLASS_TINT_PRESET] = settings.glassTintPreset.name
+            prefs[Keys.GLASS_BORDER_ENABLED] = settings.glassBorderEnabled
+            prefs[Keys.GLASS_SHADOW_ENABLED] = settings.glassShadowEnabled
         }
     }
 }

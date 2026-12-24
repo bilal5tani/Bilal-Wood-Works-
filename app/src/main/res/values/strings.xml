@@ -1092,4 +1092,61 @@
     <string name="snapshot_share_failed">Could not prepare image to share.</string>
     <string name="snapshot_dims_badge">W %1$s × H %2$s × D %3$s</string>
     <string name="snapshot_parts_badge">%1$d pcs</string>
+
+    <!-- Glassmorphism / Frosted Glass UI Settings -->
+    <string name="glass_settings_title">Frosted Glass UI</string>
+    <string name="glass_enable_title">Enable Glassmorphism</string>
+    <string name="glass_enable_subtitle">Warm cream frosted glass cards, trays &amp; overlays</string>
+    <string name="glass_opacity_label">Glass opacity</string>
+    <string name="glass_opacity_hint">Lower = more translucent · Higher = softer frosted finish</string>
+    <string name="glass_reset_btn">Reset</string>
+    <string name="glass_preview_label">Frosted Glass</string>
+    <string name="glass_preview_sub">Blur %1$d dp · Opacity %2$d%%</string>
+    <string name="glass_preview_off">Solid Mode</string>
+    <string name="glass_blur_label">Blur strength</string>
+    <string name="glass_blur_hint">0 dp = clear glass · Higher = deeper frosted blur</string>
+    <string name="glass_presets_label">Quick Presets</string>
+    <string name="glass_preset_subtle">Subtle</string>
+    <string name="glass_preset_frosted">Frosted</string>
+    <string name="glass_preset_ultra">Ultra Blur</string>
+    <string name="glass_tint_label">Glass Tint</string>
+    <string name="glass_tint_warm_cream">Warm Cream</string>
+    <string name="glass_tint_clear_frost">Clear Frost</string>
+    <string name="glass_tint_amber_wood">Amber Wood</string>
+    <string name="glass_tint_smoked_slate">Smoked Slate</string>
+    <string name="glass_border_title">Crisp rim border</string>
+    <string name="glass_border_subtitle">Bright specular glass edge highlight around cards &amp; trays</string>
+    <string name="glass_shadow_title">Soft depth shadow</string>
+    <string name="glass_shadow_subtitle">Elevate floating cards &amp; overlays with gentle studio shadows</string>
+
+    <!-- Joinery Settings & Direct Joint Tap -->
+    <string name="joinery_settings_title">Joinery Settings</string>
+    <string name="show_joints_title">Show joints</string>
+    <string name="show_joints_subtitle">Highlight joints in 3D viewer — tap any joint directly to open Setup</string>
+    <string name="show_joints_on_chip">Joints ON</string>
+    <string name="show_joints_off_chip">Joints OFF</string>
+    <string name="vs_show_joints_summary_on">Joints shown</string>
+
+    <!-- Pending Quotes Screen -->
+    <string name="pending_quotes_title">Pending Quotes</string>
+    <string name="pending_quotes_search_hint">Search quote, design or client...</string>
+    <string name="pending_quotes_total_value">Total Value</string>
+    <string name="pending_quotes_saved_count">Saved Quotes</string>
+    <string name="pending_quotes_linked_summary">%1$d awaiting · %2$d approved</string>
+    <string name="pending_quotes_filter_all">All</string>
+    <string name="pending_quotes_filter_awaiting">Awaiting</string>
+    <string name="pending_quotes_filter_approved">Approved</string>
+    <string name="pending_quotes_standalone">Standalone quote</string>
+    <string name="pending_quotes_open_quote">Open Quote</string>
+    <string name="pending_quotes_open_3d">3D View</string>
+    <string name="pending_quotes_open_client">Client</string>
+    <string name="pending_quotes_profit_tag">Profit %1$s%%</string>
+    <string name="pending_quotes_discount_tag">Disc %1$s</string>
+    <string name="pending_quotes_empty_title">No saved quotes yet</string>
+    <string name="pending_quotes_empty_body">Open any design and tap Save Quote or generate a PDF quotation to track it here.</string>
+    <string name="pending_quotes_empty_filter">No quotes match this filter</string>
+    <string name="pending_quotes_drafts_header">Create quote from saved designs</string>
+    <string name="pending_quotes_create_quote">Quote</string>
+    <string name="pending_quotes_start_design">Start New Design</string>
+    <string name="pending_quotes_status_awaiting">Awaiting</string>
 </resources>

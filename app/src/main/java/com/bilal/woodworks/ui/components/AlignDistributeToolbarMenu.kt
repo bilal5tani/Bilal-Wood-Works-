@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.calc.PartAlignAction
 import com.bilal.woodworks.domain.calc.PartDistributeAxis
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 
 private val AlignAxisXColor = Color(0xFFEF4444)
 private val AlignAxisYColor = Color(0xFF22C55E)
@@ -81,12 +82,13 @@ internal fun AlignDistributeToolbarButton(
     val canDistribute = selectedCount >= 3
 
     Box(modifier = modifier) {
+        val glass = LocalGlassStyle.current
         Surface(
             onClick = { expanded = true },
-            color = if (expanded) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.primaryContainer,
+            color = if (expanded) MaterialTheme.colorScheme.primary else glass.accentTintColor,
             contentColor = if (expanded) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onPrimaryContainer,
+            border = if (expanded) null else glass.accentBorderStroke(MaterialTheme.colorScheme.primary, 1.dp),
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier
                 .minimumInteractiveComponentSize()
@@ -121,6 +123,7 @@ internal fun AlignDistributeToolbarButton(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
+            containerColor = LocalGlassStyle.current.dropdownColor,
             modifier = Modifier
                 .width(292.dp)
                 .testTag("align_distribute_menu")

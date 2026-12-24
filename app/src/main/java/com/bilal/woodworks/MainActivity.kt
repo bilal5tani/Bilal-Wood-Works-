@@ -50,7 +50,13 @@ class MainActivity : ComponentActivity() {
             ) {
                 WoodCraftTheme(
                     themeMode = settings.themeMode,
-                    isUrdu = settings.isUrdu
+                    isUrdu = settings.isUrdu,
+                    glassmorphismEnabled = settings.glassmorphismEnabled,
+                    glassOpacity = settings.glassOpacity,
+                    glassBlurRadiusDp = settings.glassBlurRadiusDp,
+                    glassTintPreset = settings.glassTintPreset,
+                    glassBorderEnabled = settings.glassBorderEnabled,
+                    glassShadowEnabled = settings.glassShadowEnabled
                 ) {
                     AppNavGraph(
                         container = app.container,

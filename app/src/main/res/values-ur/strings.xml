@@ -943,4 +943,61 @@
     <string name="snapshot_share_failed">شیئر کرنے کے لیے تصویر تیار نہیں ہو سکی۔</string>
     <string name="snapshot_dims_badge">چوڑائی %1$s × اونچائی %2$s × گہرائی %3$s</string>
     <string name="snapshot_parts_badge">%1$d پرزے</string>
+
+    <!-- Glassmorphism / Frosted Glass UI Settings -->
+    <string name="glass_settings_title">فروسٹڈ گلاس UI</string>
+    <string name="glass_enable_title">گلاس مارفزم فعال کریں</string>
+    <string name="glass_enable_subtitle">ایپ اور 3D اوورلے پر نیم شفاف گرم کریم گلاس</string>
+    <string name="glass_opacity_label">گلاس اوپیسٹی</string>
+    <string name="glass_opacity_hint">کم = زیادہ شفاف · زیادہ = نرم فروسٹڈ لک</string>
+    <string name="glass_reset_btn">ری سیٹ</string>
+    <string name="glass_preview_label">فروسٹڈ گلاس</string>
+    <string name="glass_preview_sub">بلر %1$d dp · اوپیسٹی %2$d%%</string>
+    <string name="glass_preview_off">سالڈ موڈ</string>
+    <string name="glass_blur_label">بلر کی شدت</string>
+    <string name="glass_blur_hint">0 dp = صاف گلاس · زیادہ = گہرا فروسٹڈ بلر</string>
+    <string name="glass_presets_label">فوری پری سیٹس</string>
+    <string name="glass_preset_subtle">ہلکا</string>
+    <string name="glass_preset_frosted">فروسٹڈ</string>
+    <string name="glass_preset_ultra">الٹرا بلر</string>
+    <string name="glass_tint_label">گلاس ٹنٹ</string>
+    <string name="glass_tint_warm_cream">وارم کریم</string>
+    <string name="glass_tint_clear_frost">کلیئر فروسٹ</string>
+    <string name="glass_tint_amber_wood">ایمبر وڈ</string>
+    <string name="glass_tint_smoked_slate">سموکڈ سلیٹ</string>
+    <string name="glass_border_title">باریک شیشہ بارڈر</string>
+    <string name="glass_border_subtitle">کارڈز اور ٹرے کے گرد چمکدار کنارے</string>
+    <string name="glass_shadow_title">نرم سایہ</string>
+    <string name="glass_shadow_subtitle">فلوٹنگ کارڈز اور اوورلے کو گہرائی دیں</string>
+
+    <!-- Joinery Settings & Direct Joint Tap -->
+    <string name="joinery_settings_title">جوائنری سیٹنگز</string>
+    <string name="show_joints_title">جوائنٹس دکھائیں</string>
+    <string name="show_joints_subtitle">3D ویوئر میں جوائنٹس نمایاں کریں — کسی بھی جوائنٹ پر سیدھا ٹیپ کر کے Setup کھولیں</string>
+    <string name="show_joints_on_chip">جوائنٹس آن</string>
+    <string name="show_joints_off_chip">جوائنٹس آف</string>
+    <string name="vs_show_joints_summary_on">جوائنٹس آن</string>
+
+    <!-- Pending Quotes Screen -->
+    <string name="pending_quotes_title">پینڈنگ کوٹیشنز</string>
+    <string name="pending_quotes_search_hint">کوٹیشن، ڈیزائن یا کلائنٹ تلاش کریں...</string>
+    <string name="pending_quotes_total_value">کل مالیت</string>
+    <string name="pending_quotes_saved_count">محفوظ کوٹیشنز</string>
+    <string name="pending_quotes_linked_summary">%1$d زیرِ التواء · %2$d منظور شدہ</string>
+    <string name="pending_quotes_filter_all">سب</string>
+    <string name="pending_quotes_filter_awaiting">زیرِ التواء</string>
+    <string name="pending_quotes_filter_approved">منظور شدہ</string>
+    <string name="pending_quotes_standalone">الگ کوٹیشن</string>
+    <string name="pending_quotes_open_quote">کوٹیشن کھولیں</string>
+    <string name="pending_quotes_open_3d">3D ویو</string>
+    <string name="pending_quotes_open_client">کلائنٹ</string>
+    <string name="pending_quotes_profit_tag">منافع %1$s%%</string>
+    <string name="pending_quotes_discount_tag">رعایت %1$s</string>
+    <string name="pending_quotes_empty_title">ابھی کوئی محفوظ کوٹیشن نہیں</string>
+    <string name="pending_quotes_empty_body">کسی بھی ڈیزائن کو کھول کر کوٹیشن محفوظ کریں یا PDF بنائیں تاکہ وہ یہاں نظر آئے۔</string>
+    <string name="pending_quotes_empty_filter">اس فلٹر کے مطابق کوئی کوٹیشن نہیں</string>
+    <string name="pending_quotes_drafts_header">محفوظ ڈیزائن سے کوٹیشن بنائیں</string>
+    <string name="pending_quotes_create_quote">کوٹیشن</string>
+    <string name="pending_quotes_start_design">نیا ڈیزائن شروع کریں</string>
+    <string name="pending_quotes_status_awaiting">زیرِ التواء</string>
 </resources>

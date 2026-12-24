@@ -196,7 +196,7 @@ fun ScratchStudioCreateTab(
                     OutlinedButton(
                         onClick = { onAddPrimitive(tool.primitive, autoAdjustNewParts) },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("studio_prim_${tool.primitive.name.lowercase()}")
@@ -246,7 +246,7 @@ fun ScratchStudioCreateTab(
                     FilledTonalButton(
                         onClick = { onAddPreset(pTool.preset, autoAdjustNewParts) },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(50),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("studio_preset_${pTool.preset.name.lowercase()}")
@@ -891,7 +891,7 @@ fun ScratchStudioPartsTab(
                     width = if (isSel) 2.dp else 1.dp,
                     color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)

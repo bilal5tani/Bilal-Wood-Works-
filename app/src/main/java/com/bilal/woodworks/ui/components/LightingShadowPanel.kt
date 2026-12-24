@@ -1,5 +1,9 @@
 package com.bilal.woodworks.ui.components
 
+import androidx.compose.ui.graphics.Color
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.glassLiveBackdrop
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -44,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.prefs.LightingPreset
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import kotlin.math.roundToInt
 
 /**
@@ -75,14 +80,16 @@ fun LightingShadowFloatingPanel(
         exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
         modifier = modifier
     ) {
+        val panelShape = RoundedCornerShape(16.dp)
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-            tonalElevation = 4.dp,
-            shadowElevation = 4.dp,
+            shape = panelShape,
+            color = Color.Transparent,
+            border = null,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .glassLiveBackdrop(shape = panelShape, variant = GlassVariant.OVERLAY)
                 .testTag("lighting_shadow_panel")
         ) {
             Column(

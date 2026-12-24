@@ -1,5 +1,7 @@
 package com.bilal.woodworks.ui.screens.photodesign
 
+import com.bilal.woodworks.ui.components.ExpressiveWavyLinearProgress
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,6 +45,8 @@ import com.bilal.woodworks.domain.model.ProductType
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.ui.components.UnitDimensionInput
 import com.bilal.woodworks.ui.components.UnitSelectorRow
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassAmbientBackground
 import com.bilal.woodworks.ui.viewmodel.PhotoAnalysisUiState
 import com.bilal.woodworks.ui.viewmodel.PhotoDesignViewModel
 import kotlinx.coroutines.launch
@@ -79,9 +84,17 @@ fun PhotoDesignScreen(
         }
     }
 
+    val glass = LocalGlassStyle.current
+
     Scaffold(
+        modifier = Modifier.glassAmbientBackground(),
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = glass.barColor,
+                    scrolledContainerColor = glass.barColor
+                ),
                 title = { Text(stringResource(R.string.photo_design_screen_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("ai_back_button")) {
@@ -98,16 +111,15 @@ fun PhotoDesignScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Bold Disclaimer Strip (matches Board 01)
             Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                color = if (glass.enabled) glass.accentTintColor else MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(20.dp),
+                border = glass.accentBorderStroke(MaterialTheme.colorScheme.primary, 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -139,7 +151,7 @@ fun PhotoDesignScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(220.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .clickable {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -152,12 +164,12 @@ fun PhotoDesignScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(196.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surface)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(glass.cardColor)
                         .drawBehind {
                             drawRoundRect(
                                 color = dashColor,
-                                cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                                cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
                                 style = Stroke(
                                     width = 1.5.dp.toPx(),
                                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
@@ -263,6 +275,11 @@ fun PhotoDesignScreen(
                 placeholder = { Text(stringResource(R.string.ai_hint_placeholder)) },
                 minLines = 2,
                 maxLines = 4,
+                shape = RoundedCornerShape(20.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = glass.cardColor,
+                    unfocusedContainerColor = glass.subtleColor
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("ai_hint_input")
@@ -290,7 +307,8 @@ fun PhotoDesignScreen(
                     }
                     DropdownMenu(
                         expanded = orderMenuExpanded,
-                        onDismissRequest = { orderMenuExpanded = false }
+                        onDismissRequest = { orderMenuExpanded = false },
+                        containerColor = glass.dropdownColor
                     ) {
                         DropdownMenuItem(
                             text = { Text("None") },
@@ -342,14 +360,19 @@ fun PhotoDesignScreen(
 
                 is PhotoAnalysisUiState.Loading -> {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+                        border = glass.borderStroke(1.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            ExpressiveWavyLinearProgress(
+                                progress = null,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                             val progressMsg = if (ui.streamedChars > 0) {
                                 stringResource(R.string.ai_streaming_chars, ui.streamedChars)
                             } else {
@@ -366,6 +389,7 @@ fun PhotoDesignScreen(
 
                 is PhotoAnalysisUiState.Error -> {
                     Card(
+                        shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -415,13 +439,13 @@ fun PhotoDesignScreen(
                     val productLabel = productTypeLabel(est.productType)
 
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+                        border = glass.accentBorderStroke(MaterialTheme.colorScheme.primary, 1.5.dp),
+                        shape = RoundedCornerShape(26.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
@@ -436,13 +460,14 @@ fun PhotoDesignScreen(
                                 )
                                 Surface(
                                     color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
                                         text = "$productLabel • ${est.confidence}",
                                         style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -472,6 +497,11 @@ fun PhotoDesignScreen(
                                 onValueChange = viewModel::updateEditableTitle,
                                 label = { Text(stringResource(R.string.design_name_label)) },
                                 singleLine = true,
+                                shape = RoundedCornerShape(20.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = glass.cardColor,
+                                    unfocusedContainerColor = glass.subtleColor
+                                ),
                                 modifier = Modifier.fillMaxWidth()
                             )
 

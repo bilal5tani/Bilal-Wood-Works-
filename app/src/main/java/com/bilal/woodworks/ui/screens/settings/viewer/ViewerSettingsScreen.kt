@@ -29,6 +29,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import android.os.Build
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.MoreVert
@@ -39,6 +45,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +76,23 @@ import com.bilal.woodworks.domain.calc.GizmoToolMode
 import com.bilal.woodworks.domain.model.JoineryConnectMode
 import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.units.UnitSystem
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.bilal.woodworks.ui.theme.DEFAULT_GLASS_BLUR_DP
+import com.bilal.woodworks.ui.theme.DEFAULT_GLASS_OPACITY
+import com.bilal.woodworks.ui.theme.GlassTintPreset
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.MAX_GLASS_BLUR_DP
+import com.bilal.woodworks.ui.theme.MAX_GLASS_OPACITY
+import com.bilal.woodworks.ui.theme.MIN_GLASS_BLUR_DP
+import com.bilal.woodworks.ui.theme.GlassLivePreviewBackdrop
+import com.bilal.woodworks.ui.theme.MIN_GLASS_OPACITY
+import com.bilal.woodworks.ui.theme.glassAmbientBackground
+import com.bilal.woodworks.ui.theme.glassSurface
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -101,6 +126,13 @@ object ViewerSettingsDefaults {
     const val gizmoScalingSensitivity: Float = 0.7f
     val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART
     val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
+    const val showJointsInViewer: Boolean = false
+    const val glassmorphismEnabled: Boolean = true
+    const val glassOpacity: Float = DEFAULT_GLASS_OPACITY
+    const val glassBlurRadiusDp: Float = DEFAULT_GLASS_BLUR_DP
+    val glassTintPreset: GlassTintPreset = GlassTintPreset.WARM_CREAM
+    const val glassBorderEnabled: Boolean = true
+    const val glassShadowEnabled: Boolean = true
 
     // Existing slider ranges (unchanged from SettingsDataStore / ViewerSettingsBottomSheet)
     val brightnessRange: ClosedFloatingPointRange<Float> = 0.6f..1.5f
@@ -140,7 +172,14 @@ data class ViewerSettingsUiState(
     val gizmoRotationSensitivity: Float = ViewerSettingsDefaults.gizmoRotationSensitivity,
     val gizmoScalingSensitivity: Float = ViewerSettingsDefaults.gizmoScalingSensitivity,
     val joineryConnectMode: JoineryConnectMode = ViewerSettingsDefaults.joineryConnectMode,
-    val defaultJoineryTemplate: JoineryPresetTemplate = ViewerSettingsDefaults.defaultJoineryTemplate
+    val defaultJoineryTemplate: JoineryPresetTemplate = ViewerSettingsDefaults.defaultJoineryTemplate,
+    val showJointsInViewer: Boolean = ViewerSettingsDefaults.showJointsInViewer,
+    val glassmorphismEnabled: Boolean = ViewerSettingsDefaults.glassmorphismEnabled,
+    val glassOpacity: Float = ViewerSettingsDefaults.glassOpacity,
+    val glassBlurRadiusDp: Float = ViewerSettingsDefaults.glassBlurRadiusDp,
+    val glassTintPreset: GlassTintPreset = ViewerSettingsDefaults.glassTintPreset,
+    val glassBorderEnabled: Boolean = ViewerSettingsDefaults.glassBorderEnabled,
+    val glassShadowEnabled: Boolean = ViewerSettingsDefaults.glassShadowEnabled
 ) {
     fun toExportJson(): String = JSONObject().apply {
         put("unit", unit.name)
@@ -165,6 +204,13 @@ data class ViewerSettingsUiState(
         put("viewerGizmoScalingSensitivity", gizmoScalingSensitivity.toDouble())
         put("joineryConnectMode", joineryConnectMode.name)
         put("defaultJoineryTemplate", defaultJoineryTemplate.name)
+        put("showJointsInViewer", showJointsInViewer)
+        put("glassmorphismEnabled", glassmorphismEnabled)
+        put("glassOpacity", glassOpacity.toDouble())
+        put("glassBlurRadiusDp", glassBlurRadiusDp.toDouble())
+        put("glassTintPreset", glassTintPreset.name)
+        put("glassBorderEnabled", glassBorderEnabled)
+        put("glassShadowEnabled", glassShadowEnabled)
     }.toString(2)
 }
 
@@ -210,6 +256,13 @@ fun ViewerSettingsScreen(
     onSetGizmoScalingSensitivity: (Float) -> Unit,
     onSetJoineryConnectMode: (JoineryConnectMode) -> Unit,
     onSetDefaultJoineryTemplate: (JoineryPresetTemplate) -> Unit,
+    onSetShowJointsInViewer: (Boolean) -> Unit = {},
+    onSetGlassmorphismEnabled: (Boolean) -> Unit = {},
+    onSetGlassOpacity: (Float) -> Unit = {},
+    onSetGlassBlurRadiusDp: (Float) -> Unit = {},
+    onSetGlassTintPreset: (GlassTintPreset) -> Unit = {},
+    onSetGlassBorderEnabled: (Boolean) -> Unit = {},
+    onSetGlassShadowEnabled: (Boolean) -> Unit = {},
     onApplyJoineryToTouching: (() -> Unit)? = null
 ) {
     val uiState by uiStateFlow.collectAsStateWithLifecycle()
@@ -240,6 +293,13 @@ fun ViewerSettingsScreen(
         onSetGizmoScalingSensitivity = onSetGizmoScalingSensitivity,
         onSetJoineryConnectMode = onSetJoineryConnectMode,
         onSetDefaultJoineryTemplate = onSetDefaultJoineryTemplate,
+        onSetShowJointsInViewer = onSetShowJointsInViewer,
+        onSetGlassmorphismEnabled = onSetGlassmorphismEnabled,
+        onSetGlassOpacity = onSetGlassOpacity,
+        onSetGlassBlurRadiusDp = onSetGlassBlurRadiusDp,
+        onSetGlassTintPreset = onSetGlassTintPreset,
+        onSetGlassBorderEnabled = onSetGlassBorderEnabled,
+        onSetGlassShadowEnabled = onSetGlassShadowEnabled,
         onApplyJoineryToTouching = onApplyJoineryToTouching
     )
 }
@@ -247,6 +307,7 @@ fun ViewerSettingsScreen(
 /**
  * Pure flat dark industrial 3D Viewer Settings screen built around a single LazyColumn.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ViewerSettingsScreenContent(
     uiState: ViewerSettingsUiState,
@@ -275,6 +336,13 @@ fun ViewerSettingsScreenContent(
     onSetGizmoScalingSensitivity: (Float) -> Unit,
     onSetJoineryConnectMode: (JoineryConnectMode) -> Unit,
     onSetDefaultJoineryTemplate: (JoineryPresetTemplate) -> Unit,
+    onSetShowJointsInViewer: (Boolean) -> Unit = {},
+    onSetGlassmorphismEnabled: (Boolean) -> Unit = {},
+    onSetGlassOpacity: (Float) -> Unit = {},
+    onSetGlassBlurRadiusDp: (Float) -> Unit = {},
+    onSetGlassTintPreset: (GlassTintPreset) -> Unit = {},
+    onSetGlassBorderEnabled: (Boolean) -> Unit = {},
+    onSetGlassShadowEnabled: (Boolean) -> Unit = {},
     onApplyJoineryToTouching: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
@@ -289,12 +357,13 @@ fun ViewerSettingsScreenContent(
     var showOverflowMenu by remember { mutableStateOf(false) }
     var activePicker by remember { mutableStateOf<ViewerSettingsPicker?>(null) }
 
-    // Default section expand states: Appearance open, Guides open, Gizmos closed, Joinery closed
-    var appearanceExpanded by remember { mutableStateOf(true) }
-    var lightingExpanded by remember { mutableStateOf(true) }
-    var guidesExpanded by remember { mutableStateOf(true) }
+    // Default section expand states: all start closed on open
+    var appearanceExpanded by remember { mutableStateOf(false) }
+    var lightingExpanded by remember { mutableStateOf(false) }
+    var guidesExpanded by remember { mutableStateOf(false) }
     var gizmosExpanded by remember { mutableStateOf(false) }
     var joineryExpanded by remember { mutableStateOf(false) }
+    var glassExpanded by remember { mutableStateOf(false) }
 
     val q = searchQuery.trim().lowercase(Locale.ROOT)
     val isSearching = q.isNotEmpty()
@@ -319,16 +388,22 @@ fun ViewerSettingsScreenContent(
         "scale", "flip", "rotation", "scaling", "sensitivity"
     )
     val joineryMatches = !isSearching || matchesAny(
-        q, "joinery", "chool", "mode", "auto smart", "manual", "template",
+        q, "joinery", "joint", "joints", "show joints", "tap", "setup",
+        "chool", "mode", "auto smart", "manual", "template",
         "mortise", "tenon", "half-lap", "dovetail", "dado", "apply", "touching"
     )
-    val anyMatches = appearanceMatches || lightingMatches || guidesMatches || gizmosMatches || joineryMatches || (isSearching && unitsMatches)
+    val glassMatches = !isSearching || matchesAny(
+        q, "glass", "glassmorphism", "frost", "frosted", "blur", "blurry",
+        "opacity", "transparent", "tint", "cream", "amber", "slate", "border", "shadow", "preset"
+    )
+    val anyMatches = appearanceMatches || lightingMatches || guidesMatches || gizmosMatches || joineryMatches || glassMatches || (isSearching && unitsMatches)
 
     val effectiveAppearanceOpen = if (isSearching) appearanceMatches else appearanceExpanded
     val effectiveLightingOpen = if (isSearching) lightingMatches else lightingExpanded
     val effectiveGuidesOpen = if (isSearching) guidesMatches else guidesExpanded
     val effectiveGizmosOpen = if (isSearching) gizmosMatches else gizmosExpanded
     val effectiveJoineryOpen = if (isSearching) joineryMatches else joineryExpanded
+    val effectiveGlassOpen = if (isSearching) glassMatches else glassExpanded
 
     val themeLabel = when (uiState.theme) {
         ViewportTheme.WARM_STUDIO -> stringResource(R.string.vs_theme_warm)
@@ -421,6 +496,13 @@ fun ViewerSettingsScreenContent(
         onSetGizmoScalingSensitivity(ViewerSettingsDefaults.gizmoScalingSensitivity)
         onSetJoineryConnectMode(ViewerSettingsDefaults.joineryConnectMode)
         onSetDefaultJoineryTemplate(ViewerSettingsDefaults.defaultJoineryTemplate)
+        onSetShowJointsInViewer(ViewerSettingsDefaults.showJointsInViewer)
+        onSetGlassmorphismEnabled(ViewerSettingsDefaults.glassmorphismEnabled)
+        onSetGlassOpacity(ViewerSettingsDefaults.glassOpacity)
+        onSetGlassBlurRadiusDp(ViewerSettingsDefaults.glassBlurRadiusDp)
+        onSetGlassTintPreset(ViewerSettingsDefaults.glassTintPreset)
+        onSetGlassBorderEnabled(ViewerSettingsDefaults.glassBorderEnabled)
+        onSetGlassShadowEnabled(ViewerSettingsDefaults.glassShadowEnabled)
         scope.launch { snackbarHostState.showSnackbar(resetDoneMsg) }
     }
 
@@ -435,26 +517,40 @@ fun ViewerSettingsScreenContent(
         }
     }
 
+    val glass = LocalGlassStyle.current
     Scaffold(
-        containerColor = ViewerSettingsColors.screenBg,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        modifier = Modifier.glassAmbientBackground(),
         topBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ViewerSettingsColors.screenBg)
+                    .glassSurface(
+                        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                        variant = GlassVariant.BAR,
+                        borderWidth = ViewerSettingsDimens.none
+                    )
                     .statusBarsPadding()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(ViewerSettingsDimens.topBarHeight)
-                        .padding(horizontal = ViewerSettingsDimens.halfGrid),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     IconButton(
                         onClick = onBack,
-                        modifier = Modifier.testTag("viewer_settings_back_btn")
+                        modifier = Modifier
+                            .size(48.dp)
+                            .glassSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                variant = GlassVariant.OVERLAY,
+                                borderWidth = 1.dp
+                            )
+                            .testTag("viewer_settings_back_btn")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -466,7 +562,7 @@ fun ViewerSettingsScreenContent(
                         text = stringResource(R.string.vs_title),
                         color = ViewerSettingsColors.textPrimary,
                         fontSize = ViewerSettingsDimens.topBarTitleSize,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier
@@ -476,7 +572,14 @@ fun ViewerSettingsScreenContent(
                     Box {
                         IconButton(
                             onClick = { showOverflowMenu = true },
-                            modifier = Modifier.testTag("viewer_settings_overflow_btn")
+                            modifier = Modifier
+                                .size(48.dp)
+                                .glassSurface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    variant = GlassVariant.OVERLAY,
+                                    borderWidth = 1.dp
+                                )
+                                .testTag("viewer_settings_overflow_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
@@ -487,7 +590,7 @@ fun ViewerSettingsScreenContent(
                         DropdownMenu(
                             expanded = showOverflowMenu,
                             onDismissRequest = { showOverflowMenu = false },
-                            containerColor = ViewerSettingsColors.surface
+                            containerColor = glass.dropdownColor
                         ) {
                             DropdownMenuItem(
                                 text = {
@@ -520,10 +623,6 @@ fun ViewerSettingsScreenContent(
                         }
                     }
                 }
-                HorizontalDivider(
-                    thickness = ViewerSettingsDimens.dividerThickness,
-                    color = ViewerSettingsColors.divider
-                )
             }
         }
     ) { innerPadding ->
@@ -1005,14 +1104,27 @@ fun ViewerSettingsScreenContent(
                 // 5d. Joinery section (default CLOSED)
                 if (joineryMatches) {
                     item(key = "section_joinery") {
+                        val joinerySummary = if (uiState.showJointsInViewer) {
+                            "${stringResource(R.string.vs_show_joints_summary_on)} · $templateLabel"
+                        } else {
+                            "$choolModeLabel · $templateLabel"
+                        }
                         SettingsSection(
                             icon = Icons.Default.Build,
                             title = stringResource(R.string.vs_section_joinery),
-                            summary = "$choolModeLabel · $templateLabel",
+                            summary = joinerySummary,
                             expanded = effectiveJoineryOpen,
                             onToggleExpand = { joineryExpanded = !joineryExpanded },
                             testTag = "viewer_section_joinery"
                         ) {
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.show_joints_title),
+                                subtitle = stringResource(R.string.show_joints_subtitle),
+                                checked = uiState.showJointsInViewer,
+                                onCheckedChange = onSetShowJointsInViewer,
+                                switchTestTag = "vs_show_joints_switch"
+                            )
+
                             SettingsValueRow(
                                 title = stringResource(R.string.vs_chool_mode),
                                 valueText = choolModeLabel,
@@ -1062,6 +1174,191 @@ fun ViewerSettingsScreenContent(
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // 5e. Frosted Glass / Glassmorphism section (synced with App Settings)
+                if (glassMatches) {
+                    item(key = "section_glass") {
+                        val opacityPct = (uiState.glassOpacity * 100f).roundToInt()
+                        val blurDpInt = uiState.glassBlurRadiusDp.roundToInt()
+                        val glassSummary = if (uiState.glassmorphismEnabled) {
+                            "${blurDpInt}dp · $opacityPct%"
+                        } else {
+                            stringResource(R.string.glass_preview_off)
+                        }
+                        SettingsSection(
+                            icon = Icons.Default.BlurOn,
+                            title = stringResource(R.string.glass_settings_title),
+                            summary = glassSummary,
+                            expanded = effectiveGlassOpen,
+                            onToggleExpand = { glassExpanded = !glassExpanded },
+                            testTag = "viewer_section_glass"
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = ViewerSettingsDimens.sidePadding,
+                                        vertical = ViewerSettingsDimens.grid
+                                    )
+                                    .height(78.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                            ) {
+                                GlassLivePreviewBackdrop(
+                                    enabled = uiState.glassmorphismEnabled,
+                                    blurRadiusDp = uiState.glassBlurRadiusDp,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        .glassSurface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            variant = GlassVariant.OVERLAY,
+                                            borderWidth = 1.dp
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.glass_preview_label),
+                                            color = ViewerSettingsColors.textPrimary,
+                                            fontSize = ViewerSettingsDimens.titleSize,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (uiState.glassmorphismEnabled) {
+                                                stringResource(R.string.glass_preview_sub, blurDpInt, opacityPct)
+                                            } else {
+                                                stringResource(R.string.glass_preview_off)
+                                            },
+                                            color = ViewerSettingsColors.textSecondary,
+                                            fontSize = ViewerSettingsDimens.captionSize,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.glass_enable_title),
+                                subtitle = stringResource(R.string.glass_enable_subtitle),
+                                checked = uiState.glassmorphismEnabled,
+                                onCheckedChange = onSetGlassmorphismEnabled,
+                                showDivider = uiState.glassmorphismEnabled,
+                                switchTestTag = "vs_glass_enable_switch"
+                            )
+
+                            if (uiState.glassmorphismEnabled) {
+                                SettingsSliderRow(
+                                    title = stringResource(R.string.glass_blur_label),
+                                    valueText = "${blurDpInt} dp",
+                                    value = uiState.glassBlurRadiusDp,
+                                    valueRange = MIN_GLASS_BLUR_DP..MAX_GLASS_BLUR_DP,
+                                    isModified = abs(uiState.glassBlurRadiusDp - DEFAULT_GLASS_BLUR_DP) > 0.5f,
+                                    onValueChange = onSetGlassBlurRadiusDp,
+                                    onReset = { onSetGlassBlurRadiusDp(DEFAULT_GLASS_BLUR_DP) },
+                                    sliderTestTag = "vs_glass_blur_slider",
+                                    resetTestTag = "vs_glass_blur_reset"
+                                )
+                                SettingsSliderRow(
+                                    title = stringResource(R.string.glass_opacity_label),
+                                    valueText = "$opacityPct%",
+                                    value = uiState.glassOpacity,
+                                    valueRange = MIN_GLASS_OPACITY..MAX_GLASS_OPACITY,
+                                    isModified = abs(uiState.glassOpacity - DEFAULT_GLASS_OPACITY) > 0.01f,
+                                    onValueChange = onSetGlassOpacity,
+                                    onReset = { onSetGlassOpacity(DEFAULT_GLASS_OPACITY) },
+                                    sliderTestTag = "vs_glass_opacity_slider",
+                                    resetTestTag = "vs_glass_opacity_reset"
+                                )
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = ViewerSettingsDimens.sidePadding,
+                                            vertical = ViewerSettingsDimens.grid
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.glass_tint_label),
+                                        color = ViewerSettingsColors.textPrimary,
+                                        fontSize = ViewerSettingsDimens.titleSize,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    val tintOptions = listOf(
+                                        Triple(GlassTintPreset.WARM_CREAM, R.string.glass_tint_warm_cream, Color(0xFFF3E2CA)),
+                                        Triple(GlassTintPreset.CLEAR_FROST, R.string.glass_tint_clear_frost, Color(0xFFE1E8F0)),
+                                        Triple(GlassTintPreset.AMBER_WOOD, R.string.glass_tint_amber_wood, Color(0xFFE6B579)),
+                                        Triple(GlassTintPreset.SMOKED_SLATE, R.string.glass_tint_smoked_slate, Color(0xFF9E9790))
+                                    )
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        tintOptions.forEach { (preset, labelRes, swatch) ->
+                                            FilterChip(
+                                                selected = uiState.glassTintPreset == preset,
+                                                onClick = { onSetGlassTintPreset(preset) },
+                                                leadingIcon = {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(11.dp)
+                                                            .clip(CircleShape)
+                                                            .background(swatch)
+                                                            .border(0.8.dp, Color(0x66000000), CircleShape)
+                                                    )
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = stringResource(labelRes),
+                                                        fontSize = ViewerSettingsDimens.captionSize,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = glass.accentTintColor
+                                                ),
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("vs_glass_tint_${preset.name.lowercase(Locale.ROOT)}")
+                                            )
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(
+                                    thickness = ViewerSettingsDimens.dividerThickness,
+                                    color = ViewerSettingsColors.divider,
+                                    modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                                )
+                                SettingsSwitchRow(
+                                    title = stringResource(R.string.glass_border_title),
+                                    subtitle = stringResource(R.string.glass_border_subtitle),
+                                    checked = uiState.glassBorderEnabled,
+                                    onCheckedChange = onSetGlassBorderEnabled,
+                                    switchTestTag = "vs_glass_border_switch"
+                                )
+                                SettingsSwitchRow(
+                                    title = stringResource(R.string.glass_shadow_title),
+                                    subtitle = stringResource(R.string.glass_shadow_subtitle),
+                                    checked = uiState.glassShadowEnabled,
+                                    onCheckedChange = onSetGlassShadowEnabled,
+                                    showDivider = false,
+                                    switchTestTag = "vs_glass_shadow_switch"
+                                )
                             }
                         }
                     }

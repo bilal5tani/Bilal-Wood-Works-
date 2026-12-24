@@ -1,5 +1,8 @@
 package com.bilal.woodworks.ui.components
 
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.glassLiveBackdrop
+
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bilal.woodworks.R
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import com.bilal.woodworks.data.local.prefs.ViewportTheme
 import com.bilal.woodworks.domain.calc.ViewCubeCameraPose
 import com.bilal.woodworks.domain.calc.ViewCubeFace
@@ -631,14 +635,18 @@ fun ViewCubeOverlay(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (isHome) primaryBlue.copy(alpha = 0.16f)
-                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isHome) primaryBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                    ),
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.size(26.dp)
+                    color = Color.Transparent,
+                    border = null,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .glassLiveBackdrop(
+                            shape = CircleShape,
+                            variant = if (isHome) GlassVariant.ACCENT_TINT else GlassVariant.OVERLAY,
+                            accentColor = if (isHome) primaryBlue else null,
+                            elevationOverride = 4.dp
+                        )
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
@@ -682,19 +690,19 @@ fun ViewCubeOverlay(
                     .clickable { showViewMenu = true }
                     .testTag("viewcube_fov_toggle")
             ) {
+                val viewPillShape = RoundedCornerShape(8.dp)
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (pillHighlighted) {
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-                    } else {
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (pillHighlighted) primaryBlue.copy(alpha = 0.72f)
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                    ),
-                    tonalElevation = 3.dp
+                    shape = viewPillShape,
+                    color = Color.Transparent,
+                    border = null,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.glassLiveBackdrop(
+                        shape = viewPillShape,
+                        variant = GlassVariant.OVERLAY,
+                        accentColor = if (pillHighlighted) primaryBlue else null,
+                        elevationOverride = 4.dp
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
@@ -722,6 +730,7 @@ fun ViewCubeOverlay(
             DropdownMenu(
                 expanded = showViewMenu,
                 onDismissRequest = { showViewMenu = false },
+                containerColor = LocalGlassStyle.current.dropdownColor,
                 modifier = Modifier.testTag("viewcube_camera_menu")
             ) {
                 Text(

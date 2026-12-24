@@ -60,6 +60,8 @@ import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.ui.components.supportsWoodJointType
 import com.bilal.woodworks.ui.components.woodJointLabel
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassAmbientBackground
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -123,10 +125,17 @@ fun CuttingLayoutScreen(
     val totalStocksCount = remember(result) { result.lengthGroups.sumOf { it.totalStocks } }
     val showSheets = activeFilter != CutLayoutFilter.LENGTHS && result.groups.isNotEmpty()
     val showLengths = activeFilter != CutLayoutFilter.SHEETS && result.lengthGroups.isNotEmpty()
+    val glass = LocalGlassStyle.current
 
     Scaffold(
+        modifier = Modifier.glassAmbientBackground(),
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = glass.barColor,
+                    scrolledContainerColor = glass.barColor
+                ),
                 title = { Text(stringResource(R.string.cutting_layout_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -141,7 +150,7 @@ fun CuttingLayoutScreen(
                             } else {
                                 MaterialTheme.colorScheme.secondaryContainer
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(50),
                             modifier = Modifier.padding(end = 10.dp)
                         ) {
                             Row(
@@ -183,24 +192,23 @@ fun CuttingLayoutScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background),
+                .padding(innerPadding),
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "cutting_controls_header") {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                    color = glass.cardColor,
+                    shape = RoundedCornerShape(24.dp),
+                    border = glass.borderStroke(1.dp),
                     tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         val filterItems = buildList {
                             add(Triple(CutLayoutFilter.ALL, stringResource(R.string.filter_all_cuts), "filter_cuts_all"))
@@ -215,10 +223,10 @@ fun CuttingLayoutScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                                .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                .clip(RoundedCornerShape(50))
+                                .background(glass.subtleColor)
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             filterItems.forEach { (filter, label, tag) ->
@@ -228,10 +236,10 @@ fun CuttingLayoutScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 42.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(50))
                                         .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                                         .clickable { activeFilter = filter }
-                                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
                                         .testTag(tag)
                                 ) {
                                     Text(
@@ -315,8 +323,9 @@ fun CuttingLayoutScreen(
                             }
                             val totalEbMeters = uiState.costBreakdown?.edgeBandingMeters ?: 0.0
                             Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                                shape = RoundedCornerShape(10.dp),
+                                color = glass.subtleColor,
+                                shape = RoundedCornerShape(16.dp),
+                                border = glass.borderStroke(1.dp, subtle = true),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("cutting_total_edge_banding_banner")
@@ -362,8 +371,9 @@ fun CuttingLayoutScreen(
                                 .filter { it.isSpecified && (jointCounts[it] ?: 0) > 0 }
                                 .map { jt -> "${jointCounts[jt]} ${woodJointLabel(jt)}" }
                             Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(10.dp),
+                                color = glass.accentTintColor,
+                                shape = RoundedCornerShape(16.dp),
+                                border = glass.accentBorderStroke(MaterialTheme.colorScheme.primary, 1.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("cutting_joint_summary_banner")
@@ -458,8 +468,10 @@ private fun GroupCuttingCard(
         group.oversizedParts.distinctBy { it.partId }
     }
 
+    val glass = LocalGlassStyle.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -537,6 +549,7 @@ private fun SheetDiagramCard(
     val primaryColor = MaterialTheme.colorScheme.primary
     val onSurfaceVarColor = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer()
+    val glass = LocalGlassStyle.current
 
     val usageColor = when {
         sheet.efficiencyPercent >= 85 -> Color(0xFF15803D)
@@ -586,15 +599,15 @@ private fun SheetDiagramCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
             ) {
                 Text(
                     text = grainArrowLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
             Text(
@@ -606,7 +619,7 @@ private fun SheetDiagramCard(
         }
 
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
             border = androidx.compose.foundation.BorderStroke(
                 1.dp,
@@ -1001,20 +1014,20 @@ private fun SheetDiagramCard(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = when {
                         isCut -> Color(0xFF16A34A).copy(alpha = 0.14f)
-                        isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        isHighlighted -> glass.accentTintColor
+                        else -> glass.subtleColor
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
                             if (isHighlighted || isCut) {
                                 Modifier.border(
-                                    1.dp,
+                                    1.2.dp,
                                     if (isCut) Color(0xFF16A34A) else MaterialTheme.colorScheme.primary,
-                                    RoundedCornerShape(10.dp)
+                                    RoundedCornerShape(18.dp)
                                 )
                             } else Modifier
                         )

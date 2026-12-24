@@ -1,6 +1,10 @@
 package com.bilal.woodworks.ui.components
 
+import com.bilal.woodworks.ui.theme.glassLiveBackdrop
+
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,6 +57,9 @@ import com.bilal.woodworks.domain.calc.PartDistributeAxis
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassSurface
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -128,42 +135,57 @@ internal fun ViewerTooltipIconToggleButton(
     testTagName: String? = null
 ) {
     ViewerTooltipWrapper(tooltipText = tooltipText) {
+        val targetCorner = if (checked && enabled) (size / 2f) else 10.dp
+        val morphCorner by animateDpAsState(
+            targetValue = targetCorner,
+            animationSpec = ExpressiveMotion.spatialSpring(),
+            label = "viewer_toggle_corner"
+        )
+        val morphShape = RoundedCornerShape(morphCorner)
+        val glass = LocalGlassStyle.current
+        val bgColor by animateColorAsState(
+            targetValue = when {
+                !enabled -> glass.subtleColor.copy(alpha = 0.45f)
+                checked -> MaterialTheme.colorScheme.primary
+                else -> glass.cardColor.copy(alpha = (glass.cardColor.alpha + 0.08f).coerceAtMost(0.95f))
+            },
+            animationSpec = ExpressiveMotion.effectsSpring(),
+            label = "viewer_toggle_bg"
+        )
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(size)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(morphShape)
                 .clickable(enabled = enabled) { onCheckedChange(!checked) }
                 .then(if (testTagName != null) Modifier.testTag(testTagName) else Modifier)
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = when {
-                    !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                    checked -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                shape = morphShape,
+                color = bgColor,
+                border = when {
+                    checked && enabled -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primaryContainer)
+                    enabled -> BorderStroke(0.9.dp, glass.outerContrastBorderColor)
+                    else -> glass.borderStroke(0.6.dp, subtle = true)
                 },
-                border = if (checked && enabled) {
-                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primaryContainer)
-                } else {
-                    null
-                },
-                tonalElevation = if (checked) 4.dp else 0.dp,
+                tonalElevation = 0.dp,
                 shadowElevation = if (checked) 3.dp else 0.dp,
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = contentDescription,
-                        tint = when {
-                            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
-                            checked -> MaterialTheme.colorScheme.onPrimary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(iconSize)
-                    )
+                    ExpressiveIconBounce(selected = checked && enabled) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = contentDescription,
+                            tint = when {
+                                !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.40f)
+                                checked -> MaterialTheme.colorScheme.onPrimary
+                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
+                            },
+                            modifier = Modifier.size(iconSize)
+                        )
+                    }
                 }
             }
         }
@@ -179,8 +201,8 @@ internal fun ViewerTooltipIconButton(
     size: Dp = 34.dp,
     iconSize: Dp = 18.dp,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.86f),
+    contentColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
     testTagName: String? = null
 ) {
     ViewerTooltipWrapper(tooltipText = tooltipText) {
@@ -189,20 +211,26 @@ internal fun ViewerTooltipIconButton(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(size)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(enabled = enabled, onClick = onClick)
                 .then(if (testTagName != null) Modifier.testTag(testTagName) else Modifier)
         ) {
+            val glass = LocalGlassStyle.current
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (enabled) containerColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+                shape = RoundedCornerShape(14.dp),
+                color = if (enabled) containerColor else glass.subtleColor.copy(alpha = 0.42f),
+                border = if (enabled && glass.enabled) {
+                    BorderStroke(0.85.dp, glass.outerContrastBorderColor)
+                } else {
+                    null
+                },
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
                         imageVector = icon,
                         contentDescription = contentDescription,
-                        tint = if (enabled) contentColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f),
+                        tint = if (enabled) contentColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.40f),
                         modifier = Modifier.size(iconSize)
                     )
                 }
@@ -231,17 +259,22 @@ internal fun ActiveToolStatusPill(
         uiState.isEdgeEditMode || uiState.isRotatePartMode || uiState.isScalePartMode ||
         uiState.isMultiSelectMode || uiState.isTapeMeasureMode || uiState.isPanMode
 
+    val pillShape = RoundedCornerShape(50)
+    val accent = if (isEditToolActive) MaterialTheme.colorScheme.primary else null
     Surface(
-        color = if (isEditToolActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f)
-        else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        shape = RoundedCornerShape(10.dp),
-        tonalElevation = 3.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isEditToolActive) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-        ),
-        modifier = modifier.testTag("active_tool_status_pill")
+        color = Color.Transparent,
+        shape = pillShape,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = null,
+        modifier = modifier
+            .glassLiveBackdrop(
+                shape = pillShape,
+                variant = if (isEditToolActive) GlassVariant.ACCENT_TINT else GlassVariant.OVERLAY,
+                accentColor = accent,
+                elevationOverride = 4.dp
+            )
+            .testTag("active_tool_status_pill")
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -336,7 +369,8 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     var showGizmoSubMenu by remember { mutableStateOf(false) }
     val trayScrollState = rememberScrollState()
     val trayScope = rememberCoroutineScope()
-    val traySurfaceColor = MaterialTheme.colorScheme.surface
+    val glass = LocalGlassStyle.current
+    val traySurfaceColor = glass.overlayColor
 
     val isOrbitActive = !uiState.isTransformGizmoMode &&
         !uiState.isMovePartMode &&
@@ -400,16 +434,18 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
 
     if (isLandscapeLeftTray) {
         // LANDSCAPE: Dock main scrollable tool tray vertically on the left side for maximum 3D height
+        val leftTrayShape = RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)
         Surface(
-            color = traySurfaceColor.copy(alpha = 0.94f),
-            shape = RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp),
-            tonalElevation = 5.dp,
-            shadowElevation = 3.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+            color = Color.Transparent,
+            shape = leftTrayShape,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = null,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(vertical = 6.dp)
                 .width(52.dp)
+                .glassLiveBackdrop(shape = leftTrayShape, variant = GlassVariant.OVERLAY)
                 .testTag("viewer_top_tools_tray")
         ) {
             Box(contentAlignment = Alignment.TopCenter) {
@@ -515,14 +551,16 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     ) {
         if (!isLandscapeLeftTray) {
             // 1. PORTRAIT: TOP EMBEDDED TOOLS TRAY (contains all tools + scroll edge fade arrows)
+            val topTrayShape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
             Surface(
-                color = traySurfaceColor.copy(alpha = 0.94f),
-                shape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
-                tonalElevation = 5.dp,
-                shadowElevation = 3.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                color = Color.Transparent,
+                shape = topTrayShape,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = null,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .glassLiveBackdrop(shape = topTrayShape, variant = GlassVariant.OVERLAY)
                     .testTag("viewer_top_tools_tray")
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -644,11 +682,14 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (isFullScreen && showFullscreenUndoRedo) {
+                    val undoShape = RoundedCornerShape(16.dp)
                     Surface(
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                        shape = RoundedCornerShape(10.dp),
-                        tonalElevation = 4.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                        color = Color.Transparent,
+                        shape = undoShape,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        border = null,
+                        modifier = Modifier.glassLiveBackdrop(shape = undoShape, variant = GlassVariant.OVERLAY, elevationOverride = 4.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -677,12 +718,15 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     }
                 }
                 if (hasSelection || showFullScreenToggle || showSettingsButton) {
+                    val actionsPillShape = RoundedCornerShape(18.dp)
                     Surface(
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
-                        shape = RoundedCornerShape(12.dp),
-                        tonalElevation = 4.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                        color = Color.Transparent,
+                        shape = actionsPillShape,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        border = null,
                         modifier = (if (fillSubTray) Modifier.weight(1f) else Modifier)
+                            .glassLiveBackdrop(shape = actionsPillShape, variant = GlassVariant.OVERLAY, elevationOverride = 5.dp)
                             .testTag("viewer_excluded_actions_pill")
                     ) {
                         BoxWithConstraints(modifier = if (fillSubTray) Modifier.fillMaxWidth() else Modifier) {
@@ -841,19 +885,24 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                 }
                 val context = LocalContext.current
                 val copiedToastText = stringResource(R.string.dimensions_copied_toast, dimText)
+                val dimChipShape = RoundedCornerShape(50)
+                val dimAccent = if (selectedPart != null) MaterialTheme.colorScheme.primary else null
                 Surface(
                     onClick = onToggleModifierSheet,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    shape = RoundedCornerShape(10.dp),
-                    tonalElevation = 3.dp,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (selectedPart != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                    ),
+                    color = Color.Transparent,
+                    shape = dimChipShape,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = null,
                     modifier = Modifier
                         .widthIn(max = 260.dp)
                         .defaultMinSize(minHeight = 32.dp)
+                        .glassLiveBackdrop(
+                            shape = dimChipShape,
+                            variant = GlassVariant.OVERLAY,
+                            accentColor = dimAccent,
+                            elevationOverride = 4.dp
+                        )
                         .testTag("viewer_editable_dimension_chip")
                 ) {
                     Row(
@@ -912,12 +961,21 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                             onDistribute = onDistributeSelectedParts
                         )
                     }
+                    val hudShape = RoundedCornerShape(16.dp)
                     Surface(
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                        shape = RoundedCornerShape(10.dp),
-                        tonalElevation = 4.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-                        modifier = Modifier.testTag("viewer_multiselect_hud")
+                        color = Color.Transparent,
+                        shape = hudShape,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        border = null,
+                        modifier = Modifier
+                            .glassLiveBackdrop(
+                                shape = hudShape,
+                                variant = GlassVariant.OVERLAY,
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                elevationOverride = 4.dp
+                            )
+                            .testTag("viewer_multiselect_hud")
                     ) {
                         Row(
                             modifier = Modifier
@@ -996,12 +1054,22 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     val unit = uiState.activeUnit
                     val choolStr = UnitConverter.format(breakdown.totalChoolLengthMm, unit)
                     val clearStr = "${UnitConverter.format(breakdown.clearLengthMm, unit)} × ${UnitConverter.format(breakdown.clearWidthMm, unit)}"
+                    val inspectShape = RoundedCornerShape(50)
                     Surface(
                         onClick = onToggleModifierSheet,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                        modifier = Modifier.testTag("selected_part_inspection_card")
+                        color = Color.Transparent,
+                        shape = inspectShape,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        border = null,
+                        modifier = Modifier
+                            .glassLiveBackdrop(
+                                shape = inspectShape,
+                                variant = GlassVariant.OVERLAY,
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                elevationOverride = 4.dp
+                            )
+                            .testTag("selected_part_inspection_card")
                     ) {
                         Text(
                             text = "${stringResource(R.string.inspect_chool_length)}: $choolStr • $clearStr",
@@ -1094,10 +1162,13 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
+            val sliderShape = RoundedCornerShape(18.dp)
             Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                color = Color.Transparent,
+                shape = sliderShape,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
@@ -1106,6 +1177,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                         top = 2.dp,
                         bottom = 2.dp
                     )
+                    .glassLiveBackdrop(shape = sliderShape, variant = GlassVariant.OVERLAY, elevationOverride = 5.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
@@ -1356,7 +1428,7 @@ internal fun MovePrecisionPadBlock(
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("move_arrow_pad")
@@ -1497,17 +1569,24 @@ fun BoxScope.SelectionModifierUpArrowPill(
         !partName.isNullOrBlank() -> partName
         else -> stringResource(R.string.open_modifier_handle_label)
     }
+    val handleShape = RoundedCornerShape(22.dp)
     Surface(
         onClick = onClick,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(22.dp),
-        tonalElevation = 6.dp,
-        shadowElevation = 6.dp,
-        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+        color = Color.Transparent,
+        shape = handleShape,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = null,
         modifier = modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = 12.dp)
             .defaultMinSize(minWidth = 84.dp, minHeight = 48.dp)
+            .glassLiveBackdrop(
+                shape = handleShape,
+                variant = GlassVariant.OVERLAY,
+                borderWidth = 1.2.dp,
+                accentColor = MaterialTheme.colorScheme.primary
+            )
             .testTag("modifier_sheet_up_arrow")
     ) {
         Row(

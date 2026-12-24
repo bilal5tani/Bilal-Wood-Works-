@@ -1,5 +1,12 @@
 package com.bilal.woodworks.ui.screens.studio
 
+import com.bilal.woodworks.ui.components.ExpressiveLoadingIndicator
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.LiveGlassBackdropState
+import com.bilal.woodworks.ui.theme.LocalGlassBackdropState
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassLiveBackdrop
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -149,9 +156,11 @@ fun ScratchStudioScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             // Compact Top Studio Bar (hidden when Fullscreen mode is active)
             if (!isFullScreen) {
+            val glassBar = LocalGlassStyle.current
             Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp
+                color = glassBar.barColor,
+                border = glassBar.borderStroke(0.75.dp, subtle = true),
+                tonalElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -233,7 +242,8 @@ fun ScratchStudioScreen(
                         }
                         DropdownMenu(
                             expanded = showMoreMenu,
-                            onDismissRequest = { showMoreMenu = false }
+                            onDismissRequest = { showMoreMenu = false },
+                            containerColor = LocalGlassStyle.current.dropdownColor
                         ) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.cutting_layout_btn)) },
@@ -270,7 +280,7 @@ fun ScratchStudioScreen(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    ExpressiveLoadingIndicator(size = 56.dp, contained = true)
                 }
             } else {
                 val customSpec = (design.spec as? ProductSpec.CustomSpec)
@@ -303,6 +313,8 @@ fun ScratchStudioScreen(
                 }
 
                 // Constant-size 3D Workspace BoxWithConstraints: detects landscape cleanly & keeps SurfaceView persistent
+                val liveGlassBackdrop = remember { LiveGlassBackdropState() }
+                CompositionLocalProvider(LocalGlassBackdropState provides liveGlassBackdrop) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -410,6 +422,8 @@ fun ScratchStudioScreen(
                         gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
                         joineryConnectMode = uiState.joineryConnectMode,
                         defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        showJointsInViewer = uiState.showJointsInViewer,
+                        onJointClick = { joint -> viewModel.openChoolSetupForJoint(joint) },
                         liveReadoutBottomOffset = effectiveReadoutBottomOffset,
                         viewCubeTopPadding = dynamicViewCubeTopPadding,
                         focusPartTrigger = uiState.focusPartTrigger,
@@ -632,9 +646,12 @@ fun ScratchStudioScreen(
                         )
 
                         if (design.parts.isEmpty() && !showWoodCreateSheet && !showToolModifierSheet && !showWoodTexturePanel && !showLightingPanel && !showAiAssistPanel && !uiState.isTapeMeasureMode) {
+                            val hintShape = RoundedCornerShape(50)
                             Surface(
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                                shape = RoundedCornerShape(12.dp),
+                                color = androidx.compose.ui.graphics.Color.Transparent,
+                                border = null,
+                                shadowElevation = 0.dp,
+                                shape = hintShape,
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(
@@ -642,6 +659,7 @@ fun ScratchStudioScreen(
                                         end = 84.dp,
                                         bottom = 72.dp
                                     )
+                                    .glassLiveBackdrop(shape = hintShape, variant = GlassVariant.OVERLAY)
                             ) {
                                 Text(
                                     text = stringResource(R.string.empty_scratch_hint),
@@ -1003,13 +1021,16 @@ fun ScratchStudioScreen(
                                 enter = fadeIn() + expandVertically(),
                                 exit = fadeOut() + shrinkVertically()
                             ) {
+                                val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-                                    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-                                    tonalElevation = 6.dp,
-                                    shadowElevation = 8.dp,
+                                    color = androidx.compose.ui.graphics.Color.Transparent,
+                                    border = null,
+                                    shape = sheetShape,
+                                    tonalElevation = 0.dp,
+                                    shadowElevation = 0.dp,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .glassLiveBackdrop(shape = sheetShape, variant = GlassVariant.SHEET)
                                         .testTag("studio_wood_create_sheet")
                                 ) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1217,6 +1238,7 @@ fun ScratchStudioScreen(
                 )
             }
         }
+        }
     }
 }
 
@@ -1274,6 +1296,13 @@ fun ScratchStudioScreen(
             onResetView = { viewModel.requestResetCameraView() },
             onSetJoineryConnectMode = { viewModel.setJoineryConnectMode(it) },
             onSetDefaultJoineryTemplate = { viewModel.setDefaultJoineryTemplate(it) },
+            onSetShowJointsInViewer = { viewModel.setShowJointsInViewer(it) },
+            onSetGlassmorphismEnabled = { viewModel.setGlassmorphismEnabled(it) },
+            onSetGlassOpacity = { viewModel.setGlassOpacity(it) },
+            onSetGlassBlurRadiusDp = { viewModel.setGlassBlurRadiusDp(it) },
+            onSetGlassTintPreset = { viewModel.setGlassTintPreset(it) },
+            onSetGlassBorderEnabled = { viewModel.setGlassBorderEnabled(it) },
+            onSetGlassShadowEnabled = { viewModel.setGlassShadowEnabled(it) },
             onAutoConnectTouchingChools = { viewModel.autoConnectAllTouchingChools() },
             onSetSimpleCarpenterMode = { viewModel.setSimpleCarpenterMode(it) }
         )

@@ -38,6 +38,7 @@ import com.bilal.woodworks.domain.model.WoodJointType
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.ui.components.supportsWoodJointType
 import com.bilal.woodworks.ui.components.woodJointLabel
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import kotlin.math.roundToInt
 
@@ -60,8 +61,10 @@ internal fun LengthGroupCuttingCard(
         group.stocks.map { it.efficiencyPercent }.average().roundToInt()
     } else 0
 
+    val glass = LocalGlassStyle.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -128,6 +131,7 @@ private fun LengthBarDiagramCard(
     val primaryColor = MaterialTheme.colorScheme.primary
     val onSurfaceVar = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer()
+    val glass = LocalGlassStyle.current
 
     val usageColor = when {
         stock.efficiencyPercent >= 85 -> Color(0xFF15803D)
@@ -301,20 +305,20 @@ private fun LengthBarDiagramCard(
                 val activeJoint = part?.jointType ?: p.jointType
 
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = when {
                         isCut -> Color(0xFF16A34A).copy(alpha = 0.14f)
-                        isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        isHighlighted -> glass.accentTintColor
+                        else -> glass.subtleColor
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
                             if (isHighlighted || isCut) {
                                 Modifier.border(
-                                    1.dp,
+                                    1.2.dp,
                                     if (isCut) Color(0xFF16A34A) else MaterialTheme.colorScheme.primary,
-                                    RoundedCornerShape(10.dp)
+                                    RoundedCornerShape(18.dp)
                                 )
                             } else Modifier
                         )

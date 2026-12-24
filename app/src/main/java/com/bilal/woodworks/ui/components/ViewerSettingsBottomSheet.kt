@@ -14,6 +14,8 @@ import com.bilal.woodworks.domain.model.ProductSpec
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsScreen
 import com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsUiState
+import com.bilal.woodworks.ui.theme.ApplyGlassDialogWindowBlur
+import com.bilal.woodworks.ui.theme.GlassTintPreset
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -51,6 +53,13 @@ fun ViewerSettingsBottomSheet(
     onResetView: () -> Unit,
     onSetJoineryConnectMode: (JoineryConnectMode) -> Unit = {},
     onSetDefaultJoineryTemplate: (JoineryPresetTemplate) -> Unit = {},
+    onSetShowJointsInViewer: (Boolean) -> Unit = {},
+    onSetGlassmorphismEnabled: (Boolean) -> Unit = {},
+    onSetGlassOpacity: (Float) -> Unit = {},
+    onSetGlassBlurRadiusDp: (Float) -> Unit = {},
+    onSetGlassTintPreset: (GlassTintPreset) -> Unit = {},
+    onSetGlassBorderEnabled: (Boolean) -> Unit = {},
+    onSetGlassShadowEnabled: (Boolean) -> Unit = {},
     onAutoConnectTouchingChools: (() -> Unit)? = null,
     onSetSimpleCarpenterMode: ((Boolean) -> Unit)? = null
 ) {
@@ -78,7 +87,14 @@ fun ViewerSettingsBottomSheet(
         gizmoRotationSensitivity = uiState.viewerGizmoRotationSensitivity,
         gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
         joineryConnectMode = uiState.joineryConnectMode,
-        defaultJoineryTemplate = uiState.defaultJoineryTemplate
+        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+        showJointsInViewer = uiState.showJointsInViewer,
+        glassmorphismEnabled = uiState.glassmorphismEnabled,
+        glassOpacity = uiState.glassOpacity,
+        glassBlurRadiusDp = uiState.glassBlurRadiusDp,
+        glassTintPreset = uiState.glassTintPreset,
+        glassBorderEnabled = uiState.glassBorderEnabled,
+        glassShadowEnabled = uiState.glassShadowEnabled
     )
     val stateFlow = remember { MutableStateFlow(mappedState) }
     SideEffect {
@@ -92,6 +108,7 @@ fun ViewerSettingsBottomSheet(
             decorFitsSystemWindows = false
         )
     ) {
+        ApplyGlassDialogWindowBlur()
         ViewerSettingsScreen(
             uiStateFlow = stateFlow,
             onBack = onDismiss,
@@ -123,6 +140,13 @@ fun ViewerSettingsBottomSheet(
             onSetGizmoScalingSensitivity = onSetGizmoScalingSensitivity,
             onSetJoineryConnectMode = onSetJoineryConnectMode,
             onSetDefaultJoineryTemplate = onSetDefaultJoineryTemplate,
+            onSetShowJointsInViewer = onSetShowJointsInViewer,
+            onSetGlassmorphismEnabled = onSetGlassmorphismEnabled,
+            onSetGlassOpacity = onSetGlassOpacity,
+            onSetGlassBlurRadiusDp = onSetGlassBlurRadiusDp,
+            onSetGlassTintPreset = onSetGlassTintPreset,
+            onSetGlassBorderEnabled = onSetGlassBorderEnabled,
+            onSetGlassShadowEnabled = onSetGlassShadowEnabled,
             onApplyJoineryToTouching = onAutoConnectTouchingChools
         )
     }

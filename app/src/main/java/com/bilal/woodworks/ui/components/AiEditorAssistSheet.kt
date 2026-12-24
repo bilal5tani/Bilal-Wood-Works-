@@ -1,5 +1,9 @@
 package com.bilal.woodworks.ui.components
 
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassLiveBackdrop
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -82,16 +86,22 @@ fun AiEditorAssistSheet(
         exit = fadeOut() + slideOutVertically { it / 2 },
         modifier = modifier
     ) {
+        val aiSheetShape = RoundedCornerShape(20.dp)
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-            shape = RoundedCornerShape(20.dp),
-            tonalElevation = 8.dp,
-            shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            color = androidx.compose.ui.graphics.Color.Transparent,
+            shape = aiSheetShape,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = null,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
                 .heightIn(min = 240.dp, max = 380.dp)
+                .glassLiveBackdrop(
+                    shape = aiSheetShape,
+                    variant = GlassVariant.SHEET,
+                    accentColor = MaterialTheme.colorScheme.primary
+                )
                 .testTag("ai_assist_sheet")
         ) {
             Column(
@@ -472,9 +482,9 @@ private fun AiChatMessageItem(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp)
+                    ExpressiveLoadingIndicator(
+                        size = 24.dp,
+                        contained = true
                     )
                     Text(
                         text = stringResource(R.string.ai_assist_thinking),

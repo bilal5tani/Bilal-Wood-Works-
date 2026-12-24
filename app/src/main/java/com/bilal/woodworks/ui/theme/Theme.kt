@@ -59,9 +59,11 @@ private val WoodDarkColorScheme = darkColorScheme(
 )
 
 val WoodCraftShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(32.dp)
 )
 
 enum class ThemeMode {
@@ -74,6 +76,12 @@ enum class ThemeMode {
 fun WoodCraftTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     isUrdu: Boolean = false,
+    glassmorphismEnabled: Boolean = true,
+    glassOpacity: Float = DEFAULT_GLASS_OPACITY,
+    glassBlurRadiusDp: Float = DEFAULT_GLASS_BLUR_DP,
+    glassTintPreset: GlassTintPreset = GlassTintPreset.WARM_CREAM,
+    glassBorderEnabled: Boolean = true,
+    glassShadowEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {
@@ -85,6 +93,16 @@ fun WoodCraftTheme(
     val colorScheme = if (darkTheme) WoodDarkColorScheme else WoodLightColorScheme
     val layoutDirection = if (isUrdu) LayoutDirection.Rtl else LayoutDirection.Ltr
     val typography = buildWoodCraftTypography(isUrdu = isUrdu)
+    val glassStyle = buildGlassStyle(
+        colorScheme = colorScheme,
+        isDark = darkTheme,
+        enabled = glassmorphismEnabled,
+        opacity = glassOpacity,
+        blurRadiusDp = glassBlurRadiusDp,
+        tintPreset = glassTintPreset,
+        borderEnabled = glassBorderEnabled,
+        shadowEnabled = glassShadowEnabled
+    )
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -98,7 +116,10 @@ fun WoodCraftTheme(
         }
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides layoutDirection,
+        LocalGlassStyle provides glassStyle
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,

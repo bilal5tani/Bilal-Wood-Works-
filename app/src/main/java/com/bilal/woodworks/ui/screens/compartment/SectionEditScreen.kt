@@ -27,6 +27,9 @@ import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.model.*
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.ui.components.*
+import androidx.compose.ui.graphics.Color
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassAmbientBackground
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import kotlin.math.abs
@@ -57,9 +60,17 @@ fun SectionEditScreen(
         null -> stringResource(R.string.compartment_screen_title)
     }
 
+    val glass = LocalGlassStyle.current
+
     Scaffold(
+        modifier = Modifier.glassAmbientBackground(),
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = glass.barColor,
+                    scrolledContainerColor = glass.barColor
+                ),
                 title = {
                     Column {
                         Text(screenTitle, maxLines = 1)
@@ -99,7 +110,6 @@ fun SectionEditScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(rememberScrollState())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -179,6 +189,7 @@ fun SectionEditScreen(
                 if (showConvertConfirm) {
                     AlertDialog(
                         onDismissRequest = { showConvertConfirm = false },
+                        containerColor = glass.dialogColor,
                         title = { Text(stringResource(R.string.convert_to_free_design)) },
                         text = { Text(stringResource(R.string.convert_free_design_msg)) },
                         confirmButton = {
@@ -217,20 +228,21 @@ private fun AlmariCompartmentEditor(
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    val glass = LocalGlassStyle.current
     Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(186.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.background)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(glass.subtleColor)
                     .padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
@@ -240,10 +252,9 @@ private fun AlmariCompartmentEditor(
                     val isSelected = comp.id == selectedComp?.id
                     val borderTint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                     Surface(
-                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                        else MaterialTheme.colorScheme.surface,
+                        color = if (isSelected) glass.accentTintColor else glass.cardColor,
                         border = BorderStroke(width = if (isSelected) 1.8.dp else 1.dp, color = borderTint),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(weight)
                             .fillMaxHeight()
@@ -391,9 +402,9 @@ private fun AlmariCompartmentEditor(
         }
 
         Card(
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+            border = glass.borderStroke(1.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -534,7 +545,11 @@ private fun DoorPanelEditor(
     var selectedPanelIdx by remember { mutableIntStateOf(0) }
     val safeIdx = selectedPanelIdx.coerceIn(0, (spec.panelHeightsMm.size - 1).coerceAtLeast(0))
 
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    val glass = LocalGlassStyle.current
+    Card(
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp)
+    ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Door Style", style = MaterialTheme.typography.titleSmall)
             FlowRow(
@@ -593,7 +608,7 @@ private fun DoorPanelEditor(
                         val locked = idx in spec.lockedPanelIndices
                         val isSel = idx == safeIdx
                         Surface(
-                            color = if (isSel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            color = if (isSel) glass.accentTintColor else glass.cardColor,
                             border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -648,7 +663,11 @@ private fun TablePartsEditor(
     uiState: EditorUiState,
     viewModel: EditorViewModel
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    val glass = LocalGlassStyle.current
+    Card(
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp)
+    ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Top Shape", style = MaterialTheme.typography.titleSmall)
             FlowRow(

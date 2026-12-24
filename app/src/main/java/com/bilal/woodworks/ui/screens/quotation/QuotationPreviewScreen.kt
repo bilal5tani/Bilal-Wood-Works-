@@ -33,7 +33,10 @@ import com.bilal.woodworks.data.pdf.PdfQuotationGenerator
 import com.bilal.woodworks.data.pdf.QuotationPdfType
 import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.units.UnitConverter
+import com.bilal.woodworks.ui.components.ExpressiveLoadingIndicator
 import com.bilal.woodworks.ui.screens.settings.viewer.SettingsSegmented
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassAmbientBackground
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import kotlinx.coroutines.Dispatchers
@@ -64,10 +67,17 @@ fun QuotationPreviewScreen(
         )
     }
     var isGenerating by remember { mutableStateOf(false) }
+    val glass = LocalGlassStyle.current
 
     Scaffold(
+        modifier = Modifier.glassAmbientBackground(),
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = glass.barColor,
+                    scrolledContainerColor = glass.barColor
+                ),
                 title = { Text(stringResource(R.string.quotation_preview_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -79,7 +89,7 @@ fun QuotationPreviewScreen(
     ) { innerPadding ->
         if (design == null || cost == null) {
             Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                ExpressiveLoadingIndicator(size = 52.dp, contained = true)
             }
             return@Scaffold
         }
@@ -92,13 +102,13 @@ fun QuotationPreviewScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(rememberScrollState())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (cost.missingRateNames.isNotEmpty()) {
                 Card(
+                    shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                     modifier = Modifier.fillMaxWidth().testTag("quotation_missing_rates_warning")
                 ) {
@@ -158,7 +168,7 @@ fun QuotationPreviewScreen(
             val paperAccent = Color(0xFF7A4A25)
 
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(26.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = paperBg,
                     contentColor = paperInk
@@ -167,7 +177,7 @@ fun QuotationPreviewScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -182,12 +192,18 @@ fun QuotationPreviewScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            "REV ${uiState.designEntity?.revisionNumber ?: 1}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = paperAccent
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = paperAccent.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                "REV ${uiState.designEntity?.revisionNumber ?: 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = paperAccent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                     Text(
                         "${settings.shopPhone} • ${settings.shopAddress}",
@@ -454,7 +470,7 @@ fun QuotationPreviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Card(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = paperBg, contentColor = paperInk),
                         border = BorderStroke(1.dp, paperBorder),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -475,9 +491,11 @@ fun QuotationPreviewScreen(
                         }
                     }
                     Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (glass.enabled) glass.accentTintColor else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        ),
+                        border = glass.accentBorderStroke(MaterialTheme.colorScheme.primary, 1.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -502,6 +520,11 @@ fun QuotationPreviewScreen(
                     label = { Text(stringResource(R.string.advance_amount)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = glass.cardColor,
+                        unfocusedContainerColor = glass.subtleColor
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -509,6 +532,11 @@ fun QuotationPreviewScreen(
                     onValueChange = { terms = it },
                     label = { Text(stringResource(R.string.terms_label)) },
                     minLines = 2,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = glass.cardColor,
+                        unfocusedContainerColor = glass.subtleColor
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -551,7 +579,7 @@ fun QuotationPreviewScreen(
                     }
                 },
                 enabled = !isGenerating,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 modifier = Modifier

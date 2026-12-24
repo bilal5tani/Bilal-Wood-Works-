@@ -5,27 +5,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 
 /**
  * Dynamic theme-reactive color tokens for flat Settings & Viewer Settings screens.
- * Reads directly from [MaterialTheme.colorScheme] so Light, Dark, and System themes
- * apply seamlessly everywhere without hardcoded dark-only colors.
+ * Reads directly from [MaterialTheme.colorScheme] and [LocalGlassStyle] so Light, Dark,
+ * System themes and Warm Cream Glassmorphism apply seamlessly everywhere.
  */
 object ViewerSettingsColors {
     val screenBg: Color
         @Composable get() = MaterialTheme.colorScheme.background
 
     val surface: Color
-        @Composable get() = MaterialTheme.colorScheme.surface
+        @Composable get() = LocalGlassStyle.current.cardColor
 
     val surfaceSubtle: Color
-        @Composable get() = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        @Composable get() = LocalGlassStyle.current.subtleColor
 
     val divider: Color
-        @Composable get() = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+        @Composable get() = LocalGlassStyle.current.dividerColor
 
     val border: Color
-        @Composable get() = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+        @Composable get() = if (LocalGlassStyle.current.enabled) {
+            LocalGlassStyle.current.borderTopColor
+        } else {
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+        }
 
     val accent: Color
         @Composable get() = MaterialTheme.colorScheme.primary
@@ -114,42 +119,42 @@ object ViewerSettingsDimens {
     val selectedBorderWidth = 1.5.dp
     val subRowIndent = 24.dp
 
-    val searchHeight = 38.dp
-    val searchRadius = 10.dp
-    val previewHeight = 124.dp
-    val previewRadius = 14.dp
-    val segmentedRadius = 8.dp
-    val segmentedInnerRadius = 6.dp
-    val segmentedHeight = 36.dp
-    val segmentedPadding = 2.dp
-    val sheetTopRadius = 14.dp
-    val tileRadius = 10.dp
-    val tileSwatchHeight = 42.dp
-    val tileSwatchRadius = 6.dp
-    val tileCheckBadgeSize = 16.dp
-    val tileCheckIconSize = 11.dp
-    val buttonRadius = 10.dp
-    val buttonHeight = 48.dp
-    val chipRadius = 6.dp
+    val searchHeight = 52.dp
+    val searchRadius = 26.dp
+    val previewHeight = 132.dp
+    val previewRadius = 24.dp
+    val segmentedRadius = 24.dp
+    val segmentedInnerRadius = 20.dp
+    val segmentedHeight = 40.dp
+    val segmentedPadding = 4.dp
+    val sheetTopRadius = 28.dp
+    val tileRadius = 20.dp
+    val tileSwatchHeight = 52.dp
+    val tileSwatchRadius = 14.dp
+    val tileCheckBadgeSize = 22.dp
+    val tileCheckIconSize = 14.dp
+    val buttonRadius = 24.dp
+    val buttonHeight = 50.dp
+    val chipRadius = 18.dp
     val iconSize = 20.dp
     val smallIconSize = 18.dp
     val chevronSize = 18.dp
-    val switchWidth = 44.dp
-    val switchHeight = 24.dp
-    val switchThumbSize = 18.dp
-    val switchThumbPadding = 3.dp
-    val topBarHeight = 56.dp
-    val sheetHandleWidth = 36.dp
+    val switchWidth = 52.dp
+    val switchHeight = 30.dp
+    val switchThumbSize = 22.dp
+    val switchThumbPadding = 4.dp
+    val topBarHeight = 64.dp
+    val sheetHandleWidth = 40.dp
     val sheetHandleHeight = 4.dp
     val sheetHandleRadius = 2.dp
-    val sheetMaxBottomPadding = 16.dp
+    val sheetMaxBottomPadding = 20.dp
     val previewChipStroke = 1.dp
     val listBottomPadding = 32.dp
     val resetSlotMinWidth = 48.dp
-    val rateSwatchSize = 22.dp
+    val rateSwatchSize = 24.dp
 
-    val topBarTitleSize = 18.sp
-    val titleSize = 14.sp
+    val topBarTitleSize = 22.sp
+    val titleSize = 15.sp
     val subtitleSize = 12.sp
     val valueSize = 13.sp
     val captionSize = 11.sp

@@ -38,6 +38,7 @@ import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.components.MaterialColorSelectorBlock
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import com.bilal.woodworks.ui.viewmodel.MainViewModel
 import java.math.BigDecimal
 import java.util.Locale
@@ -54,6 +55,7 @@ fun RatesScreen(
     var editingRate by remember { mutableStateOf<MaterialRateEntity?>(null) }
     var showAddRateDialog by remember { mutableStateOf(false) }
     var deletingRate by remember { mutableStateOf<MaterialRateEntity?>(null) }
+    val glass = LocalGlassStyle.current
 
     val q = searchQuery.trim().lowercase(Locale.ROOT)
     val customCount = remember(rates) { rates.count { !it.isSampleRate } }
@@ -71,13 +73,14 @@ fun RatesScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.statusBars,
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showAddRateDialog = true },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.add_custom_rate), maxLines = 1, softWrap = false) },
+                text = { Text(stringResource(R.string.add_custom_rate), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
+                shape = RoundedCornerShape(22.dp),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.testTag("rates_add_fab")
@@ -100,24 +103,25 @@ fun RatesScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(44.dp)
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (glass.enabled) 0.85f else 1f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = glass.accentBorderStroke(MaterialTheme.colorScheme.primary, 1.dp),
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Payments,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(22.dp)
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.rates_screen_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -162,9 +166,9 @@ fun RatesScreen(
             // Market Rates Disclaimer Banner
             item(key = "rates_disclaimer") {
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                    color = glass.subtleColor,
+                    shape = RoundedCornerShape(20.dp),
+                    border = glass.borderStroke(1.dp, subtle = true),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -202,7 +206,11 @@ fun RatesScreen(
                         }
                     } else null,
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(50),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = glass.cardColor,
+                        unfocusedContainerColor = glass.subtleColor
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("rates_search_input")
@@ -245,9 +253,9 @@ fun RatesScreen(
             if (filteredRates.isEmpty()) {
                 item(key = "rates_empty") {
                     Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                        color = glass.cardColor,
+                        shape = RoundedCornerShape(24.dp),
+                        border = glass.borderStroke(1.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -298,6 +306,7 @@ fun RatesScreen(
         val factoryHex = MaterialColorCatalog.factoryDefaultHex(rate.id, rate.category)
         AlertDialog(
             onDismissRequest = { editingRate = null },
+            containerColor = glass.dialogColor,
             title = { Text(if (settings.isUrdu) rate.nameUrdu else rate.name) },
             text = {
                 Column(
@@ -385,6 +394,7 @@ fun RatesScreen(
 
         AlertDialog(
             onDismissRequest = { showAddRateDialog = false },
+            containerColor = glass.dialogColor,
             title = { Text(stringResource(R.string.add_custom_rate)) },
             text = {
                 Column(
@@ -480,6 +490,7 @@ fun RatesScreen(
         val displayName = if (settings.isUrdu) rate.nameUrdu else rate.name
         AlertDialog(
             onDismissRequest = { deletingRate = null },
+            containerColor = glass.dialogColor,
             title = { Text(stringResource(R.string.rates_delete_title)) },
             text = { Text(stringResource(R.string.rates_delete_msg, displayName)) },
             confirmButton = {
@@ -508,20 +519,21 @@ private fun RateKpiCard(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val glass = LocalGlassStyle.current
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
+        color = glass.cardColor,
+        shape = RoundedCornerShape(22.dp),
+        border = glass.borderStroke(1.dp),
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
                 color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -529,6 +541,7 @@ private fun RateKpiCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -552,11 +565,12 @@ private fun RateItemCard(
     val categoryLabel = remember(rate.category) {
         rate.category.name.replace('_', ' ')
     }
+    val glass = LocalGlassStyle.current
     Surface(
         onClick = onEdit,
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)),
+        color = glass.cardColor,
+        shape = RoundedCornerShape(22.dp),
+        border = glass.borderStroke(1.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("rate_card_${rate.id}")
@@ -564,16 +578,16 @@ private fun RateItemCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(swatchColor)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), CircleShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -586,7 +600,7 @@ private fun RateItemCard(
                     Text(
                         text = if (isUrdu) rate.nameUrdu else rate.name,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -594,14 +608,15 @@ private fun RateItemCard(
                     )
                     if (rate.isSampleRate) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(6.dp)
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                            shape = RoundedCornerShape(50)
                         ) {
                             Text(
                                 text = stringResource(R.string.sample_rate_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 maxLines = 1,
                                 softWrap = false
                             )

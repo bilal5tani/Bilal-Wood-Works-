@@ -1,5 +1,10 @@
 package com.bilal.woodworks.ui.screens.editor3d
 
+import com.bilal.woodworks.ui.components.ExpressiveLoadingIndicator
+import com.bilal.woodworks.ui.theme.LiveGlassBackdropState
+import com.bilal.woodworks.ui.theme.LocalGlassBackdropState
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -145,6 +150,9 @@ fun Editor3DScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             if (!isFullScreen) {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = LocalGlassStyle.current.barColor
+                    ),
                     title = {
                         Column(
                             modifier = Modifier
@@ -239,7 +247,7 @@ fun Editor3DScreen(
                         .navigationBarsPadding(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    ExpressiveLoadingIndicator(size = 56.dp, contained = true)
                 }
             } else {
                 val selectedPart = design.parts.firstOrNull { it.id == uiState.selectedPartId }
@@ -247,6 +255,8 @@ fun Editor3DScreen(
                     if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds else setOfNotNull(uiState.selectedPartId)
                 }
 
+                val liveGlassBackdrop = remember { LiveGlassBackdropState() }
+                CompositionLocalProvider(LocalGlassBackdropState provides liveGlassBackdrop) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -463,6 +473,8 @@ fun Editor3DScreen(
                         gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
                         joineryConnectMode = uiState.joineryConnectMode,
                         defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        showJointsInViewer = uiState.showJointsInViewer,
+                        onJointClick = { joint -> viewModel.openChoolSetupForJoint(joint) },
                         liveReadoutBottomOffset = readoutBottomOffset,
                         viewCubeTopPadding = dynamicViewCubeTopPadding,
                         focusPartTrigger = uiState.focusPartTrigger,
@@ -962,6 +974,7 @@ fun Editor3DScreen(
                         )
                     }
                 }
+                }
             }
         }
 
@@ -983,6 +996,8 @@ fun Editor3DScreen(
 
         AlertDialog(
             onDismissRequest = { showSmartResizeDialog = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = LocalGlassStyle.current.dialogColor,
             title = { Text("Smart Parametric Resize") },
             text = {
                 Column(
@@ -1018,6 +1033,8 @@ fun Editor3DScreen(
         var copyTitle by remember { mutableStateOf("${design.title} Copy") }
         AlertDialog(
             onDismissRequest = { showCopyDialog = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = LocalGlassStyle.current.dialogColor,
             title = { Text(stringResource(R.string.action_copy)) },
             text = {
                 OutlinedTextField(
@@ -1054,6 +1071,8 @@ fun Editor3DScreen(
         var newTitle by remember(design.title) { mutableStateOf(design.title) }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = LocalGlassStyle.current.dialogColor,
             title = { Text(stringResource(R.string.rename_design_title)) },
             text = {
                 OutlinedTextField(
@@ -1099,6 +1118,8 @@ fun Editor3DScreen(
     if (showConvertFreeDialog && design != null) {
         AlertDialog(
             onDismissRequest = { showConvertFreeDialog = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = LocalGlassStyle.current.dialogColor,
             title = { Text(stringResource(R.string.convert_to_free_design)) },
             text = { Text(stringResource(R.string.convert_free_design_msg)) },
             confirmButton = {
@@ -1146,6 +1167,13 @@ fun Editor3DScreen(
             onResetView = { viewModel.requestResetCameraView() },
             onSetJoineryConnectMode = { viewModel.setJoineryConnectMode(it) },
             onSetDefaultJoineryTemplate = { viewModel.setDefaultJoineryTemplate(it) },
+            onSetShowJointsInViewer = { viewModel.setShowJointsInViewer(it) },
+            onSetGlassmorphismEnabled = { viewModel.setGlassmorphismEnabled(it) },
+            onSetGlassOpacity = { viewModel.setGlassOpacity(it) },
+            onSetGlassBlurRadiusDp = { viewModel.setGlassBlurRadiusDp(it) },
+            onSetGlassTintPreset = { viewModel.setGlassTintPreset(it) },
+            onSetGlassBorderEnabled = { viewModel.setGlassBorderEnabled(it) },
+            onSetGlassShadowEnabled = { viewModel.setGlassShadowEnabled(it) },
             onAutoConnectTouchingChools = { viewModel.autoConnectAllTouchingChools() }
         )
     }

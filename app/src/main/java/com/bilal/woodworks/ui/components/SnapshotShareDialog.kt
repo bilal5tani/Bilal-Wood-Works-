@@ -50,6 +50,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -109,10 +110,12 @@ fun SnapshotShareDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val glass = LocalGlassStyle.current
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            color = glass.dialogColor,
+            border = glass.borderStroke(1.dp),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)

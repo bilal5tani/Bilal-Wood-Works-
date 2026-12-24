@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,6 +27,7 @@ import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.components.NumericStepperField
 import com.bilal.woodworks.ui.components.UnitDimensionInput
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import kotlin.math.roundToInt
@@ -55,8 +57,10 @@ fun FreeMaterialPaletteCard(
         Triple(FreePrimitiveType.HARDWARE_ROD, R.string.prim_rod, Icons.Default.LinearScale)
     )
 
+    val glass = LocalGlassStyle.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -218,8 +222,11 @@ fun AddFreePartPresetDialog(
         FreeDesignEngine.presetsForProduct(productType, starterMode)
     }
 
+    val glass = LocalGlassStyle.current
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = glass.dialogColor,
         title = {
             Text(
                 stringResource(R.string.add_part_for_product, stringResource(productLabelRes)),
@@ -698,7 +705,11 @@ fun FreeDesignPartsEditor(
     )
 
     // Magnetic Snap Settings Card
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    val glass = LocalGlassStyle.current
+    Card(
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp)
+    ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -768,7 +779,10 @@ fun FreeDesignPartsEditor(
     }
 
     if (spec.customParts.isEmpty()) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = glass.subtleColor),
+            border = glass.borderStroke(1.dp, subtle = true)
+        ) {
             Text(
                 text = stringResource(R.string.empty_free_parts),
                 style = MaterialTheme.typography.bodyMedium,
@@ -780,11 +794,12 @@ fun FreeDesignPartsEditor(
             spec.customParts.forEach { part ->
                 val isSel = part.id == selectedPart?.id
                 Surface(
-                    color = if (isSel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        width = if (isSel) 2.dp else 1.dp,
-                        color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                    ),
+                    color = if (isSel) glass.accentTintColor else glass.cardColor,
+                    border = if (isSel) {
+                        glass.accentBorderStroke(MaterialTheme.colorScheme.primary, 2.dp)
+                    } else {
+                        glass.borderStroke(1.dp)
+                    },
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -831,7 +846,10 @@ fun FreeDesignPartsEditor(
     }
 
     if (selectedPart != null) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+            border = glass.borderStroke(1.dp)
+        ) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)

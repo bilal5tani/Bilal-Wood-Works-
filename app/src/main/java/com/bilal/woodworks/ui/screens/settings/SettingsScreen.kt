@@ -113,8 +113,29 @@ import com.bilal.woodworks.ui.screens.settings.viewer.SettingsSwitchRow
 import com.bilal.woodworks.ui.screens.settings.viewer.SettingsValueRow
 import com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsColors
 import com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsDimens
+import android.os.Build
+import androidx.compose.ui.draw.blur
+import androidx.compose.material3.FilterChipDefaults
+import com.bilal.woodworks.ui.theme.DEFAULT_GLASS_BLUR_DP
+import com.bilal.woodworks.ui.theme.DEFAULT_GLASS_OPACITY
+import com.bilal.woodworks.ui.theme.GlassTintPreset
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.MAX_GLASS_BLUR_DP
+import com.bilal.woodworks.ui.theme.MAX_GLASS_OPACITY
+import com.bilal.woodworks.ui.theme.MIN_GLASS_BLUR_DP
+import com.bilal.woodworks.ui.theme.GlassLivePreviewBackdrop
+import com.bilal.woodworks.ui.theme.MIN_GLASS_OPACITY
 import com.bilal.woodworks.ui.theme.ThemeMode
+import com.bilal.woodworks.ui.theme.glassAmbientBackground
+import com.bilal.woodworks.ui.theme.glassSurface
 import com.bilal.woodworks.ui.viewmodel.MainViewModel
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.graphics.Brush
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -175,9 +196,11 @@ fun SettingsScreen(
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     var activePicker by remember { mutableStateOf<AppSettingsPicker?>(null) }
 
-    // Search & collapsible section states (matches ViewerSettingsScreen flat design)
+    // Search & collapsible section states (all start closed on open)
     var searchQuery by remember { mutableStateOf("") }
+    var glassExpanded by remember { mutableStateOf(false) }
     var prefsExpanded by remember { mutableStateOf(false) }
+    var joineryExpanded by remember { mutableStateOf(false) }
     var aiExpanded by remember { mutableStateOf(false) }
     var shopExpanded by remember { mutableStateOf(false) }
     var rulesExpanded by remember { mutableStateOf(false) }
@@ -186,9 +209,17 @@ fun SettingsScreen(
     val q = searchQuery.trim().lowercase(Locale.ROOT)
     val isSearching = q.isNotEmpty()
 
+    val glassMatches = !isSearching || matchesSettingsQuery(
+        q, "glass", "glassmorphism", "frost", "frosted", "blur", "blurry", "opacity", "transparent",
+        "translucent", "cream", "amber", "slate", "tint", "border", "shadow", "preset", "sheen", "appearance", "style"
+    )
     val prefsMatches = !isSearching || matchesSettingsQuery(
         q, "preferences", "language", "english", "urdu", "theme", "light", "dark", "system",
-        "unit", "units", "ft", "in", "mm", "cm", "joinery", "chool", "template", "mortise", "tenon"
+        "unit", "units", "ft", "in", "mm", "cm"
+    )
+    val joineryMatches = !isSearching || matchesSettingsQuery(
+        q, "joinery", "joint", "joints", "show joints", "chool", "template",
+        "mortise", "tenon", "half-lap", "dovetail", "dado", "tap", "setup"
     )
     val aiMatches = !isSearching || matchesSettingsQuery(
         q, "ai", "assist", "gemini", "model", "smart", "fast", "response", "style",
@@ -205,9 +236,11 @@ fun SettingsScreen(
     val backupMatches = !isSearching || matchesSettingsQuery(
         q, "backup", "restore", "export", "import", "json"
     )
-    val anyMatches = prefsMatches || aiMatches || shopMatches || rulesMatches || backupMatches
+    val anyMatches = glassMatches || prefsMatches || joineryMatches || aiMatches || shopMatches || rulesMatches || backupMatches
 
+    val effectiveGlassOpen = if (isSearching) glassMatches else glassExpanded
     val effectivePrefsOpen = if (isSearching) prefsMatches else prefsExpanded
+    val effectiveJoineryOpen = if (isSearching) joineryMatches else joineryExpanded
     val effectiveAiOpen = if (isSearching) aiMatches else aiExpanded
     val effectiveShopOpen = if (isSearching) shopMatches else shopExpanded
     val effectiveRulesOpen = if (isSearching) rulesMatches else rulesExpanded
@@ -318,15 +351,21 @@ fun SettingsScreen(
         !settings.aiIncludeFinishInPlan ||
         !settings.aiIncludeJointsInPlan
 
+    val glass = LocalGlassStyle.current
     Scaffold(
-        containerColor = ViewerSettingsColors.screenBg,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.statusBars,
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        modifier = Modifier.glassAmbientBackground(),
         topBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ViewerSettingsColors.screenBg)
+                    .glassSurface(
+                        shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                        variant = GlassVariant.BAR,
+                        borderWidth = 0.dp
+                    )
                     .statusBarsPadding()
             ) {
                 Row(
@@ -334,15 +373,23 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .height(ViewerSettingsDimens.topBarHeight)
                         .padding(
-                            start = if (onBack != null) 4.dp else ViewerSettingsDimens.sidePadding,
+                            start = if (onBack != null) 12.dp else ViewerSettingsDimens.sidePadding,
                             end = ViewerSettingsDimens.sidePadding
                         ),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (onBack != null) {
                         IconButton(
                             onClick = onBack,
-                            modifier = Modifier.testTag("settings_back_btn")
+                            modifier = Modifier
+                                .size(48.dp)
+                                .glassSurface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    variant = GlassVariant.OVERLAY,
+                                    borderWidth = 1.dp
+                                )
+                                .testTag("settings_back_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -355,25 +402,20 @@ fun SettingsScreen(
                         text = stringResource(R.string.settings_title),
                         color = ViewerSettingsColors.textPrimary,
                         fontSize = ViewerSettingsDimens.topBarTitleSize,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                HorizontalDivider(
-                    thickness = ViewerSettingsDimens.dividerThickness,
-                    color = ViewerSettingsColors.divider
-                )
             }
         }
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ViewerSettingsColors.screenBg)
                 .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = ViewerSettingsDimens.listBottomPadding)
+            contentPadding = PaddingValues(bottom = ViewerSettingsDimens.listBottomPadding + 16.dp)
         ) {
             // Search bar
             item(key = "settings_search") {
@@ -403,6 +445,448 @@ fun SettingsScreen(
                     }
                 }
             } else {
+                // 0. Frosted Glass / Glassmorphism UI Controls
+                if (glassMatches) {
+                    item(key = "section_glass") {
+                        val opacityPercent = (settings.glassOpacity * 100f).roundToInt()
+                        val blurDpInt = settings.glassBlurRadiusDp.roundToInt()
+                        val glassSummary = if (settings.glassmorphismEnabled) {
+                            "${blurDpInt}dp · $opacityPercent%"
+                        } else {
+                            stringResource(R.string.glass_preview_off)
+                        }
+                        val isGlassModified = !settings.glassmorphismEnabled ||
+                            abs(settings.glassOpacity - DEFAULT_GLASS_OPACITY) > 0.01f ||
+                            abs(settings.glassBlurRadiusDp - DEFAULT_GLASS_BLUR_DP) > 0.5f ||
+                            settings.glassTintPreset != GlassTintPreset.WARM_CREAM ||
+                            !settings.glassBorderEnabled ||
+                            !settings.glassShadowEnabled
+                        SettingsSection(
+                            icon = Icons.Default.BlurOn,
+                            title = stringResource(R.string.glass_settings_title),
+                            summary = glassSummary,
+                            expanded = effectiveGlassOpen,
+                            onToggleExpand = { glassExpanded = !glassExpanded },
+                            testTag = "app_settings_section_glass"
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = ViewerSettingsDimens.sidePadding,
+                                        vertical = ViewerSettingsDimens.grid
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                // Live hardware-blurred preview card over rich wood-grain + amber bokeh backdrop
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(104.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                ) {
+                                    // Cross-version software-blurred backdrop works identically on Android 7–16+
+                                    GlassLivePreviewBackdrop(
+                                        enabled = settings.glassmorphismEnabled,
+                                        blurRadiusDp = settings.glassBlurRadiusDp,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+
+                                    // Floating frosted glass sample panel on top
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                                            .glassSurface(
+                                                shape = RoundedCornerShape(18.dp),
+                                                variant = GlassVariant.OVERLAY,
+                                                borderWidth = 1.dp
+                                            )
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = stringResource(R.string.glass_preview_label),
+                                                    color = ViewerSettingsColors.textPrimary,
+                                                    fontSize = ViewerSettingsDimens.titleSize,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = if (settings.glassmorphismEnabled) {
+                                                        stringResource(R.string.glass_preview_sub, blurDpInt, opacityPercent)
+                                                    } else {
+                                                        stringResource(R.string.glass_preview_off)
+                                                    },
+                                                    color = ViewerSettingsColors.textSecondary,
+                                                    fontSize = ViewerSettingsDimens.captionSize,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (settings.glassmorphismEnabled) MaterialTheme.colorScheme.primary
+                                                        else ViewerSettingsColors.textSecondary.copy(alpha = 0.45f)
+                                                    )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.glass_enable_title),
+                                subtitle = stringResource(R.string.glass_enable_subtitle),
+                                checked = settings.glassmorphismEnabled,
+                                onCheckedChange = { viewModel.setGlassmorphismEnabled(it) },
+                                switchTestTag = "glass_enable_switch",
+                                showDivider = settings.glassmorphismEnabled
+                            )
+
+                            if (settings.glassmorphismEnabled) {
+                                // Quick Presets Row (Subtle / Frosted / Ultra Blur)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = ViewerSettingsDimens.sidePadding,
+                                            vertical = ViewerSettingsDimens.grid
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.glass_presets_label),
+                                        color = ViewerSettingsColors.textSecondary,
+                                        fontSize = ViewerSettingsDimens.captionSize,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    val isSubtlePreset = abs(settings.glassOpacity - 0.88f) < 0.03f &&
+                                        abs(settings.glassBlurRadiusDp - 10f) < 1.5f && !settings.glassShadowEnabled
+                                    val isFrostedPreset = abs(settings.glassOpacity - DEFAULT_GLASS_OPACITY) < 0.03f &&
+                                        abs(settings.glassBlurRadiusDp - DEFAULT_GLASS_BLUR_DP) < 1.5f && settings.glassShadowEnabled
+                                    val isUltraPreset = abs(settings.glassOpacity - 0.56f) < 0.03f &&
+                                        abs(settings.glassBlurRadiusDp - 28f) < 1.5f && settings.glassShadowEnabled
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        FilterChip(
+                                            selected = isSubtlePreset,
+                                            onClick = {
+                                                viewModel.applyGlassPreset(
+                                                    opacity = 0.88f,
+                                                    blurRadiusDp = 10f,
+                                                    borderEnabled = true,
+                                                    shadowEnabled = false
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(R.string.glass_preset_subtle),
+                                                    fontSize = ViewerSettingsDimens.captionSize,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("glass_preset_subtle_chip")
+                                        )
+                                        FilterChip(
+                                            selected = isFrostedPreset,
+                                            onClick = {
+                                                viewModel.applyGlassPreset(
+                                                    opacity = DEFAULT_GLASS_OPACITY,
+                                                    blurRadiusDp = DEFAULT_GLASS_BLUR_DP,
+                                                    borderEnabled = true,
+                                                    shadowEnabled = true
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(R.string.glass_preset_frosted),
+                                                    fontSize = ViewerSettingsDimens.captionSize,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("glass_preset_frosted_chip")
+                                        )
+                                        FilterChip(
+                                            selected = isUltraPreset,
+                                            onClick = {
+                                                viewModel.applyGlassPreset(
+                                                    opacity = 0.56f,
+                                                    blurRadiusDp = 28f,
+                                                    borderEnabled = true,
+                                                    shadowEnabled = true
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(R.string.glass_preset_ultra),
+                                                    fontSize = ViewerSettingsDimens.captionSize,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("glass_preset_ultra_chip")
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(
+                                    thickness = ViewerSettingsDimens.dividerThickness,
+                                    color = ViewerSettingsColors.divider,
+                                    modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                                )
+
+                                // Blur Strength Slider (0 dp – 32 dp)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = ViewerSettingsDimens.sidePadding,
+                                            vertical = ViewerSettingsDimens.grid
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.glass_blur_label),
+                                            color = ViewerSettingsColors.textPrimary,
+                                            fontSize = ViewerSettingsDimens.titleSize,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = "${blurDpInt} dp",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontSize = ViewerSettingsDimens.valueSize,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Slider(
+                                        value = settings.glassBlurRadiusDp,
+                                        onValueChange = { viewModel.setGlassBlurRadiusDp(it) },
+                                        valueRange = MIN_GLASS_BLUR_DP..MAX_GLASS_BLUR_DP,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = MaterialTheme.colorScheme.primary,
+                                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                                            inactiveTrackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("glass_blur_slider")
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.glass_blur_hint),
+                                        color = ViewerSettingsColors.textSecondary,
+                                        fontSize = ViewerSettingsDimens.captionSize
+                                    )
+                                }
+
+                                HorizontalDivider(
+                                    thickness = ViewerSettingsDimens.dividerThickness,
+                                    color = ViewerSettingsColors.divider,
+                                    modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                                )
+
+                                // Glass Opacity Slider (30% – 95%)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = ViewerSettingsDimens.sidePadding,
+                                            vertical = ViewerSettingsDimens.grid
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.glass_opacity_label),
+                                            color = ViewerSettingsColors.textPrimary,
+                                            fontSize = ViewerSettingsDimens.titleSize,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = "$opacityPercent%",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontSize = ViewerSettingsDimens.valueSize,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Slider(
+                                        value = settings.glassOpacity,
+                                        onValueChange = { viewModel.setGlassOpacity(it) },
+                                        valueRange = MIN_GLASS_OPACITY..MAX_GLASS_OPACITY,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = MaterialTheme.colorScheme.primary,
+                                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                                            inactiveTrackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("glass_opacity_slider")
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.glass_opacity_hint),
+                                        color = ViewerSettingsColors.textSecondary,
+                                        fontSize = ViewerSettingsDimens.captionSize
+                                    )
+                                }
+
+                                HorizontalDivider(
+                                    thickness = ViewerSettingsDimens.dividerThickness,
+                                    color = ViewerSettingsColors.divider,
+                                    modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                                )
+
+                                // Glass Tint Selector
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = ViewerSettingsDimens.sidePadding,
+                                            vertical = ViewerSettingsDimens.grid
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.glass_tint_label),
+                                        color = ViewerSettingsColors.textPrimary,
+                                        fontSize = ViewerSettingsDimens.titleSize,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    val tintOptions = listOf(
+                                        Triple(GlassTintPreset.WARM_CREAM, R.string.glass_tint_warm_cream, Color(0xFFF3E2CA)),
+                                        Triple(GlassTintPreset.CLEAR_FROST, R.string.glass_tint_clear_frost, Color(0xFFE1E8F0)),
+                                        Triple(GlassTintPreset.AMBER_WOOD, R.string.glass_tint_amber_wood, Color(0xFFE6B579)),
+                                        Triple(GlassTintPreset.SMOKED_SLATE, R.string.glass_tint_smoked_slate, Color(0xFF9E9790))
+                                    )
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        tintOptions.forEach { (preset, labelRes, swatch) ->
+                                            FilterChip(
+                                                selected = settings.glassTintPreset == preset,
+                                                onClick = { viewModel.setGlassTintPreset(preset) },
+                                                leadingIcon = {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(12.dp)
+                                                            .clip(CircleShape)
+                                                            .background(swatch)
+                                                            .border(0.8.dp, Color(0x66000000), CircleShape)
+                                                    )
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = stringResource(labelRes),
+                                                        fontSize = ViewerSettingsDimens.captionSize,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = glass.accentTintColor
+                                                ),
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("glass_tint_${preset.name.lowercase(Locale.ROOT)}")
+                                            )
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(
+                                    thickness = ViewerSettingsDimens.dividerThickness,
+                                    color = ViewerSettingsColors.divider,
+                                    modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
+                                )
+
+                                // Border & Shadow toggles
+                                SettingsSwitchRow(
+                                    title = stringResource(R.string.glass_border_title),
+                                    subtitle = stringResource(R.string.glass_border_subtitle),
+                                    checked = settings.glassBorderEnabled,
+                                    onCheckedChange = { viewModel.setGlassBorderEnabled(it) },
+                                    switchTestTag = "glass_border_switch",
+                                    showDivider = true
+                                )
+                                SettingsSwitchRow(
+                                    title = stringResource(R.string.glass_shadow_title),
+                                    subtitle = stringResource(R.string.glass_shadow_subtitle),
+                                    checked = settings.glassShadowEnabled,
+                                    onCheckedChange = { viewModel.setGlassShadowEnabled(it) },
+                                    switchTestTag = "glass_shadow_switch",
+                                    showDivider = isGlassModified
+                                )
+                            }
+
+                            if (isGlassModified) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = ViewerSettingsDimens.sidePadding, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.applyGlassPreset(
+                                                enabled = true,
+                                                opacity = DEFAULT_GLASS_OPACITY,
+                                                blurRadiusDp = DEFAULT_GLASS_BLUR_DP,
+                                                tintPreset = GlassTintPreset.WARM_CREAM,
+                                                borderEnabled = true,
+                                                shadowEnabled = true
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("glass_reset_btn")
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.glass_reset_btn),
+                                            fontSize = ViewerSettingsDimens.captionSize,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 1. Preferences (Language, Theme, Default Unit, Joinery Defaults)
                 if (prefsMatches) {
                     item(key = "section_preferences") {
@@ -465,13 +949,33 @@ fun SettingsScreen(
                                     testTagPrefix = "default_unit_segment"
                                 )
                             }
-                            HorizontalDivider(
-                                thickness = ViewerSettingsDimens.dividerThickness,
-                                color = ViewerSettingsColors.divider,
-                                modifier = Modifier.padding(start = ViewerSettingsDimens.sidePadding)
-                            )
+                        }
+                    }
+                }
 
-                            // Default Joinery pickers
+                // 1a. Joinery Settings
+                if (joineryMatches) {
+                    item(key = "section_joinery") {
+                        val showJointsTag = if (settings.showJointsInViewer) {
+                            stringResource(R.string.vs_show_joints_summary_on)
+                        } else {
+                            choolModeLabel
+                        }
+                        SettingsSection(
+                            icon = Icons.Default.Build,
+                            title = stringResource(R.string.joinery_settings_title),
+                            summary = "$showJointsTag · $templateLabel",
+                            expanded = effectiveJoineryOpen,
+                            onToggleExpand = { joineryExpanded = !joineryExpanded },
+                            testTag = "app_settings_section_joinery"
+                        ) {
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.show_joints_title),
+                                subtitle = stringResource(R.string.show_joints_subtitle),
+                                checked = settings.showJointsInViewer,
+                                onCheckedChange = { viewModel.setShowJointsInViewer(it) },
+                                switchTestTag = "show_joints_switch"
+                            )
                             SettingsValueRow(
                                 title = stringResource(R.string.vs_chool_mode),
                                 valueText = choolModeLabel,
@@ -1257,6 +1761,7 @@ fun SettingsScreen(
     pendingRestoreJson?.let { backupJson ->
         AlertDialog(
             onDismissRequest = { pendingRestoreJson = null },
+            containerColor = glass.dialogColor,
             title = { Text(stringResource(R.string.restore_backup_title)) },
             text = { Text(stringResource(R.string.restore_backup_message)) },
             confirmButton = {

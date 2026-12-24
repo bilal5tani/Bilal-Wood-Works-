@@ -1,10 +1,17 @@
 package com.bilal.woodworks.ui.screens.home
 
+import com.bilal.woodworks.ui.components.ExpressiveMorphButton
+import com.bilal.woodworks.ui.components.ExpressiveMotion
+
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -12,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,7 +30,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -30,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.DesignEntity
 import com.bilal.woodworks.data.local.db.OrderEntity
@@ -38,6 +49,9 @@ import com.bilal.woodworks.data.local.db.QuotationEntity
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.ProductType
 import com.bilal.woodworks.ui.components.renderDesignPreviewBitmap
+import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.glassSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -60,7 +74,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     ratesMap: Map<String, MaterialRateInfo> = emptyMap(),
-    onRenameDesign: (String, String) -> Unit = { _, _ -> }
+    onRenameDesign: (String, String) -> Unit = { _, _ -> },
+    onOpenPendingQuotes: () -> Unit = {}
 ) {
     val activeOrdersCount = orders.count { it.status != OrderStatus.DELIVERED }
     val pendingQuotesCount = quotations.size
@@ -70,51 +85,93 @@ fun HomeScreen(
     var pendingDeleteDesign by remember { mutableStateOf<DesignEntity?>(null) }
     var pendingRenameDesign by remember { mutableStateOf<DesignEntity?>(null) }
 
+    val glass = LocalGlassStyle.current
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Compact Top Header (matches Board 01)
+        // Expressive Editorial Top Header
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.nav_home),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Carpenter,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.home_subtitle),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
-                        .defaultMinSize(48.dp, 48.dp)
+                        .size(50.dp)
+                        .glassSurface(
+                            shape = RoundedCornerShape(18.dp),
+                            variant = GlassVariant.OVERLAY,
+                            borderWidth = 1.dp
+                        )
                         .testTag("home_settings_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = stringResource(R.string.settings_title),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
         }
 
-        // Hero Workshop Card (flat hairline-bordered)
+        // Bold Hero Workshop Card (clean image backdrop + action cluster only)
         item {
             Card(
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(1.dp, Color(0x40F7EDE0)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
             ) {
-                Box(modifier = Modifier.heightIn(min = 186.dp)) {
+                Box(modifier = Modifier.heightIn(min = 196.dp)) {
                     Image(
                         painter = painterResource(id = R.drawable.hero_woodcraft_banner_1796266783736),
                         contentDescription = stringResource(R.string.app_name),
@@ -127,179 +184,184 @@ fun HomeScreen(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color(0x331B130D),
-                                        Color(0xCC1B130D)
+                                        Color(0x1F1A120B),
+                                        Color(0x661A120B),
+                                        Color(0xE0140D08)
                                     )
                                 )
                             )
                     )
+
+                    // Bottom Action Cluster: 1 Full-Width Primary CTA + 2 Paired Tonal Tiles
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(16.dp)
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color(0xFFF7EDE0),
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = stringResource(R.string.home_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFE8A33D)
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ExpressiveMorphButton(
+                            onClick = onStartNewDesign,
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFE8A33D),
+                                contentColor = Color(0xFF241504)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("home_start_new_button")
                         ) {
-                            Button(
-                                onClick = onStartNewDesign,
-                                shape = RoundedCornerShape(24.dp),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFFE8A33D),
-                                    contentColor = Color(0xFF2A1A05)
-                                ),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("home_start_new_button")
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    stringResource(R.string.home_start_new),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Button(
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.home_start_new),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            HeroActionTile(
+                                label = stringResource(R.string.scratch_studio_btn),
+                                icon = Icons.Default.DesignServices,
+                                containerColor = Color(0xD92B1E14),
+                                iconTint = Color(0xFFE8A33D),
+                                borderColor = Color(0x55F7EDE0),
                                 onClick = onOpenScratchStudio,
-                                shape = RoundedCornerShape(24.dp),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xD92A1E14),
-                                    contentColor = Color(0xFFF7EDE0)
-                                ),
-                                border = BorderStroke(1.dp, Color(0x66F7EDE0)),
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
+                                    .weight(1f)
                                     .testTag("home_scratch_studio_button")
-                            ) {
-                                Icon(Icons.Default.DesignServices, contentDescription = null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    stringResource(R.string.scratch_studio_btn),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            FilledTonalButton(
+                            )
+                            HeroActionTile(
+                                label = stringResource(R.string.home_photo_ai_short),
+                                icon = Icons.Default.AutoAwesome,
+                                containerColor = Color(0xD9241B14),
+                                iconTint = Color(0xFFF6C677),
+                                borderColor = Color(0x4DF7EDE0),
                                 onClick = onOpenPhotoDesign,
-                                shape = RoundedCornerShape(24.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = Color(0xCC241C13),
-                                    contentColor = Color(0xFFF7EDE0)
-                                ),
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
+                                    .weight(1f)
                                     .testTag("home_photo_ai_button")
-                            ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    stringResource(R.string.home_photo_ai_short),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Quick Stats Row (matches Board 01: centered KPI tiles)
+        // Expressive Bento KPI Row (color-blocked featured tile + frosted companions)
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                StatCard(
+                BentoStatCard(
                     title = stringResource(R.string.home_stat_designs),
                     value = designs.size.toString(),
-                    modifier = Modifier.weight(1f)
+                    icon = Icons.Default.DashboardCustomize,
+                    featured = true,
+                    modifier = Modifier.weight(1.1f)
                 )
-                StatCard(
+                BentoStatCard(
                     title = stringResource(R.string.home_stat_orders),
                     value = activeOrdersCount.toString(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onOpenClients() }
+                    icon = Icons.Default.ReceiptLong,
+                    featured = false,
+                    onClick = onOpenClients,
+                    modifier = Modifier.weight(1f)
                 )
-                StatCard(
+                BentoStatCard(
                     title = stringResource(R.string.home_stat_quotes),
                     value = pendingQuotesCount.toString(),
+                    icon = Icons.Default.RequestQuote,
+                    featured = false,
+                    onClick = onOpenPendingQuotes,
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onOpenSettings() }
+                        .testTag("home_pending_quotes_card")
                 )
             }
         }
 
-        // Recent Designs Header + Horizontal Carousel (matches Board 01)
+        // Recent Designs Header + Full-Bleed Horizontal Carousel
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = stringResource(R.string.home_recent_designs),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 if (designs.isNotEmpty()) {
-                    Text(
-                        text = "${designs.size} saved",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                    ) {
+                        Text(
+                            text = "${designs.size} saved",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
         }
 
         if (designs.isEmpty()) {
             item {
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .glassSurface(
+                            shape = RoundedCornerShape(24.dp),
+                            variant = GlassVariant.CARD,
+                            borderWidth = 1.dp
+                        )
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            Icons.Default.Carpenter,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(44.dp)
-                        )
-                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                        ) {
+                            Icon(
+                                Icons.Default.Carpenter,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.home_empty_designs),
                             style = MaterialTheme.typography.bodyMedium,
@@ -311,8 +373,9 @@ fun HomeScreen(
         } else {
             item {
                 LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(end = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)
                 ) {
                     items(designs, key = { it.id }) { design ->
                         DesignPreviewCard(
@@ -329,26 +392,33 @@ fun HomeScreen(
 
         // Upcoming Deliveries
         item {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = stringResource(R.string.home_upcoming_deliveries),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 if (upcomingDeliveries.isNotEmpty()) {
-                    Text(
-                        text = "View all",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { onOpenClients() }
-                    )
+                    FilledTonalButton(
+                        onClick = onOpenClients,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(
+                            text = "View all",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -358,7 +428,8 @@ fun HomeScreen(
                 Text(
                     text = stringResource(R.string.home_empty_deliveries),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
         } else {
@@ -366,13 +437,15 @@ fun HomeScreen(
                 val dateStr = order.deliveryDateMillis?.let {
                     SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(it))
                 } ?: ""
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .glassSurface(
+                            shape = RoundedCornerShape(22.dp),
+                            variant = GlassVariant.CARD,
+                            borderWidth = 1.dp
+                        )
                         .clickable { onOpenClients() }
                 ) {
                     Row(
@@ -382,28 +455,43 @@ fun HomeScreen(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
                         ) {
-                            Icon(Icons.Default.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Default.Event,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(order.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(dateStr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                order.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                dateStr,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                         ) {
                             Text(
                                 text = order.status.name.replace('_', ' '),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
                     }
@@ -416,6 +504,8 @@ fun HomeScreen(
         var newName by remember(target.id) { mutableStateOf(target.name) }
         AlertDialog(
             onDismissRequest = { pendingRenameDesign = null },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = glass.dialogColor,
             title = { Text(stringResource(R.string.rename_design_title)) },
             text = {
                 OutlinedTextField(
@@ -454,6 +544,8 @@ fun HomeScreen(
     pendingDeleteDesign?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDeleteDesign = null },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = glass.dialogColor,
             title = { Text(stringResource(R.string.delete_design_title)) },
             text = { Text(stringResource(R.string.delete_design_message, target.name)) },
             confirmButton = {
@@ -480,37 +572,150 @@ fun HomeScreen(
 }
 
 @Composable
-private fun StatCard(
-    title: String,
-    value: String,
+private fun HeroActionTile(
+    label: String,
+    icon: ImageVector,
+    containerColor: Color,
+    iconTint: Color,
+    borderColor: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cornerRadius by animateDpAsState(
+        targetValue = if (pressed) 13.dp else 20.dp,
+        animationSpec = ExpressiveMotion.spatialSpring(),
+        label = "hero_tile_corner"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = ExpressiveMotion.spatialSpring(),
+        label = "hero_tile_scale"
+    )
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(cornerRadius),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
+            .height(52.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
     ) {
-        Column(
+        Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(iconTint.copy(alpha = 0.22f))
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
             Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFFBF3E8),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+private fun BentoStatCard(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    featured: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    val shape = RoundedCornerShape(24.dp)
+    val baseModifier = if (featured) {
+        modifier
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                    )
+                )
+            )
+    } else {
+        modifier.glassSurface(
+            shape = shape,
+            variant = GlassVariant.CARD,
+            borderWidth = 1.dp
+        )
+    }
+    val clickModifier = if (onClick != null) {
+        baseModifier.clickable(onClick = onClick)
+    } else {
+        baseModifier
+    }
+
+    Box(modifier = clickModifier.heightIn(min = 108.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (featured) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+                    )
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (featured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (featured) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                maxLines = 1
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (featured) {
+                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -580,13 +785,15 @@ private fun DesignPreviewCard(
         ProductType.CUSTOM -> Icons.Default.DesignServices
     }
 
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    val glass = LocalGlassStyle.current
+    Box(
         modifier = Modifier
-            .width(164.dp)
+            .width(178.dp)
+            .glassSurface(
+                shape = RoundedCornerShape(24.dp),
+                variant = GlassVariant.CARD,
+                borderWidth = 1.dp
+            )
             .clickable(onClick = onClick)
             .testTag("design_card_${design.id}")
     ) {
@@ -594,9 +801,9 @@ private fun DesignPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(118.dp)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .height(126.dp)
+                    .padding(7.dp)
+                    .clip(RoundedCornerShape(18.dp))
                     .background(
                         Brush.linearGradient(
                             colors = listOf(
@@ -619,29 +826,30 @@ private fun DesignPreviewCard(
                         imageVector = iconVector,
                         contentDescription = typeLabel,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(46.dp)
                     )
                 }
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color(0xB316110C),
+                    shape = RoundedCornerShape(50),
+                    color = Color(0xCC16110C),
+                    border = BorderStroke(1.dp, Color(0x40F7EDE0)),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(6.dp)
+                        .padding(8.dp)
                 ) {
                     Text(
                         text = "R${design.revisionNumber}",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFF1E9DF),
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 0.dp, top = 2.dp, bottom = 4.dp),
+                    .padding(start = 12.dp, end = 2.dp, top = 2.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
@@ -679,7 +887,8 @@ private fun DesignPreviewCard(
                     }
                     DropdownMenu(
                         expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false }
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = glass.dropdownColor
                     ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.action_rename)) },

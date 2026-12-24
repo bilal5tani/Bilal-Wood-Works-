@@ -19,6 +19,7 @@ import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.model.*
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.ui.components.UnitDimensionInput
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import kotlin.math.abs
@@ -33,9 +34,11 @@ internal fun KitchenUnitsEditor(
         ?: spec.units.firstOrNull()?.id
     val selectedUnit = spec.units.firstOrNull { it.id == selectedId }
 
+    val glass = LocalGlassStyle.current
     Text("Front View — Tap any Kitchen Unit", style = MaterialTheme.typography.titleSmall)
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -43,7 +46,7 @@ internal fun KitchenUnitsEditor(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(160.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
+                    .background(glass.subtleColor, MaterialTheme.shapes.small)
                     .padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -52,7 +55,7 @@ internal fun KitchenUnitsEditor(
                     val weight = (unit.widthMm / totalInner).toFloat().coerceAtLeast(0.1f)
                     val isSelected = unit.id == selectedUnit?.id
                     Surface(
-                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        color = if (isSelected) glass.accentTintColor else glass.cardColor,
                         border = BorderStroke(
                             width = if (isSelected) 2.dp else 1.dp,
                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
@@ -153,7 +156,8 @@ internal fun KitchenUnitsEditor(
             mutableDoubleStateOf(selectedUnit.widthMm)
         }
         Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+            border = glass.borderStroke(1.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -300,9 +304,11 @@ internal fun RackGridEditor(
     val safeCol = selectedColIdx.coerceIn(0, (spec.columnWidthsMm.size - 1).coerceAtLeast(0))
     val safeRow = selectedRowIdx.coerceIn(0, (spec.rowHeightsMm.size - 1).coerceAtLeast(0))
 
+    val glass = LocalGlassStyle.current
     Text("Front View — Tap any Grid Cell (Row & Column)", style = MaterialTheme.typography.titleSmall)
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -313,7 +319,7 @@ internal fun RackGridEditor(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
+                    .background(glass.subtleColor, MaterialTheme.shapes.small)
                     .padding(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -330,7 +336,7 @@ internal fun RackGridEditor(
                             val colWeight = (cw / totalCol).toFloat().coerceAtLeast(0.12f)
                             val isSelected = actualRow == safeRow && colIdx == safeCol
                             Surface(
-                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                color = if (isSelected) glass.accentTintColor else glass.cardColor,
                                 border = BorderStroke(
                                     if (isSelected) 2.dp else 1.dp,
                                     if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
@@ -393,7 +399,10 @@ internal fun RackGridEditor(
         val isColLocked = safeCol in spec.lockedColumns
         var editColW by remember(safeCol, curW) { mutableDoubleStateOf(curW) }
 
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+            border = glass.borderStroke(1.dp)
+        ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -435,7 +444,10 @@ internal fun RackGridEditor(
         val isRowLocked = safeRow in spec.lockedRows
         var editRowH by remember(safeRow, curH) { mutableDoubleStateOf(curH) }
 
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+            border = glass.borderStroke(1.dp)
+        ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -494,14 +506,18 @@ internal fun WindowPanesEditor(
     var selectedPaneIdx by remember { mutableIntStateOf(0) }
     val safePane = selectedPaneIdx.coerceIn(0, (spec.paneWidthsMm.size - 1).coerceAtLeast(0))
 
+    val glass = LocalGlassStyle.current
     Text("Front View — Tap any Window Pane", style = MaterialTheme.typography.titleSmall)
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp)
+    ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(150.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
+                    .background(glass.subtleColor, MaterialTheme.shapes.small)
                     .padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -511,7 +527,7 @@ internal fun WindowPanesEditor(
                     val isSel = idx == safePane
                     val isLocked = idx in spec.lockedPaneIndices
                     Surface(
-                        color = if (isSel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                        color = if (isSel) glass.accentTintColor else glass.cardColor,
                         border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier
@@ -559,7 +575,10 @@ internal fun WindowPanesEditor(
         val isLocked = safePane in spec.lockedPaneIndices
         var editPaneW by remember(safePane, curW) { mutableDoubleStateOf(curW) }
 
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+            border = glass.borderStroke(1.dp)
+        ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -628,7 +647,11 @@ internal fun ChairEditor(
     viewModel: EditorViewModel
 ) {
     var seatH by remember(spec.seatHeightMm) { mutableDoubleStateOf(spec.seatHeightMm) }
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    val glass = LocalGlassStyle.current
+    Card(
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp)
+    ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             UnitDimensionInput(
                 label = "Seat Height",
@@ -679,7 +702,11 @@ internal fun StoolEditor(
     spec: ProductSpec.StoolSpec,
     viewModel: EditorViewModel
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    val glass = LocalGlassStyle.current
+    Card(
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp)
+    ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Seat Shape", style = MaterialTheme.typography.titleSmall)
             FlowRow(
@@ -723,7 +750,11 @@ internal fun BedEditor(
     spec: ProductSpec.BedSpec,
     viewModel: EditorViewModel
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    val glass = LocalGlassStyle.current
+    Card(
+        colors = CardDefaults.cardColors(containerColor = glass.cardColor),
+        border = glass.borderStroke(1.dp)
+    ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Bed Size Preset", style = MaterialTheme.typography.titleSmall)
             FlowRow(

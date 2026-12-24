@@ -65,6 +65,7 @@ fun CarpenterCutPlaceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +173,7 @@ fun CarpenterCutPlaceDialog(
                     Box {
                         OutlinedButton(
                             onClick = { anchorMenuOpen = true },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

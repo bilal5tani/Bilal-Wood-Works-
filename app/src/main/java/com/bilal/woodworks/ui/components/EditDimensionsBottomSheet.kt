@@ -27,6 +27,7 @@ import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.theme.LocalGlassStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,7 +52,12 @@ fun EditDimensionsBottomSheet(
 ) {
     var unit by remember(activeUnit) { mutableStateOf(activeUnit) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val glass = LocalGlassStyle.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = glass.sheetColor,
+        scrimColor = glass.scrimColor
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
