@@ -40,13 +40,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.bilal.woodworks.R
-import com.bilal.woodworks.domain.calc.ChoolJointType
 import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.calc.TouchJoinCandidate
 import com.bilal.woodworks.domain.model.ChoolJointOverrideMode
 import com.bilal.woodworks.domain.model.DesignModel
+import com.bilal.woodworks.domain.model.JointGroup
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.JoineryConnectMode
-import com.bilal.woodworks.domain.model.JoineryPresetTemplate
 import com.bilal.woodworks.domain.model.ProductSpec
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
@@ -55,36 +55,21 @@ import kotlin.math.abs
 import java.util.Locale
 
 @Composable
-fun joineryTemplateDisplayName(template: JoineryPresetTemplate): String = when (template) {
-    JoineryPresetTemplate.AUTO_SMART -> stringResource(R.string.joinery_template_auto_smart)
-    JoineryPresetTemplate.MORTISE_TENON -> stringResource(R.string.joinery_template_mortise_tenon)
-    JoineryPresetTemplate.HALF_LAP -> stringResource(R.string.joinery_template_half_lap)
-    JoineryPresetTemplate.DOVETAIL -> stringResource(R.string.joinery_template_dovetail)
-    JoineryPresetTemplate.DADO_HOUSING -> stringResource(R.string.joinery_template_dado)
-}
+fun joineryTemplateDisplayName(jointType: JointType?): String =
+    if (jointType == null) stringResource(R.string.joint_picker_auto) else woodJointLabel(jointType)
 
 @Composable
-fun joineryTemplateDescription(template: JoineryPresetTemplate): String = when (template) {
-    JoineryPresetTemplate.AUTO_SMART -> stringResource(R.string.joinery_template_auto_smart_desc)
-    JoineryPresetTemplate.MORTISE_TENON -> stringResource(R.string.joinery_template_mortise_tenon_desc)
-    JoineryPresetTemplate.HALF_LAP -> stringResource(R.string.joinery_template_half_lap_desc)
-    JoineryPresetTemplate.DOVETAIL -> stringResource(R.string.joinery_template_dovetail_desc)
-    JoineryPresetTemplate.DADO_HOUSING -> stringResource(R.string.joinery_template_dado_desc)
-}
+fun joineryTemplateDescription(jointType: JointType?): String =
+    if (jointType == null) stringResource(R.string.joinery_template_auto_smart_desc) else woodJointSpecHint(jointType)
 
 @Composable
-fun choolJointTypeDisplayName(jointType: ChoolJointType): String = when (jointType) {
-    ChoolJointType.MORTISE_TENON -> stringResource(R.string.joinery_template_mortise_tenon)
-    ChoolJointType.HALF_LAP -> stringResource(R.string.joinery_template_half_lap)
-    ChoolJointType.DOVETAIL -> stringResource(R.string.joinery_template_dovetail)
-    ChoolJointType.DADO_HOUSING -> stringResource(R.string.joinery_template_dado)
-}
+fun choolJointTypeDisplayName(jointType: JointType): String = woodJointLabel(jointType)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun JoineryPresetTemplateChips(
-    selectedTemplate: JoineryPresetTemplate,
-    onSelectTemplate: (JoineryPresetTemplate) -> Unit,
+    selectedJointType: JointType?,
+    onSelectJointType: (JointType?) -> Unit,
     testTagPrefix: String = "joinery_template",
     modifier: Modifier = Modifier
 ) {
@@ -98,18 +83,32 @@ fun JoineryPresetTemplateChips(
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            text = joineryTemplateDescription(selectedTemplate),
+            text = joineryTemplateDescription(selectedJointType),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        val quickChoices = remember {
+            listOf(
+                null,
+                JointType.MORTISE_TENON,
+                JointType.HALF_LAP,
+                JointType.THROUGH_DOVETAIL,
+                JointType.DADO_HOUSING,
+                JointType.DOWEL,
+                JointType.BISCUIT,
+                JointType.POCKET_HOLE,
+                JointType.CAM_LOCK
+            )
+        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            JoineryPresetTemplate.entries.forEach { preset ->
+            quickChoices.forEach { preset ->
+                val tagSuffix = preset?.name?.lowercase() ?: "auto_smart"
                 FilterChip(
-                    selected = selectedTemplate == preset,
-                    onClick = { onSelectTemplate(preset) },
+                    selected = selectedJointType == preset,
+                    onClick = { onSelectJointType(preset) },
                     label = {
                         Text(
                             text = joineryTemplateDisplayName(preset),
@@ -119,7 +118,7 @@ fun JoineryPresetTemplateChips(
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_${preset.name.lowercase()}")
+                        .testTag("${testTagPrefix}_$tagSuffix")
                 )
             }
         }
@@ -163,12 +162,13 @@ private fun formatTenonInputText(mm: Double, unitSystem: UnitSystem): String {
 @Composable
 fun ChoolJoinAssignmentDialog(
     candidate: TouchJoinCandidate,
-    defaultTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    defaultJointType: JointType? = null,
     activeUnit: UnitSystem = UnitSystem.FEET_INCHES_SUTAR,
+    contactToleranceMm: Double = FrameJoineryEngine.DEFAULT_CONTACT_TOLERANCE_MM,
     onAssignTenonMortise: (
         tenonPartId: String,
         mortisePartId: String,
-        template: JoineryPresetTemplate,
+        jointType: JointType?,
         customTenonDepthMm: Double?,
         customTenonWidthMm: Double?,
         customTenonThicknessMm: Double?
@@ -181,15 +181,15 @@ fun ChoolJoinAssignmentDialog(
     val primaryMortise = if (firstIsA) candidate.partB else candidate.partA
     val existing = candidate.existingAssignment
 
-    var selectedTemplate by remember(
+    var selectedJointType by remember(
         candidate.partA.id,
         candidate.partB.id,
         existing,
-        defaultTemplate
+        defaultJointType
     ) {
         mutableStateOf(
-            existing?.template?.takeIf { it != JoineryPresetTemplate.AUTO_SMART }
-                ?: defaultTemplate
+            existing?.resolvedJointType?.takeIf { it != JointType.BUTT }
+                ?: defaultJointType
         )
     }
 
@@ -212,14 +212,16 @@ fun ChoolJoinAssignmentDialog(
         candidate.partB,
         activeTenonPart.id,
         activeMortisePart.id,
-        selectedTemplate
+        selectedJointType,
+        contactToleranceMm
     ) {
         FrameJoineryEngine.computeDefaultJointPreview(
             partA = candidate.partA,
             partB = candidate.partB,
             tenonPartId = activeTenonPart.id,
             mortisePartId = activeMortisePart.id,
-            template = selectedTemplate
+            requestedType = selectedJointType,
+            contactToleranceMm = contactToleranceMm
         )
     }
 
@@ -228,14 +230,16 @@ fun ChoolJoinAssignmentDialog(
         candidate.partB,
         activeTenonPart.id,
         activeMortisePart.id,
-        selectedTemplate
+        selectedJointType,
+        contactToleranceMm
     ) {
         FrameJoineryEngine.computeEditableTenonLimits(
             partA = candidate.partA,
             partB = candidate.partB,
             tenonPartId = activeTenonPart.id,
             mortisePartId = activeMortisePart.id,
-            template = selectedTemplate
+            requestedType = selectedJointType,
+            contactToleranceMm = contactToleranceMm
         )
     }
 
@@ -368,8 +372,8 @@ fun ChoolJoinAssignmentDialog(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             JoineryPresetTemplateChips(
-                                selectedTemplate = selectedTemplate,
-                                onSelectTemplate = { selectedTemplate = it },
+                                selectedJointType = selectedJointType,
+                                onSelectJointType = { selectedJointType = it },
                                 testTagPrefix = "chool_dialog_template"
                             )
                         }
@@ -617,7 +621,7 @@ fun ChoolJoinAssignmentDialog(
                                 onAssignTenonMortise(
                                     activeTenonPart.id,
                                     activeMortisePart.id,
-                                    selectedTemplate,
+                                    selectedJointType,
                                     if (depthChanged) previewDepthMm else null,
                                     if (widthChanged) previewWidthMm else null,
                                     if (thkChanged) previewThicknessMm else null
@@ -926,8 +930,8 @@ private fun TenonMiniSchematic(
 fun JoineryConnectModeSelector(
     selectedMode: JoineryConnectMode,
     onSelectMode: (JoineryConnectMode) -> Unit,
-    selectedTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
-    onSelectTemplate: (JoineryPresetTemplate) -> Unit = {},
+    selectedJointType: JointType? = null,
+    onSelectJointType: (JointType?) -> Unit = {},
     onAutoConnectAllTouching: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -974,8 +978,8 @@ fun JoineryConnectModeSelector(
         }
 
         JoineryPresetTemplateChips(
-            selectedTemplate = selectedTemplate,
-            onSelectTemplate = onSelectTemplate,
+            selectedJointType = selectedJointType,
+            onSelectJointType = onSelectJointType,
             testTagPrefix = "joinery_preset_chip"
         )
 
@@ -1000,7 +1004,8 @@ fun SelectedPartChoolJoineryCard(
     design: DesignModel,
     selectedPart: WoodPart,
     joineryConnectMode: JoineryConnectMode,
-    defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    defaultJointType: JointType? = null,
+    contactToleranceMm: Double = FrameJoineryEngine.DEFAULT_CONTACT_TOLERANCE_MM,
     isPeekActive: Boolean,
     onTogglePeek: () -> Unit,
     onSwapJoint: (tenonPartId: String, mortisePartId: String) -> Unit,
@@ -1015,17 +1020,19 @@ fun SelectedPartChoolJoineryCard(
         isCustomSpec,
         selectedPart.id,
         joineryConnectMode,
-        defaultJoineryTemplate
+        defaultJointType,
+        contactToleranceMm
     ) {
-        FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
+        FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJointType, contactToleranceMm)
             .filter { it.tenonPartId == selectedPart.id || it.mortisePartId == selectedPart.id }
     }
     val touchingCandidates = remember(
         design.parts,
         design.choolJointAssignments,
-        selectedPart.id
+        selectedPart.id,
+        contactToleranceMm
     ) {
-        FrameJoineryEngine.findAttachedJoinCandidates(design, focusPartId = selectedPart.id)
+        FrameJoineryEngine.findAttachedJoinCandidates(design, focusPartId = selectedPart.id, contactToleranceMm = contactToleranceMm)
     }
 
     Card(
@@ -1221,7 +1228,8 @@ fun MultiSelectPairJoineryCard(
     partA: WoodPart,
     partB: WoodPart,
     joineryConnectMode: JoineryConnectMode,
-    defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    defaultJointType: JointType? = null,
+    contactToleranceMm: Double = FrameJoineryEngine.DEFAULT_CONTACT_TOLERANCE_MM,
     isPeekActive: Boolean,
     onTogglePeek: () -> Unit,
     onSwapJoint: (tenonPartId: String, mortisePartId: String) -> Unit,
@@ -1239,18 +1247,20 @@ fun MultiSelectPairJoineryCard(
         isCustomSpec,
         pairKey,
         joineryConnectMode,
-        defaultJoineryTemplate
+        defaultJointType,
+        contactToleranceMm
     ) {
-        FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
+        FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJointType, contactToleranceMm)
             .firstOrNull { FrameJoineryEngine.canonicalPairKey(it.tenonPartId, it.mortisePartId) == pairKey }
     }
     val candidate = remember(
         design.parts,
         design.choolJointAssignments,
         partA.id,
-        pairKey
+        pairKey,
+        contactToleranceMm
     ) {
-        FrameJoineryEngine.findAttachedJoinCandidates(design, focusPartId = partA.id)
+        FrameJoineryEngine.findAttachedJoinCandidates(design, focusPartId = partA.id, contactToleranceMm = contactToleranceMm)
             .firstOrNull { FrameJoineryEngine.canonicalPairKey(it.partA.id, it.partB.id) == pairKey }
     }
 

@@ -9,8 +9,9 @@ import com.bilal.woodworks.domain.calc.CostBreakdown
 import com.bilal.woodworks.domain.calc.CuttingOptimizationResult
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.DesignModel
+import com.bilal.woodworks.domain.model.JointCatalog
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.MaterialFinishCatalog
-import com.bilal.woodworks.domain.model.WoodJointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
@@ -56,7 +57,7 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 data class AiJointSuggestion(
     val partId: String,
     val partName: String,
-    val jointType: WoodJointType,
+    val jointType: JointType,
     val reason: String
 )
 
@@ -113,8 +114,8 @@ class FirebaseAiEditorAssistant {
                         properties = mapOf(
                             "partId" to Schema.string(description = "Exact partId from the provided design context"),
                             "jointType" to Schema.enumeration(
-                                values = listOf("DOWEL", "MORTISE_TENON", "BISCUIT", "POCKET_HOLE"),
-                                description = "Best woodworking joint type for this part"
+                                values = JointCatalog.allTypes.filter { it.isSpecified }.map { it.name },
+                                description = "Best woodworking joint type for this part from the unified 24-type catalog"
                             ),
                             "reason" to Schema.string(description = "Brief 3-8 word workshop reason")
                         )
@@ -385,7 +386,7 @@ class FirebaseAiEditorAssistant {
                     val pid = obj.optString("partId", "").trim()
                     val part = validPartsById[pid] ?: continue
                     val jointName = obj.optString("jointType", "").trim()
-                    val joint = runCatching { WoodJointType.valueOf(jointName) }.getOrNull() ?: continue
+                    val joint = JointType.fromLegacyName(jointName) ?: continue
                     if (!joint.isSpecified) continue
                     val reason = obj.optString("reason", joint.specNote).trim()
                     suggestions += AiJointSuggestion(

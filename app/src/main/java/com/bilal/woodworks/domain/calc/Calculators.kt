@@ -228,7 +228,9 @@ object HardwareCalculator {
         spec: ProductSpec,
         parts: List<WoodPart>,
         existingOverrides: List<HardwareItem> = emptyList(),
-        hardwareAttachments: List<PartHardwareAttachment> = emptyList()
+        hardwareAttachments: List<PartHardwareAttachment> = emptyList(),
+        choolJointAssignments: List<ChoolJointAssignment> = emptyList(),
+        detectedJoints: List<FrameChoolJoint>? = null
     ): List<HardwareItem> {
         val overrideMap = existingOverrides.filter { it.isOverridden }.associateBy { it.id }
         val autoItems = mutableListOf<HardwareItem>()
@@ -442,6 +444,77 @@ object HardwareCalculator {
                     quantity = totalQty
                 )
             }
+        }
+
+        // Auto-add fastener hardware required by active joints (all 33 types scaled by contact length/thickness)
+        val jointHardwareQty = linkedMapOf<String, Pair<JointHardwareRequirement, Int>>()
+        val activeJoints = detectedJoints ?: FrameJoineryEngine.extractJointsFromParts(
+            parts = parts,
+            assignments = choolJointAssignments,
+            allowEqualSolidWood = spec is ProductSpec.CustomSpec
+        )
+        val partById = parts.associateBy { it.id }
+        var anyJointUsesGlue = false
+        if (activeJoints.isNotEmpty()) {
+            activeJoints.forEach { joint ->
+                val jSpec = joint.jointType.spec
+                if (jSpec.usesGlue) anyJointUsesGlue = true
+                val tenonPart = partById[joint.tenonPartId]
+                val mortisePart = partById[joint.mortisePartId]
+                jSpec.requiredHardware.forEach { req ->
+                    val scaledQty = JointRuleEngine.computeHardwareQuantity(
+                        req = req,
+                        jointType = joint.jointType,
+                        contactLengthMm = joint.tenonWidthMm.coerceAtLeast(40.0),
+                        tenonThicknessMm = tenonPart?.thicknessMm ?: 18.0,
+                        tenonWidthMm = joint.tenonWidthMm.coerceAtLeast(40.0),
+                        mortiseThicknessMm = mortisePart?.thicknessMm ?: 18.0
+                    )
+                    val existingQty = jointHardwareQty[req.hardwareId]?.second ?: 0
+                    jointHardwareQty[req.hardwareId] = req to (existingQty + scaledQty)
+                }
+            }
+        }
+        // Also count per-part joint types that aren't already represented by a pair joint
+        val coveredPartIds = activeJoints.flatMapTo(HashSet()) { listOf(it.tenonPartId, it.mortisePartId) }
+        parts.forEach { part ->
+            if (part.id !in coveredPartIds && part.jointType.isSpecified) {
+                val pSpec = part.jointType.spec
+                if (pSpec.usesGlue) anyJointUsesGlue = true
+                pSpec.requiredHardware.forEach { req ->
+                    val perPartQty = JointRuleEngine.computeHardwareQuantity(
+                        req = req,
+                        jointType = part.jointType,
+                        contactLengthMm = part.widthMm.coerceAtLeast(40.0),
+                        tenonThicknessMm = part.thicknessMm,
+                        tenonWidthMm = part.widthMm.coerceAtLeast(40.0),
+                        mortiseThicknessMm = part.thicknessMm
+                    )
+                    val qty = perPartQty * part.quantity.coerceAtLeast(1)
+                    val existingQty = jointHardwareQty[req.hardwareId]?.second ?: 0
+                    jointHardwareQty[req.hardwareId] = req to (existingQty + qty)
+                }
+            }
+        }
+        jointHardwareQty.values.forEach { (req, totalQty) ->
+            if (totalQty > 0) {
+                autoItems += HardwareItem(
+                    id = req.hardwareId,
+                    rateId = req.rateId,
+                    name = req.name,
+                    type = req.hardwareType,
+                    quantity = totalQty
+                )
+            }
+        }
+        if (anyJointUsesGlue && autoItems.none { it.id == "hw_glue" || it.type == HardwareType.NAILS_GLUE }) {
+            autoItems += HardwareItem(
+                id = "hw_glue",
+                rateId = "hw_glue",
+                name = "Wood Glue (Shirish)",
+                type = HardwareType.NAILS_GLUE,
+                quantity = 1
+            )
         }
 
         val merged = autoItems.map { item -> overrideMap[item.id] ?: item }

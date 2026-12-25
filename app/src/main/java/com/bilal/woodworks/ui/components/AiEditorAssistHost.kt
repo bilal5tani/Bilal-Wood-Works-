@@ -23,7 +23,7 @@ import com.bilal.woodworks.data.local.prefs.AiResponseLanguage
 import com.bilal.woodworks.data.local.prefs.AiResponseStyle
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.DesignModel
-import com.bilal.woodworks.domain.model.WoodJointType
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -50,7 +50,7 @@ fun AiEditorAssistHost(
     providerType: AiProviderType = AiProviderType.FIREBASE_DEFAULT,
     customBaseUrl: String = "",
     customModelId: String = "",
-    onApplySuggestions: (recommendedFinishId: String?, jointSuggestions: Map<String, WoodJointType>) -> Boolean,
+    onApplySuggestions: (recommendedFinishId: String?, jointSuggestions: Map<String, JointType>) -> Boolean,
     onShowToast: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier

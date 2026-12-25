@@ -337,6 +337,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     onToggleHardwareDrawer: () -> Unit,
     onZoomSelectedPart: () -> Unit,
     onCaptureSnapshot: () -> Unit,
+    onOpenArView: (() -> Unit)? = null,
     onExplodedChange: (Float) -> Unit,
     onDuplicateSelection: () -> Unit,
     onDeleteSelection: () -> Unit,
@@ -428,7 +429,8 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
             onToggleDimensions = onToggleDimensions,
             onToggleHardwareDrawer = onToggleHardwareDrawer,
             onZoomSelectedPart = onZoomSelectedPart,
-            onCaptureSnapshot = onCaptureSnapshot
+            onCaptureSnapshot = onCaptureSnapshot,
+            onOpenArView = onOpenArView
         )
     }
 
@@ -1043,11 +1045,17 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     isCustomSpec,
                     selectedPart.id,
                     uiState.joineryConnectMode,
-                    uiState.defaultJoineryTemplate
+                    uiState.defaultJointType,
+                    uiState.jointContactToleranceMm
                 ) {
                     FrameJoineryEngine.computePartBreakdown(
                         part = selectedPart,
-                        joints = FrameJoineryEngine.extractFrameJoints(design, uiState.joineryConnectMode, uiState.defaultJoineryTemplate)
+                        joints = FrameJoineryEngine.extractFrameJoints(
+                            design,
+                            uiState.joineryConnectMode,
+                            uiState.defaultJointType,
+                            uiState.jointContactToleranceMm.toDouble()
+                        )
                     )
                 }
                 if (breakdown.totalChoolLengthMm > 0.5) {
@@ -1222,7 +1230,8 @@ private fun ViewerTrayToolItems(
     onToggleDimensions: () -> Unit,
     onToggleHardwareDrawer: () -> Unit,
     onZoomSelectedPart: () -> Unit,
-    onCaptureSnapshot: () -> Unit
+    onCaptureSnapshot: () -> Unit,
+    onOpenArView: (() -> Unit)? = null
 ) {
     ViewerTooltipIconToggleButton(
         checked = isOrbitActive,
@@ -1407,6 +1416,17 @@ private fun ViewerTrayToolItems(
         contentDescription = stringResource(R.string.capture_snapshot),
         testTagName = "tray_snapshot_btn"
     )
+    if (onOpenArView != null) {
+        ViewerTooltipIconButton(
+            onClick = onOpenArView,
+            icon = Icons.Default.ViewInAr,
+            contentDescription = stringResource(R.string.ar_view_in_ar),
+            tooltipText = stringResource(R.string.ar_view_in_ar_tooltip),
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.primary,
+            testTagName = "tray_view_in_ar_btn"
+        )
+    }
     ViewerTooltipIconToggleButton(
         checked = isExplodedSliderExpanded || uiState.explodedFactor > 0.01f,
         onCheckedChange = { onExplodedSliderExpandedChange(!isExplodedSliderExpanded) },

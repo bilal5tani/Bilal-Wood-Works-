@@ -35,20 +35,8 @@ enum class GrainDirection {
     NONE
 }
 
-@Serializable
-enum class WoodJointType(
-    val displayLabel: String,
-    val shortCode: String,
-    val specNote: String
-) {
-    NONE("None", "None", "No joint specified"),
-    DOWEL("Dowel", "Dowel", "8 mm fluted wooden dowels + glue"),
-    MORTISE_TENON("Mortise & Tenon", "M&T", "Cut tenon & matching mortise + glue"),
-    BISCUIT("Biscuit", "Biscuit", "#20 beechwood biscuits + glue"),
-    POCKET_HOLE("Pocket Hole", "Pocket", "15° pocket jig holes + coarse screws");
-
-    val isSpecified: Boolean get() = this != NONE
-}
+// WoodJointType has been unified into JointType (see JointCatalog.kt).
+// Legacy JSON values are safely migrated via JointTypeSerializer and DesignModel.migrateLegacyJoinery().
 
 @Serializable
 enum class PartRole {
@@ -151,7 +139,7 @@ data class WoodPart(
     val materialId: String,
     val materialCategory: MaterialCategory,
     val grainDirection: GrainDirection = GrainDirection.ALONG_LENGTH,
-    val jointType: WoodJointType = WoodJointType.NONE,
+    val jointType: JointType = JointType.BUTT,
     val edgeBanding: EdgeBandingSpec = EdgeBandingSpec(),
     val quantity: Int = 1,
     val isLocked: Boolean = false,
@@ -160,7 +148,9 @@ data class WoodPart(
     val connectedPartIds: List<String> = emptyList(),
     val customColorHex: Long? = null,
     val surfaceFinishId: String? = null,
-    val tiltRotationDeg: RotationDeg = RotationDeg()
+    val tiltRotationDeg: RotationDeg = RotationDeg(),
+    val shapeProfile: TableTopShape = TableTopShape.RECTANGLE,
+    val cornerRadiusMm: Double = 0.0
 ) {
     val areaSqMm: Double get() = lengthMm * widthMm * quantity
 }
@@ -281,7 +271,9 @@ data class CompartmentSpec(
 enum class TableTopShape {
     RECTANGLE,
     ROUNDED_CORNER,
-    OVAL
+    OVAL,
+    CHAMFERED,
+    SEMI_ROUND
 }
 
 @Serializable
@@ -342,6 +334,7 @@ sealed class ProductSpec {
         override val primaryThicknessMm: Double = 25.4, // 1 in top
         override val primaryMaterialId: String = "wood_sheesham",
         val topShape: TableTopShape = TableTopShape.RECTANGLE,
+        val cornerRadiusMm: Double = 60.0,
         val legStyle: TableLegStyle = TableLegStyle.STRAIGHT,
         val legCount: Int = 4,
         val legSectionMm: Double = 63.5, // 2.5 in
@@ -589,15 +582,6 @@ enum class JoineryConnectMode {
 }
 
 @Serializable
-enum class JoineryPresetTemplate {
-    AUTO_SMART,
-    MORTISE_TENON,
-    HALF_LAP,
-    DOVETAIL,
-    DADO_HOUSING
-}
-
-@Serializable
 enum class ChoolJointOverrideMode {
     CHOOL_AND_HOLE,
     PLAIN_BUTT
@@ -609,11 +593,18 @@ data class ChoolJointAssignment(
     val tenonPartId: String,
     val mortisePartId: String,
     val mode: ChoolJointOverrideMode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
-    val template: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    /** Unified joint type for this pair; null means Auto Smart chooses the best valid joint. */
+    val jointType: JointType? = null,
+    /** Legacy field kept strictly for backward-compatible JSON loading; migrated into [jointType]. */
+    val template: String? = null,
     val customTenonDepthMm: Double? = null,
     val customTenonWidthMm: Double? = null,
-    val customTenonThicknessMm: Double? = null
-)
+    val customTenonThicknessMm: Double? = null,
+    val selectionReason: String? = null
+) {
+    val resolvedJointType: JointType?
+        get() = jointType ?: JointType.fromLegacyName(template)
+}
 
 @Serializable
 data class DesignModel(
@@ -629,15 +620,65 @@ data class DesignModel(
     val partThicknessOverrides: Map<String, Double> = emptyMap(),
     val partEdgeOverrides: Map<String, EdgeBandingSpec> = emptyMap(),
     val partGrainOverrides: Map<String, GrainDirection> = emptyMap(),
-    val partJointOverrides: Map<String, WoodJointType> = emptyMap(),
+    /** Deprecated legacy override map kept only for deserializing older saved designs; migrated into WoodPart.jointType. */
+    val partJointOverrides: Map<String, JointType> = emptyMap(),
     val partColorOverrides: Map<String, Long> = emptyMap(),
     val partFinishOverrides: Map<String, String> = emptyMap(),
     val hardwareAttachments: List<PartHardwareAttachment> = emptyList(),
     val choolJointAssignments: List<ChoolJointAssignment> = emptyList(),
     val isAiEstimate: Boolean = false,
     val completedCutKeys: Set<String> = emptySet(),
-    val autoRotateCutting: Boolean = false
-)
+    val autoRotateCutting: Boolean = false,
+    val isSavedTemplate: Boolean = false,
+    val templateCategory: ProductType? = null
+) {
+    /**
+     * Migrates legacy saved joinery fields into the single source of truth:
+     * - Copies any legacy [partJointOverrides] onto each [WoodPart.jointType] (and clears the map).
+     * - Copies any legacy [ChoolJointAssignment.template] string into [ChoolJointAssignment.jointType].
+     * - Syncs [ProductSpec.CustomSpec.customParts] when present.
+     */
+    fun migrateLegacyJoinery(): DesignModel {
+        val hasLegacyPartMap = partJointOverrides.isNotEmpty()
+        val hasLegacyTemplates = choolJointAssignments.any { it.template != null }
+        if (!hasLegacyPartMap && !hasLegacyTemplates) return this
+
+        val migratedParts = if (hasLegacyPartMap) {
+            parts.map { part ->
+                val legacy = partJointOverrides[part.id]
+                if (legacy != null && part.jointType == JointType.BUTT) part.copy(jointType = legacy) else part
+            }
+        } else {
+            parts
+        }
+        val migratedSpec = if (hasLegacyPartMap && spec is ProductSpec.CustomSpec) {
+            spec.copy(
+                customParts = spec.customParts.map { part ->
+                    val legacy = partJointOverrides[part.id]
+                    if (legacy != null && part.jointType == JointType.BUTT) part.copy(jointType = legacy) else part
+                }
+            )
+        } else {
+            spec
+        }
+        val migratedAssignments = choolJointAssignments.map { assignment ->
+            if (assignment.template != null) {
+                assignment.copy(
+                    jointType = assignment.resolvedJointType,
+                    template = null
+                )
+            } else {
+                assignment
+            }
+        }
+        return copy(
+            spec = migratedSpec,
+            parts = migratedParts,
+            partJointOverrides = emptyMap(),
+            choolJointAssignments = migratedAssignments
+        )
+    }
+}
 
 @Serializable
 data class ShopRule(

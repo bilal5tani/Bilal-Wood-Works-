@@ -49,6 +49,8 @@ fun NewDesignScreen(
         customStarterMode: CustomStarterMode
     ) -> Unit,
     onOpenPhotoDesign: (String?) -> Unit,
+    customTemplateCounts: Map<ProductType, Int> = emptyMap(),
+    onOpenProductTemplates: ((ProductType, String?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var selectedType by remember { mutableStateOf(ProductType.ALMARI) }
@@ -65,6 +67,10 @@ fun NewDesignScreen(
     val glass = LocalGlassStyle.current
 
     fun applyTemplateDefaults(type: ProductType) {
+        if (onOpenProductTemplates != null) {
+            onOpenProductTemplates(type, selectedOrderId)
+            return
+        }
         selectedType = type
         when (type) {
             ProductType.ALMARI -> {
@@ -142,13 +148,18 @@ fun NewDesignScreen(
             }
         }
 
+        fun badgeFor(type: ProductType): String? {
+            val c = customTemplateCounts[type] ?: 0
+            return if (c > 0) "$c Custom" else null
+        }
+
         // Phase 1 & Phase 2 Active Templates
         ProductTemplateCard(
             title = stringResource(R.string.product_almari),
             desc = stringResource(R.string.product_almari_desc),
             icon = Icons.Default.DoorSliding,
             selected = selectedType == ProductType.ALMARI,
-            badge = null,
+            badge = badgeFor(ProductType.ALMARI),
             onClick = { applyTemplateDefaults(ProductType.ALMARI) },
             testTag = "template_almari"
         )
@@ -157,7 +168,7 @@ fun NewDesignScreen(
             desc = stringResource(R.string.product_table_desc),
             icon = Icons.Default.TableRestaurant,
             selected = selectedType == ProductType.TABLE,
-            badge = null,
+            badge = badgeFor(ProductType.TABLE),
             onClick = { applyTemplateDefaults(ProductType.TABLE) },
             testTag = "template_table"
         )
@@ -166,7 +177,7 @@ fun NewDesignScreen(
             desc = stringResource(R.string.product_door_desc),
             icon = Icons.Default.MeetingRoom,
             selected = selectedType == ProductType.DOOR_CHOWKHAT,
-            badge = null,
+            badge = badgeFor(ProductType.DOOR_CHOWKHAT),
             onClick = { applyTemplateDefaults(ProductType.DOOR_CHOWKHAT) },
             testTag = "template_door"
         )
@@ -175,7 +186,7 @@ fun NewDesignScreen(
             desc = stringResource(R.string.product_chair_desc),
             icon = Icons.Default.Chair,
             selected = selectedType == ProductType.CHAIR,
-            badge = null,
+            badge = badgeFor(ProductType.CHAIR),
             onClick = { applyTemplateDefaults(ProductType.CHAIR) },
             testTag = "template_chair"
         )
@@ -184,7 +195,7 @@ fun NewDesignScreen(
             desc = stringResource(R.string.product_stool_desc),
             icon = Icons.Default.EventSeat,
             selected = selectedType == ProductType.STOOL,
-            badge = null,
+            badge = badgeFor(ProductType.STOOL),
             onClick = { applyTemplateDefaults(ProductType.STOOL) },
             testTag = "template_stool"
         )
@@ -193,7 +204,7 @@ fun NewDesignScreen(
             desc = stringResource(R.string.product_bed_desc),
             icon = Icons.Default.Bed,
             selected = selectedType == ProductType.BED,
-            badge = null,
+            badge = badgeFor(ProductType.BED),
             onClick = { applyTemplateDefaults(ProductType.BED) },
             testTag = "template_bed"
         )
@@ -202,7 +213,7 @@ fun NewDesignScreen(
             desc = stringResource(R.string.product_window_desc),
             icon = Icons.Default.Window,
             selected = selectedType == ProductType.WINDOW_FRAME,
-            badge = null,
+            badge = badgeFor(ProductType.WINDOW_FRAME),
             onClick = { applyTemplateDefaults(ProductType.WINDOW_FRAME) },
             testTag = "template_window"
         )
@@ -211,7 +222,7 @@ fun NewDesignScreen(
             desc = stringResource(R.string.product_kitchen_desc),
             icon = Icons.Default.Kitchen,
             selected = selectedType == ProductType.KITCHEN_CABINET,
-            badge = null,
+            badge = badgeFor(ProductType.KITCHEN_CABINET),
             onClick = { applyTemplateDefaults(ProductType.KITCHEN_CABINET) },
             testTag = "template_kitchen"
         )
@@ -220,7 +231,7 @@ fun NewDesignScreen(
             desc = stringResource(R.string.product_rack_desc),
             icon = Icons.Default.ViewModule,
             selected = selectedType == ProductType.SHELF_RACK,
-            badge = null,
+            badge = badgeFor(ProductType.SHELF_RACK),
             onClick = { applyTemplateDefaults(ProductType.SHELF_RACK) },
             testTag = "template_rack"
         )
@@ -233,7 +244,7 @@ fun NewDesignScreen(
             desc = stringResource(R.string.product_free_design_desc),
             icon = Icons.Default.DesignServices,
             selected = selectedType == ProductType.CUSTOM,
-            badge = null,
+            badge = badgeFor(ProductType.CUSTOM),
             onClick = { applyTemplateDefaults(ProductType.CUSTOM) },
             testTag = "template_free_design"
         )

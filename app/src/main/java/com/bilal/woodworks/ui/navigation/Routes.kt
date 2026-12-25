@@ -18,4 +18,7 @@ sealed interface AppRoute {
     @Serializable data object SettingsRates : AppRoute
     @Serializable data object PendingQuotes : AppRoute
     @Serializable data class PhotoDesign(val orderId: String? = null) : AppRoute
+    @Serializable data class ArView(val designId: String) : AppRoute
+    @Serializable data class ProductTemplates(val productTypeName: String, val orderId: String? = null) : AppRoute
+    @Serializable data class SimpleClientStudio(val designId: String) : AppRoute
 }

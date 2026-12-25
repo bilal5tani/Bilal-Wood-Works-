@@ -55,7 +55,8 @@ import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.model.EdgeBandingSpec
 import com.bilal.woodworks.domain.model.EdgeStripType
 import com.bilal.woodworks.domain.model.GrainDirection
-import com.bilal.woodworks.domain.model.WoodJointType
+import com.bilal.woodworks.domain.model.JointCatalog
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.ui.components.supportsWoodJointType
@@ -101,7 +102,7 @@ fun CuttingLayoutScreen(
     onSelectStockLengthFt: (Int) -> Unit = {},
     onUpdatePartEdgeBanding: (String, EdgeBandingSpec) -> Unit = { _, _ -> },
     onUpdatePartGrain: (String, GrainDirection) -> Unit = { _, _ -> },
-    onUpdatePartJoint: (String, WoodJointType) -> Unit = { _, _ -> }
+    onUpdatePartJoint: (String, JointType) -> Unit = { _, _ -> }
 ) {
     val result = uiState.cuttingResult
     val design = uiState.design
@@ -359,17 +360,15 @@ fun CuttingLayoutScreen(
                             }
                         }
 
-                        val jointCounts = remember(design?.parts) {
+                        val summaryGroups = result.jointSummaryGroups
+                        val partJointCounts = remember(design?.parts) {
                             design?.parts
                                 ?.filter { it.jointType.isSpecified }
                                 ?.groupBy { it.jointType }
                                 ?.mapValues { (_, list) -> list.sumOf { it.quantity.coerceAtLeast(1) } }
                                 .orEmpty()
                         }
-                        if (jointCounts.isNotEmpty()) {
-                            val summaryParts = WoodJointType.entries
-                                .filter { it.isSpecified && (jointCounts[it] ?: 0) > 0 }
-                                .map { jt -> "${jointCounts[jt]} ${woodJointLabel(jt)}" }
+                        if (summaryGroups.isNotEmpty() || partJointCounts.isNotEmpty()) {
                             Surface(
                                 color = glass.accentTintColor,
                                 shape = RoundedCornerShape(16.dp),
@@ -378,13 +377,36 @@ fun CuttingLayoutScreen(
                                     .fillMaxWidth()
                                     .testTag("cutting_joint_summary_banner")
                             ) {
-                                Text(
-                                    text = stringResource(R.string.cut_joint_summary_label) + " " + summaryParts.joinToString("  •  "),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.cut_joint_summary_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    if (summaryGroups.isNotEmpty()) {
+                                        summaryGroups.forEach { grp ->
+                                            Text(
+                                                text = "• ${grp.count}× ${woodJointLabel(grp.jointType)} — ${grp.workshopNote}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    } else {
+                                        val summaryParts = JointCatalog.allTypes
+                                            .filter { it.isSpecified && (partJointCounts[it] ?: 0) > 0 }
+                                            .map { jt -> "${partJointCounts[jt]} ${woodJointLabel(jt)}" }
+                                        Text(
+                                            text = summaryParts.joinToString("  •  "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -457,7 +479,7 @@ private fun GroupCuttingCard(
     onToggleCutChecked: (String) -> Unit,
     onUpdatePartEdgeBanding: (String, EdgeBandingSpec) -> Unit,
     onUpdatePartGrain: (String, GrainDirection) -> Unit,
-    onUpdatePartJoint: (String, WoodJointType) -> Unit
+    onUpdatePartJoint: (String, JointType) -> Unit
 ) {
     val leftoverSqFt = String.format("%.1f", UnitConverter.mmToSqFt(group.totalLeftoverAreaSqMm))
     val avgUsage = if (group.sheets.isNotEmpty()) group.sheets.map { it.efficiencyPercent }.average().roundToInt() else 0
@@ -543,7 +565,7 @@ private fun SheetDiagramCard(
     onToggleCutChecked: (String) -> Unit,
     onUpdatePartEdgeBanding: (String, EdgeBandingSpec) -> Unit,
     onUpdatePartGrain: (String, GrainDirection) -> Unit,
-    onUpdatePartJoint: (String, WoodJointType) -> Unit
+    onUpdatePartJoint: (String, JointType) -> Unit
 ) {
     val sheetBg = MaterialTheme.colorScheme.surfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -1281,7 +1303,7 @@ private fun PartGrainToggleRow(
 @Composable
 internal fun PartJointToggleRow(
     part: WoodPart,
-    onUpdatePartJoint: (String, WoodJointType) -> Unit
+    onUpdatePartJoint: (String, JointType) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -1296,7 +1318,7 @@ internal fun PartJointToggleRow(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        WoodJointType.entries.forEach { joint ->
+        JointCatalog.allTypes.forEach { joint ->
             val selected = part.jointType == joint
             FilterChip(
                 selected = selected,

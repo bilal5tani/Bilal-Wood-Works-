@@ -74,7 +74,8 @@ import com.bilal.woodworks.data.local.prefs.ViewportTheme
 import com.bilal.woodworks.domain.calc.GizmoSize
 import com.bilal.woodworks.domain.calc.GizmoToolMode
 import com.bilal.woodworks.domain.model.JoineryConnectMode
-import com.bilal.woodworks.domain.model.JoineryPresetTemplate
+import com.bilal.woodworks.domain.model.JointCatalog
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.units.UnitSystem
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -125,7 +126,8 @@ object ViewerSettingsDefaults {
     const val gizmoRotationSensitivity: Float = 0.7f
     const val gizmoScalingSensitivity: Float = 0.7f
     val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART
-    val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART
+    val defaultJointType: JointType? = null
+    const val jointContactToleranceMm: Float = 4.0f
     const val showJointsInViewer: Boolean = false
     const val glassmorphismEnabled: Boolean = true
     const val glassOpacity: Float = DEFAULT_GLASS_OPACITY
@@ -143,6 +145,7 @@ object ViewerSettingsDefaults {
     val flipSensitivityRange: ClosedFloatingPointRange<Float> = 0.2f..2.0f
     val rotationSensitivityRange: ClosedFloatingPointRange<Float> = 0.3f..2.5f
     val scalingSensitivityRange: ClosedFloatingPointRange<Float> = 0.3f..2.5f
+    val jointToleranceRange: ClosedFloatingPointRange<Float> = 0.5f..15.0f
 }
 
 /**
@@ -172,7 +175,8 @@ data class ViewerSettingsUiState(
     val gizmoRotationSensitivity: Float = ViewerSettingsDefaults.gizmoRotationSensitivity,
     val gizmoScalingSensitivity: Float = ViewerSettingsDefaults.gizmoScalingSensitivity,
     val joineryConnectMode: JoineryConnectMode = ViewerSettingsDefaults.joineryConnectMode,
-    val defaultJoineryTemplate: JoineryPresetTemplate = ViewerSettingsDefaults.defaultJoineryTemplate,
+    val defaultJointType: JointType? = ViewerSettingsDefaults.defaultJointType,
+    val jointContactToleranceMm: Float = ViewerSettingsDefaults.jointContactToleranceMm,
     val showJointsInViewer: Boolean = ViewerSettingsDefaults.showJointsInViewer,
     val glassmorphismEnabled: Boolean = ViewerSettingsDefaults.glassmorphismEnabled,
     val glassOpacity: Float = ViewerSettingsDefaults.glassOpacity,
@@ -203,7 +207,8 @@ data class ViewerSettingsUiState(
         put("viewerGizmoRotationSensitivity", gizmoRotationSensitivity.toDouble())
         put("viewerGizmoScalingSensitivity", gizmoScalingSensitivity.toDouble())
         put("joineryConnectMode", joineryConnectMode.name)
-        put("defaultJoineryTemplate", defaultJoineryTemplate.name)
+        put("defaultJointType", defaultJointType?.name ?: "AUTO_SMART")
+        put("jointContactToleranceMm", jointContactToleranceMm.toDouble())
         put("showJointsInViewer", showJointsInViewer)
         put("glassmorphismEnabled", glassmorphismEnabled)
         put("glassOpacity", glassOpacity.toDouble())
@@ -255,7 +260,8 @@ fun ViewerSettingsScreen(
     onSetGizmoRotationSensitivity: (Float) -> Unit,
     onSetGizmoScalingSensitivity: (Float) -> Unit,
     onSetJoineryConnectMode: (JoineryConnectMode) -> Unit,
-    onSetDefaultJoineryTemplate: (JoineryPresetTemplate) -> Unit,
+    onSetDefaultJointType: (JointType?) -> Unit,
+    onSetJointContactToleranceMm: (Float) -> Unit = {},
     onSetShowJointsInViewer: (Boolean) -> Unit = {},
     onSetGlassmorphismEnabled: (Boolean) -> Unit = {},
     onSetGlassOpacity: (Float) -> Unit = {},
@@ -292,7 +298,8 @@ fun ViewerSettingsScreen(
         onSetGizmoRotationSensitivity = onSetGizmoRotationSensitivity,
         onSetGizmoScalingSensitivity = onSetGizmoScalingSensitivity,
         onSetJoineryConnectMode = onSetJoineryConnectMode,
-        onSetDefaultJoineryTemplate = onSetDefaultJoineryTemplate,
+        onSetDefaultJointType = onSetDefaultJointType,
+        onSetJointContactToleranceMm = onSetJointContactToleranceMm,
         onSetShowJointsInViewer = onSetShowJointsInViewer,
         onSetGlassmorphismEnabled = onSetGlassmorphismEnabled,
         onSetGlassOpacity = onSetGlassOpacity,
@@ -335,7 +342,8 @@ fun ViewerSettingsScreenContent(
     onSetGizmoRotationSensitivity: (Float) -> Unit,
     onSetGizmoScalingSensitivity: (Float) -> Unit,
     onSetJoineryConnectMode: (JoineryConnectMode) -> Unit,
-    onSetDefaultJoineryTemplate: (JoineryPresetTemplate) -> Unit,
+    onSetDefaultJointType: (JointType?) -> Unit,
+    onSetJointContactToleranceMm: (Float) -> Unit = {},
     onSetShowJointsInViewer: (Boolean) -> Unit = {},
     onSetGlassmorphismEnabled: (Boolean) -> Unit = {},
     onSetGlassOpacity: (Float) -> Unit = {},
@@ -452,14 +460,12 @@ fun ViewerSettingsScreenContent(
     )
     val choolModeLabel = choolModeOptions.first { it.first == uiState.joineryConnectMode }.second
 
-    val templateOptions = listOf(
-        JoineryPresetTemplate.AUTO_SMART to stringResource(R.string.vs_tpl_auto_smart),
-        JoineryPresetTemplate.MORTISE_TENON to stringResource(R.string.vs_tpl_mortise_tenon),
-        JoineryPresetTemplate.HALF_LAP to stringResource(R.string.vs_tpl_half_lap),
-        JoineryPresetTemplate.DOVETAIL to stringResource(R.string.vs_tpl_dovetail),
-        JoineryPresetTemplate.DADO_HOUSING to stringResource(R.string.vs_tpl_dado)
-    )
-    val templateLabel = templateOptions.first { it.first == uiState.defaultJoineryTemplate }.second
+    val autoJointLabel = stringResource(R.string.joint_picker_auto)
+    val templateOptions = remember(autoJointLabel) {
+        listOf<Pair<JointType?, String>>(null to autoJointLabel) +
+            JointCatalog.allTypes.map { jt -> jt to jt.displayLabel }
+    }
+    val templateLabel = templateOptions.firstOrNull { it.first == uiState.defaultJointType }?.second ?: autoJointLabel
 
     val lightingPresetOptions = listOf(
         com.bilal.woodworks.data.local.prefs.LightingPreset.STUDIO to stringResource(R.string.vs_light_studio),
@@ -495,7 +501,8 @@ fun ViewerSettingsScreenContent(
         onSetGizmoRotationSensitivity(ViewerSettingsDefaults.gizmoRotationSensitivity)
         onSetGizmoScalingSensitivity(ViewerSettingsDefaults.gizmoScalingSensitivity)
         onSetJoineryConnectMode(ViewerSettingsDefaults.joineryConnectMode)
-        onSetDefaultJoineryTemplate(ViewerSettingsDefaults.defaultJoineryTemplate)
+        onSetDefaultJointType(ViewerSettingsDefaults.defaultJointType)
+        onSetJointContactToleranceMm(ViewerSettingsDefaults.jointContactToleranceMm)
         onSetShowJointsInViewer(ViewerSettingsDefaults.showJointsInViewer)
         onSetGlassmorphismEnabled(ViewerSettingsDefaults.glassmorphismEnabled)
         onSetGlassOpacity(ViewerSettingsDefaults.glassOpacity)
@@ -1136,8 +1143,27 @@ fun ViewerSettingsScreenContent(
                                 title = stringResource(R.string.vs_preset_template),
                                 valueText = templateLabel,
                                 onClick = { activePicker = ViewerSettingsPicker.JOINERY_TEMPLATE },
-                                showDivider = onApplyJoineryToTouching != null,
+                                showDivider = true,
                                 testTag = "joinery_template_row"
+                            )
+
+                            SettingsSliderRow(
+                                title = stringResource(R.string.joint_tolerance_title),
+                                valueText = stringResource(R.string.joint_tolerance_value, uiState.jointContactToleranceMm),
+                                value = uiState.jointContactToleranceMm.coerceIn(
+                                    ViewerSettingsDefaults.jointToleranceRange.start,
+                                    ViewerSettingsDefaults.jointToleranceRange.endInclusive
+                                ),
+                                valueRange = ViewerSettingsDefaults.jointToleranceRange,
+                                isModified = abs(uiState.jointContactToleranceMm - ViewerSettingsDefaults.jointContactToleranceMm) > 0.1f,
+                                onValueChange = { raw ->
+                                    val snapped = (raw * 2f).roundToInt() / 2f
+                                    onSetJointContactToleranceMm(snapped)
+                                },
+                                onReset = { onSetJointContactToleranceMm(ViewerSettingsDefaults.jointContactToleranceMm) },
+                                showDivider = onApplyJoineryToTouching != null,
+                                sliderTestTag = "vs_joint_tolerance_slider",
+                                resetTestTag = "vs_joint_tolerance_reset"
                             )
 
                             if (onApplyJoineryToTouching != null) {
@@ -1409,8 +1435,8 @@ fun ViewerSettingsScreenContent(
         ViewerSettingsPicker.JOINERY_TEMPLATE -> PickerBottomSheet(
             title = stringResource(R.string.vs_preset_template),
             options = templateOptions,
-            selected = uiState.defaultJoineryTemplate,
-            onSelect = onSetDefaultJoineryTemplate,
+            selected = uiState.defaultJointType,
+            onSelect = onSetDefaultJointType,
             onDismiss = { activePicker = null }
         )
         null -> Unit
@@ -1449,7 +1475,7 @@ private fun ViewerSettingsScreenPreview() {
         onSetGizmoRotationSensitivity = {},
         onSetGizmoScalingSensitivity = {},
         onSetJoineryConnectMode = {},
-        onSetDefaultJoineryTemplate = {},
+        onSetDefaultJointType = {},
         onApplyJoineryToTouching = {}
     )
 }

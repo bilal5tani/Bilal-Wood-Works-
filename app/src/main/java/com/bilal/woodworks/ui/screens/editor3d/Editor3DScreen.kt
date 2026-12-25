@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.MaterialRateEntity
 import com.bilal.woodworks.data.local.prefs.AppSettings
+import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.ChoolJointOverrideMode
 import com.bilal.woodworks.domain.model.CustomStarterMode
@@ -78,9 +80,11 @@ fun Editor3DScreen(
     onOpenCuttingLayout: () -> Unit,
     onOpenQuotation: () -> Unit,
     onCopiedDesign: (String) -> Unit,
-    onOpenScratchStudio: (() -> Unit)? = null
+    onOpenScratchStudio: (() -> Unit)? = null,
+    onOpenArView: (() -> Unit)? = null
 ) {
     val design = uiState.design
+    val joineryResult by viewModel.joineryResult.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -113,11 +117,29 @@ fun Editor3DScreen(
     var showToolModifierSheet by remember { mutableStateOf(false) }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
     var isAdditiveMarquee by remember { mutableStateOf(false) }
+    var showArEntrySheet by remember { mutableStateOf(false) }
+    var arAvailability by remember { mutableStateOf(com.bilal.woodworks.ui.ar.ArAvailabilityStatus.CHECKING) }
+    LaunchedEffect(onOpenArView) {
+        if (onOpenArView != null) {
+            arAvailability = com.bilal.woodworks.ui.ar.ArCoreSupportChecker.checkAvailability(context)
+        }
+    }
+    val isArSupported = onOpenArView != null && (
+        arAvailability == com.bilal.woodworks.ui.ar.ArAvailabilityStatus.SUPPORTED_INSTALLED ||
+            arAvailability == com.bilal.woodworks.ui.ar.ArAvailabilityStatus.SUPPORTED_NEEDS_INSTALL
+        )
 
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
     val copyCreatedMsg = stringResource(R.string.copy_created)
 
     com.bilal.woodworks.ui.components.FullscreenSystemBarsEffect(isFullScreen = isFullScreen)
+
+    LaunchedEffect(uiState.focusJointRequest) {
+        if (uiState.focusJointRequest != null) {
+            viewModel.requestZoomToSelectedPart()
+            viewModel.consumeFocusJointRequest()
+        }
+    }
 
     BackHandler(enabled = showToolModifierSheet || isFullScreen || showWoodTexturePanel || showLightingPanel || showAiAssistPanel || showAssemblyGuide) {
         when {
@@ -472,7 +494,9 @@ fun Editor3DScreen(
                         gizmoRotationSensitivity = uiState.viewerGizmoRotationSensitivity,
                         gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
                         joineryConnectMode = uiState.joineryConnectMode,
-                        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        defaultJointType = uiState.defaultJointType,
+                        jointContactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
+                        previewGhostJoint = uiState.previewGhostJoint,
                         showJointsInViewer = uiState.showJointsInViewer,
                         onJointClick = { joint -> viewModel.openChoolSetupForJoint(joint) },
                         liveReadoutBottomOffset = readoutBottomOffset,
@@ -565,6 +589,9 @@ fun Editor3DScreen(
                             },
                             onZoomSelectedPart = { viewModel.requestZoomToSelectedPart() },
                             onCaptureSnapshot = { snapshotTrigger?.invoke() },
+                            onOpenArView = if (isArSupported) {
+                                { showArEntrySheet = true }
+                            } else null,
                             onExplodedChange = { viewModel.setExplodedFactor(it) },
                             onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
                             onDeleteSelection = { viewModel.deleteSelectedPart() },
@@ -859,6 +886,19 @@ fun Editor3DScreen(
                                 scope.launch { snackbarHostState.showSnackbar(msg) }
                             },
                             onDismiss = { pendingSnapshotBitmap = null }
+                        )
+                    }
+
+                    if (showArEntrySheet && onOpenArView != null) {
+                        com.bilal.woodworks.ui.ar.ArEntryBottomSheet(
+                            designTitle = design.title,
+                            availability = arAvailability,
+                            onAvailabilityChanged = { arAvailability = it },
+                            onPermissionReady = {
+                                showArEntrySheet = false
+                                onOpenArView()
+                            },
+                            onDismiss = { showArEntrySheet = false }
                         )
                     }
 
@@ -1166,7 +1206,8 @@ fun Editor3DScreen(
             onSetSnapGridMm = { viewModel.updateFreeSnapConfig(snapGridMm = it) },
             onResetView = { viewModel.requestResetCameraView() },
             onSetJoineryConnectMode = { viewModel.setJoineryConnectMode(it) },
-            onSetDefaultJoineryTemplate = { viewModel.setDefaultJoineryTemplate(it) },
+            onSetDefaultJointType = { viewModel.setDefaultJointType(it) },
+            onSetJointContactToleranceMm = { viewModel.setJointContactToleranceMm(it) },
             onSetShowJointsInViewer = { viewModel.setShowJointsInViewer(it) },
             onSetGlassmorphismEnabled = { viewModel.setGlassmorphismEnabled(it) },
             onSetGlassOpacity = { viewModel.setGlassOpacity(it) },
@@ -1212,7 +1253,8 @@ fun Editor3DScreen(
                 viewModel.updatePartOverride(partId = partId, jointType = joint)
             },
             joineryConnectMode = uiState.joineryConnectMode,
-            defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+            defaultJointType = uiState.defaultJointType,
+            contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
             onDismiss = { showEditDimensionsSheet = false }
         )
     }
@@ -1220,14 +1262,15 @@ fun Editor3DScreen(
     uiState.pendingChoolAttachPair?.let { candidate ->
         ChoolJoinAssignmentDialog(
             candidate = candidate,
-            defaultTemplate = uiState.defaultJoineryTemplate,
+            defaultJointType = uiState.defaultJointType,
             activeUnit = uiState.activeUnit,
-            onAssignTenonMortise = { tenonId, mortiseId, template, depthMm, widthMm, thkMm ->
+            contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
+            onAssignTenonMortise = { tenonId, mortiseId, jointType, depthMm, widthMm, thkMm ->
                 viewModel.assignChoolJoint(
                     tenonPartId = tenonId,
                     mortisePartId = mortiseId,
                     mode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
-                    template = template,
+                    jointType = jointType,
                     customTenonDepthMm = depthMm,
                     customTenonWidthMm = widthMm,
                     customTenonThicknessMm = thkMm
@@ -1237,6 +1280,17 @@ fun Editor3DScreen(
                 viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT)
             },
             onDismiss = { viewModel.dismissPendingChoolAttach() }
+        )
+    }
+
+    if (uiState.showJointListSheet && design != null) {
+        JointListBottomSheet(
+            result = joineryResult,
+            unitSystem = uiState.activeUnit,
+            onDismiss = { viewModel.setShowJointListSheet(false) },
+            onFocusJoint = { joint -> viewModel.requestFocusJoint(joint) },
+            onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
+            onConnectAllTouching = { viewModel.autoConnectAllTouchingChools() }
         )
     }
 }
@@ -1610,11 +1664,96 @@ private fun ColumnScope.EditorControlsPane(
                     )
                 }
 
-                // Woodworking Joint Type Specification (Dowel, Mortise & Tenon, Biscuit, Pocket Hole)
+                val cachedJoinery by viewModel.joineryResult.collectAsStateWithLifecycle()
+                val relatedJoint = remember(cachedJoinery.joints, selectedPart.id) {
+                    cachedJoinery.joints.firstOrNull {
+                        it.tenonPartId == selectedPart.id || it.mortisePartId == selectedPart.id
+                    }
+                }
+                val partImpactLine = remember(cachedJoinery.joints, selectedPart.id, selectedPart.name, selectedPart.jointType) {
+                    val ownTenons = cachedJoinery.joints.filter { it.tenonPartId == selectedPart.id }
+                    if (ownTenons.isNotEmpty()) {
+                        val avgDepth = ownTenons.map { it.tenonDepthMm }.average()
+                        FrameJoineryEngine.formatCutListImpactLine(
+                            partName = selectedPart.name,
+                            jointType = ownTenons.first().jointType,
+                            tenonDepthMm = avgDepth,
+                            endCount = ownTenons.size
+                        )
+                    } else if (selectedPart.jointType.spec.requiredHardware.isNotEmpty()) {
+                        FrameJoineryEngine.formatCutListImpactLine(
+                            partName = selectedPart.name,
+                            jointType = selectedPart.jointType,
+                            tenonDepthMm = 0.0,
+                            endCount = 1
+                        )
+                    } else null
+                }
+
+                if (cachedJoinery.warnings.isNotEmpty()) {
+                    JointWarningChipsRow(
+                        warnings = cachedJoinery.warnings,
+                        onTapWarning = { warn ->
+                            viewModel.selectPart(warn.partId)
+                            viewModel.setShowJointListSheet(true)
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { viewModel.setShowJointListSheet(true) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("editor_open_joint_list_btn")
+                    ) {
+                        Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.joint_list_btn, cachedJoinery.joints.size),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.autoConnectAllTouchingChools() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("editor_connect_all_joints_btn")
+                    ) {
+                        Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.joint_connect_all_btn),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Unified 33-Type Woodworking Joint Picker (Chool / Saal)
                 if (supportsWoodJointType(selectedPart)) {
                     val effectiveSelectedCount = if (uiState.selectedPartIds.isNotEmpty()) {
                         uiState.selectedPartIds.size
                     } else 1
+                    val smartSuggestion = remember(relatedJoint, selectedPart, uiState.myWorkshopTools, uiState.showAdvancedJoints) {
+                        val partnerId = relatedJoint?.let { j ->
+                            if (j.tenonPartId == selectedPart.id) j.mortisePartId else j.tenonPartId
+                        } ?: return@remember null
+                        val partner = uiState.design?.parts?.firstOrNull { it.id == partnerId } ?: return@remember null
+                        com.bilal.woodworks.domain.calc.JointRuleEngine.suggestJoint(
+                            partA = selectedPart,
+                            partB = partner,
+                            contactKind = relatedJoint.contactKind,
+                            myTools = uiState.myWorkshopTools,
+                            showAdvanced = uiState.showAdvancedJoints
+                        )
+                    }
                     WoodJointSelectorCard(
                         currentJoint = selectedPart.jointType,
                         selectedPartsCount = effectiveSelectedCount,
@@ -1624,6 +1763,26 @@ private fun ColumnScope.EditorControlsPane(
                         onApplyToAllSelected = { joint ->
                             viewModel.setSelectionJointType(joint)
                         },
+                        whyThisJointText = relatedJoint?.selectionReason,
+                        onSwapChoolSaal = relatedJoint?.let { j ->
+                            { viewModel.swapChoolJoint(j.tenonPartId, j.mortisePartId) }
+                        },
+                        cutListImpactLine = partImpactLine,
+                        isPreviewing = uiState.previewGhostJoint != null &&
+                            uiState.previewGhostJoint.id == relatedJoint?.id,
+                        onTogglePreview = relatedJoint?.let { j ->
+                            {
+                                if (uiState.previewGhostJoint?.id == j.id) {
+                                    viewModel.clearPreviewGhostJoint()
+                                } else {
+                                    viewModel.setPreviewGhostJoint(j)
+                                }
+                            }
+                        },
+                        showAdvancedJoints = uiState.showAdvancedJoints,
+                        onToggleAdvancedJoints = { viewModel.setShowAdvancedJoints(it) },
+                        suggestion = smartSuggestion,
+                        computedSpecText = relatedJoint?.computedParams?.summarySpecText,
                         testTagPrefix = "editor_joint_selector"
                     )
                 }
@@ -1698,7 +1857,8 @@ private fun ColumnScope.EditorControlsPane(
                     design = design,
                     selectedPart = selectedPart,
                     joineryConnectMode = uiState.joineryConnectMode,
-                    defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                    defaultJointType = uiState.defaultJointType,
+                    contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
                     isPeekActive = uiState.explodedFactor > 0.05f,
                     onTogglePeek = { viewModel.toggleChoolPeek() },
                     onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },

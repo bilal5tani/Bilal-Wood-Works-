@@ -11,8 +11,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.bilal.woodworks.domain.calc.GizmoSize
 import com.bilal.woodworks.domain.calc.GizmoToolMode
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.JoineryConnectMode
-import com.bilal.woodworks.domain.model.JoineryPresetTemplate
+import com.bilal.woodworks.domain.model.WorkshopTool
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.theme.DEFAULT_GLASS_BLUR_DP
 import com.bilal.woodworks.ui.theme.DEFAULT_GLASS_OPACITY
@@ -135,8 +136,12 @@ data class AppSettings(
     val viewerGizmoRotationSensitivity: Float = 1.0f,
     val viewerGizmoScalingSensitivity: Float = 1.0f,
     val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
-    val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    /** Unified default joint type for new/auto joints; null means Auto Smart chooses best valid joint. */
+    val defaultJointType: JointType? = null,
+    val jointContactToleranceMm: Float = 4.0f,
     val showJointsInViewer: Boolean = false,
+    val showAdvancedJoints: Boolean = false,
+    val myWorkshopTools: Set<WorkshopTool> = WorkshopTool.defaultAll,
     val aiAssistEnabled: Boolean = true,
     val aiResponseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO,
     val aiResponseStyle: AiResponseStyle = AiResponseStyle.BALANCED,
@@ -187,7 +192,10 @@ class SettingsDataStore(private val context: Context) {
         val VIEWER_GIZMO_SCALE_SENS = floatPreferencesKey("viewer_gizmo_scaling_sensitivity")
         val JOINERY_CONNECT_MODE = stringPreferencesKey("joinery_connect_mode")
         val DEFAULT_JOINERY_TEMPLATE = stringPreferencesKey("default_joinery_template")
+        val JOINT_CONTACT_TOLERANCE_MM = floatPreferencesKey("joint_contact_tolerance_mm")
         val SHOW_JOINTS_IN_VIEWER = booleanPreferencesKey("show_joints_in_viewer")
+        val SHOW_ADVANCED_JOINTS = booleanPreferencesKey("show_advanced_joints")
+        val MY_WORKSHOP_TOOLS = stringPreferencesKey("my_workshop_tools")
         val AI_ASSIST_ENABLED = booleanPreferencesKey("ai_assist_enabled")
         val AI_RESPONSE_LANGUAGE = stringPreferencesKey("ai_response_language")
         val AI_RESPONSE_STYLE = stringPreferencesKey("ai_response_style")
@@ -248,10 +256,16 @@ class SettingsDataStore(private val context: Context) {
             joineryConnectMode = prefs[Keys.JOINERY_CONNECT_MODE]?.let {
                 runCatching { JoineryConnectMode.valueOf(it) }.getOrNull()
             } ?: JoineryConnectMode.AUTO_SMART,
-            defaultJoineryTemplate = prefs[Keys.DEFAULT_JOINERY_TEMPLATE]?.let {
-                runCatching { JoineryPresetTemplate.valueOf(it) }.getOrNull()
-            } ?: JoineryPresetTemplate.AUTO_SMART,
+            defaultJointType = prefs[Keys.DEFAULT_JOINERY_TEMPLATE]?.let { JointType.fromLegacyName(it) },
+            jointContactToleranceMm = (prefs[Keys.JOINT_CONTACT_TOLERANCE_MM] ?: 4.0f).coerceIn(0.5f, 15.0f),
             showJointsInViewer = prefs[Keys.SHOW_JOINTS_IN_VIEWER] ?: false,
+            showAdvancedJoints = prefs[Keys.SHOW_ADVANCED_JOINTS] ?: false,
+            myWorkshopTools = prefs[Keys.MY_WORKSHOP_TOOLS]
+                ?.split(",")
+                ?.mapNotNull { token -> runCatching { WorkshopTool.valueOf(token.trim()) }.getOrNull() }
+                ?.toSet()
+                ?.takeIf { it.isNotEmpty() }
+                ?: WorkshopTool.defaultAll,
             aiAssistEnabled = prefs[Keys.AI_ASSIST_ENABLED] ?: true,
             aiResponseLanguage = prefs[Keys.AI_RESPONSE_LANGUAGE]?.let {
                 runCatching { AiResponseLanguage.valueOf(it) }.getOrNull()
@@ -384,12 +398,25 @@ class SettingsDataStore(private val context: Context) {
         context.dataStore.edit { it[Keys.JOINERY_CONNECT_MODE] = mode.name }
     }
 
-    suspend fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
-        context.dataStore.edit { it[Keys.DEFAULT_JOINERY_TEMPLATE] = template.name }
+    suspend fun setDefaultJointType(jointType: JointType?) {
+        context.dataStore.edit { it[Keys.DEFAULT_JOINERY_TEMPLATE] = jointType?.name ?: "AUTO_SMART" }
+    }
+
+    suspend fun setJointContactToleranceMm(toleranceMm: Float) {
+        context.dataStore.edit { it[Keys.JOINT_CONTACT_TOLERANCE_MM] = toleranceMm.coerceIn(0.5f, 15.0f) }
     }
 
     suspend fun setShowJointsInViewer(show: Boolean) {
         context.dataStore.edit { it[Keys.SHOW_JOINTS_IN_VIEWER] = show }
+    }
+
+    suspend fun setShowAdvancedJoints(show: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_ADVANCED_JOINTS] = show }
+    }
+
+    suspend fun setMyWorkshopTools(tools: Set<WorkshopTool>) {
+        val serialized = tools.ifEmpty { setOf(WorkshopTool.HAND_TOOLS) }.joinToString(",") { it.name }
+        context.dataStore.edit { it[Keys.MY_WORKSHOP_TOOLS] = serialized }
     }
 
     suspend fun updateAiSettings(
@@ -479,8 +506,13 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.VIEWER_GIZMO_ROT_SENS] = settings.viewerGizmoRotationSensitivity
             prefs[Keys.VIEWER_GIZMO_SCALE_SENS] = settings.viewerGizmoScalingSensitivity
             prefs[Keys.JOINERY_CONNECT_MODE] = settings.joineryConnectMode.name
-            prefs[Keys.DEFAULT_JOINERY_TEMPLATE] = settings.defaultJoineryTemplate.name
+            prefs[Keys.DEFAULT_JOINERY_TEMPLATE] = settings.defaultJointType?.name ?: "AUTO_SMART"
+            prefs[Keys.JOINT_CONTACT_TOLERANCE_MM] = settings.jointContactToleranceMm.coerceIn(0.5f, 15.0f)
             prefs[Keys.SHOW_JOINTS_IN_VIEWER] = settings.showJointsInViewer
+            prefs[Keys.SHOW_ADVANCED_JOINTS] = settings.showAdvancedJoints
+            prefs[Keys.MY_WORKSHOP_TOOLS] = settings.myWorkshopTools
+                .ifEmpty { setOf(WorkshopTool.HAND_TOOLS) }
+                .joinToString(",") { it.name }
             prefs[Keys.AI_ASSIST_ENABLED] = settings.aiAssistEnabled
             prefs[Keys.AI_RESPONSE_LANGUAGE] = settings.aiResponseLanguage.name
             prefs[Keys.AI_RESPONSE_STYLE] = settings.aiResponseStyle.name

@@ -327,12 +327,53 @@ object PdfQuotationGenerator {
                 }
             }
 
+            val summaryGroups = cuttingResult.jointSummaryGroups
+            if (summaryGroups.isNotEmpty()) {
+                newPageIfNeeded(44f)
+                y += 6f
+                val totalJoints = summaryGroups.sumOf { it.count }
+                canvas.drawText(
+                    "Joints Summary ($totalJoints total, ${summaryGroups.size} types)",
+                    MARGIN, y, subtitlePaint
+                )
+                y += 16f
+                summaryGroups.forEach { group ->
+                    newPageIfNeeded(38f)
+                    val spec = group.jointType.spec
+                    canvas.drawText(
+                        "• ${spec.displayLabel} (${spec.urduLabel}) ×${group.count}",
+                        MARGIN, y, bodyPaint
+                    )
+                    y += 12f
+                    val noteText = group.workshopNote.ifBlank { spec.workshopNote }
+                    canvas.drawText(
+                        "    ${noteText.take(96)}",
+                        MARGIN, y, mutedPaint
+                    )
+                    y += 12f
+                    if (noteText.length > 96) {
+                        canvas.drawText(
+                            "    ${noteText.substring(96).take(96)}",
+                            MARGIN, y, mutedPaint
+                        )
+                        y += 12f
+                    }
+                    if (group.sampleParts.isNotEmpty()) {
+                        canvas.drawText(
+                            "    Pairs: ${group.sampleParts.joinToString(", ").take(88)}",
+                            MARGIN, y, mutedPaint
+                        )
+                        y += 12f
+                    }
+                }
+            }
+
             val jointedParts = design.parts.filter { it.jointType.isSpecified }
             if (jointedParts.isNotEmpty()) {
                 newPageIfNeeded(38f)
                 y += 4f
                 canvas.drawText(
-                    "Woodworking Joint Schedule (${jointedParts.size})",
+                    "Part Joint Notes (${jointedParts.size})",
                     MARGIN, y, subtitlePaint
                 )
                 y += 16f
@@ -340,7 +381,7 @@ object PdfQuotationGenerator {
                     newPageIfNeeded(16f)
                     val qtyTag = if (part.quantity > 1) " x${part.quantity}" else ""
                     canvas.drawText(
-                        "• ${part.name.take(24)}$qtyTag → ${part.jointType.displayLabel} (${part.jointType.specNote})",
+                        "• ${part.name.take(24)}$qtyTag → ${part.jointType.displayLabel} (${part.jointType.specNote.take(56)})",
                         MARGIN, y, bodyPaint
                     )
                     y += 14f

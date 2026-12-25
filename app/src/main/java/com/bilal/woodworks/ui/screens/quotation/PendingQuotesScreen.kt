@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Person
@@ -34,6 +35,11 @@ import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -44,6 +50,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,8 +79,10 @@ import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import com.bilal.woodworks.ui.theme.glassSurface
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 private enum class QuoteFilter {
@@ -81,6 +91,98 @@ private enum class QuoteFilter {
     APPROVED
 }
 
+private enum class DateRangePreset {
+    ALL,
+    LAST_7_DAYS,
+    LAST_30_DAYS,
+    THIS_MONTH,
+    CUSTOM
+}
+
+private fun utcDateMillisToLocalStartOfDay(utcMillis: Long): Long {
+    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        timeInMillis = utcMillis
+    }
+    return Calendar.getInstance().apply {
+        set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
+        set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
+        set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+}
+
+private fun utcDateMillisToLocalEndOfDay(utcMillis: Long): Long {
+    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        timeInMillis = utcMillis
+    }
+    return Calendar.getInstance().apply {
+        set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
+        set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
+        set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
+        set(Calendar.HOUR_OF_DAY, 23)
+        set(Calendar.MINUTE, 59)
+        set(Calendar.SECOND, 59)
+        set(Calendar.MILLISECOND, 999)
+    }.timeInMillis
+}
+
+private fun computeDateRangeBounds(
+    preset: DateRangePreset,
+    customStartUtc: Long?,
+    customEndUtc: Long?
+): Pair<Long?, Long?> {
+    val nowEnd = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 23)
+        set(Calendar.MINUTE, 59)
+        set(Calendar.SECOND, 59)
+        set(Calendar.MILLISECOND, 999)
+    }.timeInMillis
+
+    return when (preset) {
+        DateRangePreset.ALL -> null to null
+        DateRangePreset.LAST_7_DAYS -> {
+            val start = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, -6)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            start to nowEnd
+        }
+        DateRangePreset.LAST_30_DAYS -> {
+            val start = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, -29)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            start to nowEnd
+        }
+        DateRangePreset.THIS_MONTH -> {
+            val start = Calendar.getInstance().apply {
+                set(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            start to nowEnd
+        }
+        DateRangePreset.CUSTOM -> {
+            val start = customStartUtc?.let(::utcDateMillisToLocalStartOfDay)
+            val end = customEndUtc?.let(::utcDateMillisToLocalEndOfDay)
+                ?: customStartUtc?.let(::utcDateMillisToLocalEndOfDay)
+            start to end
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PendingQuotesScreen(
     quotations: List<QuotationEntity>,
@@ -98,6 +200,12 @@ fun PendingQuotesScreen(
     val glass = LocalGlassStyle.current
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(QuoteFilter.ALL) }
+    var datePreset by remember { mutableStateOf(DateRangePreset.ALL) }
+    var customStartUtc by remember { mutableStateOf<Long?>(null) }
+    var customEndUtc by remember { mutableStateOf<Long?>(null) }
+    var showDatePickerDialog by remember { mutableStateOf(false) }
+    var selectedClientId by remember { mutableStateOf<String?>(null) }
+    var showClientMenu by remember { mutableStateOf(false) }
 
     val ordersById = remember(orders) { orders.associateBy { it.id } }
     val clientsById = remember(clients) { clients.associateBy { it.id } }
@@ -116,7 +224,26 @@ fun PendingQuotesScreen(
         (quotations.size - awaitingCount).coerceAtLeast(0)
     }
 
-    val filteredQuotes = remember(quotations, searchQuery, activeFilter, ordersById, clientsById, designsById) {
+    val hasActiveFilters = searchQuery.isNotBlank() ||
+        activeFilter != QuoteFilter.ALL ||
+        datePreset != DateRangePreset.ALL ||
+        selectedClientId != null
+
+    val (rangeStartMs, rangeEndMs) = remember(datePreset, customStartUtc, customEndUtc) {
+        computeDateRangeBounds(datePreset, customStartUtc, customEndUtc)
+    }
+
+    val filteredQuotes = remember(
+        quotations,
+        searchQuery,
+        activeFilter,
+        rangeStartMs,
+        rangeEndMs,
+        selectedClientId,
+        ordersById,
+        clientsById,
+        designsById
+    ) {
         val qTrim = searchQuery.trim().lowercase(Locale.getDefault())
         quotations.filter { quote ->
             val approved = isApprovedQuote(quote)
@@ -126,21 +253,42 @@ fun PendingQuotesScreen(
                 QuoteFilter.APPROVED -> approved
             }
             if (!matchesFilter) return@filter false
-            if (qTrim.isEmpty()) return@filter true
+
+            if (rangeStartMs != null && quote.createdAt < rangeStartMs) return@filter false
+            if (rangeEndMs != null && quote.createdAt > rangeEndMs) return@filter false
 
             val linkedOrder = quote.orderId?.let { ordersById[it] }
                 ?: designsById[quote.designId]?.orderId?.let { ordersById[it] }
             val linkedClient = linkedOrder?.clientId?.let { clientsById[it] }
+
+            if (selectedClientId != null && linkedClient?.id != selectedClientId) {
+                return@filter false
+            }
+
+            if (qTrim.isEmpty()) return@filter true
+
             quote.designTitle.lowercase(Locale.getDefault()).contains(qTrim) ||
                 linkedOrder?.title?.lowercase(Locale.getDefault())?.contains(qTrim) == true ||
-                linkedClient?.name?.lowercase(Locale.getDefault())?.contains(qTrim) == true
+                linkedClient?.name?.lowercase(Locale.getDefault())?.contains(qTrim) == true ||
+                linkedClient?.phone?.lowercase(Locale.getDefault())?.contains(qTrim) == true
         }
     }
 
     val totalValue = remember(filteredQuotes) { filteredQuotes.sumOf { it.finalTotal } }
-    val unquotedDesigns = remember(designs, quotations) {
+    val unquotedDesigns = remember(designs, quotations, searchQuery, selectedClientId, ordersById, clientsById) {
         val quotedDesignIds = quotations.map { it.designId }.toSet()
-        designs.filter { it.id !in quotedDesignIds }
+        val qTrim = searchQuery.trim().lowercase(Locale.getDefault())
+        designs.filter { design ->
+            if (design.id in quotedDesignIds) return@filter false
+            val linkedOrder = design.orderId?.let { ordersById[it] }
+            val linkedClient = linkedOrder?.clientId?.let { clientsById[it] }
+            if (selectedClientId != null && linkedClient?.id != selectedClientId) return@filter false
+            if (qTrim.isEmpty()) return@filter true
+            design.name.lowercase(Locale.getDefault()).contains(qTrim) ||
+                linkedClient?.name?.lowercase(Locale.getDefault())?.contains(qTrim) == true ||
+                linkedClient?.phone?.lowercase(Locale.getDefault())?.contains(qTrim) == true ||
+                linkedOrder?.title?.lowercase(Locale.getDefault())?.contains(qTrim) == true
+        }
     }
 
     val moneyFormat = remember {
@@ -148,6 +296,26 @@ fun PendingQuotesScreen(
     }
     val dateFormat = remember {
         SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+    }
+    val shortDateFormat = remember {
+        SimpleDateFormat("dd MMM", Locale.getDefault())
+    }
+    val customRangeLabel = remember(customStartUtc, customEndUtc) {
+        val s = customStartUtc?.let { shortDateFormat.format(Date(utcDateMillisToLocalStartOfDay(it))) }
+        val e = customEndUtc?.let { shortDateFormat.format(Date(utcDateMillisToLocalStartOfDay(it))) }
+        when {
+            s != null && e != null -> "$s – $e"
+            s != null -> s
+            else -> null
+        }
+    }
+    val clearAllFilters: () -> Unit = {
+        searchQuery = ""
+        activeFilter = QuoteFilter.ALL
+        datePreset = DateRangePreset.ALL
+        customStartUtc = null
+        customEndUtc = null
+        selectedClientId = null
     }
 
     LazyColumn(
@@ -296,81 +464,307 @@ fun PendingQuotesScreen(
             }
         }
 
-        // Search & Filter Pills
-        if (quotations.isNotEmpty()) {
+        // Client Search Bar, Date Range Filter & Status Pills
+        if (quotations.isNotEmpty() || designs.isNotEmpty()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text(stringResource(R.string.pending_quotes_search_hint)) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_cancel))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.pending_quotes_search_hint),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.action_cancel)
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(50),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = glass.cardColor,
+                                unfocusedContainerColor = glass.subtleColor
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("pending_quotes_search_input")
+                        )
+
+                        if (clients.isNotEmpty()) {
+                            val selectedClient = selectedClientId?.let { clientsById[it] }
+                            Box {
+                                Surface(
+                                    onClick = { showClientMenu = true },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (selectedClient != null) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        glass.subtleColor
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selectedClient != null) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .testTag("pending_quotes_client_filter_btn")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Person,
+                                            contentDescription = stringResource(R.string.pending_quotes_select_client),
+                                            tint = if (selectedClient != null) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = showClientMenu,
+                                    onDismissRequest = { showClientMenu = false },
+                                    containerColor = glass.dropdownColor
+                                ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.pending_quotes_all_clients),
+                                                fontWeight = if (selectedClientId == null) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        onClick = {
+                                            selectedClientId = null
+                                            showClientMenu = false
+                                        }
+                                    )
+                                    clients.sortedBy { it.name.lowercase(Locale.getDefault()) }.forEach { client ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(
+                                                        text = client.name,
+                                                        fontWeight = if (selectedClientId == client.id) FontWeight.Bold else FontWeight.Normal
+                                                    )
+                                                    if (client.phone.isNotBlank()) {
+                                                        Text(
+                                                            text = client.phone,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            onClick = {
+                                                selectedClientId = client.id
+                                                showClientMenu = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(50),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = glass.cardColor,
-                            unfocusedContainerColor = glass.subtleColor
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("pending_quotes_search_input")
-                    )
+                        }
+                    }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = activeFilter == QuoteFilter.ALL,
-                            onClick = { activeFilter = QuoteFilter.ALL },
-                            shape = RoundedCornerShape(50),
-                            label = {
-                                Text(
-                                    "${stringResource(R.string.pending_quotes_filter_all)} (${quotations.size})",
-                                    fontWeight = if (activeFilter == QuoteFilter.ALL) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
+                    // Active client chip when picked from dropdown
+                    selectedClientId?.let { cid ->
+                        clientsById[cid]?.let { client ->
+                            FilterChip(
+                                selected = true,
+                                onClick = { selectedClientId = null },
+                                shape = RoundedCornerShape(50),
+                                leadingIcon = {
+                                    Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                trailingIcon = {
+                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.pending_quotes_clear_filters), modifier = Modifier.size(16.dp))
+                                },
+                                label = { Text(client.name, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("pending_quotes_active_client_chip")
+                            )
+                        }
+                    }
+
+                    // Date Range Presets + Custom Picker Row
+                    if (quotations.isNotEmpty()) {
+                        Row(
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("quotes_filter_all")
-                        )
-                        FilterChip(
-                            selected = activeFilter == QuoteFilter.AWAITING,
-                            onClick = { activeFilter = QuoteFilter.AWAITING },
-                            shape = RoundedCornerShape(50),
-                            label = {
-                                Text(
-                                    "${stringResource(R.string.pending_quotes_filter_awaiting)} ($awaitingCount)",
-                                    fontWeight = if (activeFilter == QuoteFilter.AWAITING) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = datePreset == DateRangePreset.CUSTOM,
+                                onClick = { showDatePickerDialog = true },
+                                shape = RoundedCornerShape(50),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.CalendarMonth,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                trailingIcon = if (datePreset == DateRangePreset.CUSTOM) {
+                                    {
+                                        IconButton(
+                                            onClick = {
+                                                datePreset = DateRangePreset.ALL
+                                                customStartUtc = null
+                                                customEndUtc = null
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = stringResource(R.string.pending_quotes_date_clear),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                } else null,
+                                label = {
+                                    Text(
+                                        text = if (datePreset == DateRangePreset.CUSTOM && customRangeLabel != null) {
+                                            customRangeLabel
+                                        } else {
+                                            stringResource(R.string.pending_quotes_date_custom)
+                                        },
+                                        fontWeight = if (datePreset == DateRangePreset.CUSTOM) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quotes_date_custom_chip")
+                            )
+                            FilterChip(
+                                selected = datePreset == DateRangePreset.ALL,
+                                onClick = { datePreset = DateRangePreset.ALL },
+                                shape = RoundedCornerShape(50),
+                                label = {
+                                    Text(
+                                        stringResource(R.string.pending_quotes_date_all),
+                                        fontWeight = if (datePreset == DateRangePreset.ALL) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quotes_date_all_chip")
+                            )
+                            FilterChip(
+                                selected = datePreset == DateRangePreset.LAST_7_DAYS,
+                                onClick = { datePreset = DateRangePreset.LAST_7_DAYS },
+                                shape = RoundedCornerShape(50),
+                                label = {
+                                    Text(
+                                        stringResource(R.string.pending_quotes_date_7d),
+                                        fontWeight = if (datePreset == DateRangePreset.LAST_7_DAYS) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quotes_date_7d_chip")
+                            )
+                            FilterChip(
+                                selected = datePreset == DateRangePreset.LAST_30_DAYS,
+                                onClick = { datePreset = DateRangePreset.LAST_30_DAYS },
+                                shape = RoundedCornerShape(50),
+                                label = {
+                                    Text(
+                                        stringResource(R.string.pending_quotes_date_30d),
+                                        fontWeight = if (datePreset == DateRangePreset.LAST_30_DAYS) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quotes_date_30d_chip")
+                            )
+                            FilterChip(
+                                selected = datePreset == DateRangePreset.THIS_MONTH,
+                                onClick = { datePreset = DateRangePreset.THIS_MONTH },
+                                shape = RoundedCornerShape(50),
+                                label = {
+                                    Text(
+                                        stringResource(R.string.pending_quotes_date_month),
+                                        fontWeight = if (datePreset == DateRangePreset.THIS_MONTH) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quotes_date_month_chip")
+                            )
+                        }
+
+                        // Status Filter Pills Row
+                        Row(
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("quotes_filter_awaiting")
-                        )
-                        FilterChip(
-                            selected = activeFilter == QuoteFilter.APPROVED,
-                            onClick = { activeFilter = QuoteFilter.APPROVED },
-                            shape = RoundedCornerShape(50),
-                            label = {
-                                Text(
-                                    "${stringResource(R.string.pending_quotes_filter_approved)} ($approvedCount)",
-                                    fontWeight = if (activeFilter == QuoteFilter.APPROVED) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("quotes_filter_approved")
-                        )
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = activeFilter == QuoteFilter.ALL,
+                                onClick = { activeFilter = QuoteFilter.ALL },
+                                shape = RoundedCornerShape(50),
+                                label = {
+                                    Text(
+                                        "${stringResource(R.string.pending_quotes_filter_all)} (${quotations.size})",
+                                        fontWeight = if (activeFilter == QuoteFilter.ALL) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quotes_filter_all")
+                            )
+                            FilterChip(
+                                selected = activeFilter == QuoteFilter.AWAITING,
+                                onClick = { activeFilter = QuoteFilter.AWAITING },
+                                shape = RoundedCornerShape(50),
+                                label = {
+                                    Text(
+                                        "${stringResource(R.string.pending_quotes_filter_awaiting)} ($awaitingCount)",
+                                        fontWeight = if (activeFilter == QuoteFilter.AWAITING) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quotes_filter_awaiting")
+                            )
+                            FilterChip(
+                                selected = activeFilter == QuoteFilter.APPROVED,
+                                onClick = { activeFilter = QuoteFilter.APPROVED },
+                                shape = RoundedCornerShape(50),
+                                label = {
+                                    Text(
+                                        "${stringResource(R.string.pending_quotes_filter_approved)} ($approvedCount)",
+                                        fontWeight = if (activeFilter == QuoteFilter.APPROVED) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("quotes_filter_approved")
+                            )
+                        }
                     }
                 }
             }
@@ -448,11 +842,31 @@ fun PendingQuotesScreen(
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(R.string.pending_quotes_empty_filter),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pending_quotes_empty_filter),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        if (hasActiveFilters) {
+                            FilledTonalButton(
+                                onClick = clearAllFilters,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("pending_quotes_clear_filters_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.pending_quotes_clear_filters),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
         } else {
@@ -566,6 +980,61 @@ fun PendingQuotesScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showDatePickerDialog) {
+        val dateRangeState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = customStartUtc,
+            initialSelectedEndDateMillis = customEndUtc
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePickerDialog = false },
+            shape = RoundedCornerShape(28.dp),
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val s = dateRangeState.selectedStartDateMillis
+                        val e = dateRangeState.selectedEndDateMillis
+                        if (s != null) {
+                            customStartUtc = s
+                            customEndUtc = e ?: s
+                            datePreset = DateRangePreset.CUSTOM
+                        }
+                        showDatePickerDialog = false
+                    },
+                    enabled = dateRangeState.selectedStartDateMillis != null,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("quotes_date_picker_apply_btn")
+                ) {
+                    Text(stringResource(R.string.action_apply), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDatePickerDialog = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        ) {
+            DateRangePicker(
+                state = dateRangeState,
+                title = {
+                    Text(
+                        text = stringResource(R.string.pending_quotes_date_picker_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)
+                    )
+                },
+                showModeToggle = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+            )
         }
     }
 }

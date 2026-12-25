@@ -13,7 +13,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.MaterialFinishCatalog
-import com.bilal.woodworks.domain.model.WoodJointType
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
 import java.io.File
@@ -159,7 +159,7 @@ object SnapshotComposer {
 
             val topJoint = design.parts
                 .map { it.jointType }
-                .filter { it != WoodJointType.NONE }
+                .filter { it != JointType.BUTT }
                 .groupingBy { it }
                 .eachCount()
                 .maxByOrNull { it.value }

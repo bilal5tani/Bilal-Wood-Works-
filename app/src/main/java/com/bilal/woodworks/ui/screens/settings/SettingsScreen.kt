@@ -100,7 +100,8 @@ import com.bilal.woodworks.data.local.prefs.AiResponseLanguage
 import com.bilal.woodworks.data.local.prefs.AiResponseStyle
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.model.JoineryConnectMode
-import com.bilal.woodworks.domain.model.JoineryPresetTemplate
+import com.bilal.woodworks.domain.model.JointCatalog
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
@@ -298,14 +299,14 @@ fun SettingsScreen(
     )
     val choolModeLabel = choolModeOptions.first { it.first == settings.joineryConnectMode }.second
 
-    val templateOptions = listOf(
-        JoineryPresetTemplate.AUTO_SMART to stringResource(R.string.vs_tpl_auto_smart),
-        JoineryPresetTemplate.MORTISE_TENON to stringResource(R.string.vs_tpl_mortise_tenon),
-        JoineryPresetTemplate.HALF_LAP to stringResource(R.string.vs_tpl_half_lap),
-        JoineryPresetTemplate.DOVETAIL to stringResource(R.string.vs_tpl_dovetail),
-        JoineryPresetTemplate.DADO_HOUSING to stringResource(R.string.vs_tpl_dado)
-    )
-    val templateLabel = templateOptions.first { it.first == settings.defaultJoineryTemplate }.second
+    val autoJointLabel = stringResource(R.string.joint_picker_auto)
+    val templateOptions = remember(autoJointLabel, settings.isUrdu) {
+        listOf<Pair<JointType?, String>>(null to autoJointLabel) +
+            JointCatalog.allTypes.map { jt ->
+                jt to (if (settings.isUrdu) jt.urduLabel else jt.displayLabel)
+            }
+    }
+    val templateLabel = templateOptions.firstOrNull { it.first == settings.defaultJointType }?.second ?: autoJointLabel
 
     val themeSummary = when (settings.themeMode) {
         ThemeMode.LIGHT -> stringResource(R.string.theme_light)
@@ -986,9 +987,102 @@ fun SettingsScreen(
                                 title = stringResource(R.string.vs_preset_template),
                                 valueText = templateLabel,
                                 onClick = { activePicker = AppSettingsPicker.JOINERY_TEMPLATE },
-                                showDivider = false,
+                                showDivider = true,
                                 testTag = "app_settings_joinery_template_row"
                             )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.joint_tolerance_title),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.joint_tolerance_value, settings.jointContactToleranceMm),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.joint_tolerance_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Slider(
+                                    value = settings.jointContactToleranceMm.coerceIn(0.5f, 15f),
+                                    onValueChange = { raw ->
+                                        val snapped = (raw * 2f).roundToInt() / 2f
+                                        viewModel.setJointContactToleranceMm(snapped)
+                                    },
+                                    valueRange = 0.5f..15f,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("app_settings_joint_tolerance_slider")
+                                )
+                            }
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.show_advanced_joints_title),
+                                subtitle = stringResource(R.string.show_advanced_joints_subtitle),
+                                checked = settings.showAdvancedJoints,
+                                onCheckedChange = { viewModel.setShowAdvancedJoints(it) },
+                                switchTestTag = "show_advanced_joints_switch"
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.my_tools_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = stringResource(R.string.my_tools_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val isUrduTools = settings.isUrdu
+                                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                                androidx.compose.foundation.layout.FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    com.bilal.woodworks.domain.model.WorkshopTool.entries.forEach { tool ->
+                                        val selected = tool in settings.myWorkshopTools
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                val next = if (selected) {
+                                                    (settings.myWorkshopTools - tool).ifEmpty { setOf(tool) }
+                                                } else {
+                                                    settings.myWorkshopTools + tool
+                                                }
+                                                viewModel.setMyWorkshopTools(next)
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = if (isUrduTools) tool.urduLabel else tool.displayLabel,
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("my_tool_chip_${tool.name.lowercase()}")
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1736,8 +1830,8 @@ fun SettingsScreen(
         AppSettingsPicker.JOINERY_TEMPLATE -> PickerBottomSheet(
             title = stringResource(R.string.vs_preset_template),
             options = templateOptions,
-            selected = settings.defaultJoineryTemplate,
-            onSelect = { viewModel.setDefaultJoineryTemplate(it) },
+            selected = settings.defaultJointType,
+            onSelect = { viewModel.setDefaultJointType(it) },
             onDismiss = { activePicker = null }
         )
         AppSettingsPicker.AI_LANGUAGE -> PickerBottomSheet(

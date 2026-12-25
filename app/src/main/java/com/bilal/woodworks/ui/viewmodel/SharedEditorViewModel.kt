@@ -127,12 +127,24 @@ class MainViewModel(
         viewModelScope.launch { settingsStore.setJoineryConnectMode(mode) }
     }
 
-    fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
-        viewModelScope.launch { settingsStore.setDefaultJoineryTemplate(template) }
+    fun setDefaultJointType(jointType: JointType?) {
+        viewModelScope.launch { settingsStore.setDefaultJointType(jointType) }
+    }
+
+    fun setJointContactToleranceMm(toleranceMm: Float) {
+        viewModelScope.launch { settingsStore.setJointContactToleranceMm(toleranceMm) }
     }
 
     fun setShowJointsInViewer(show: Boolean) {
         viewModelScope.launch { settingsStore.setShowJointsInViewer(show) }
+    }
+
+    fun setShowAdvancedJoints(show: Boolean) {
+        viewModelScope.launch { settingsStore.setShowAdvancedJoints(show) }
+    }
+
+    fun setMyWorkshopTools(tools: Set<com.bilal.woodworks.domain.model.WorkshopTool>) {
+        viewModelScope.launch { settingsStore.setMyWorkshopTools(tools) }
     }
 
     fun updateAiSettings(
@@ -358,6 +370,28 @@ class MainViewModel(
         return entity.id
     }
 
+    suspend fun saveDesignAsTemplate(
+        sourceModel: DesignModel,
+        templateTitle: String,
+        category: ProductType,
+        previewImagePath: String? = null
+    ): String {
+        val entity = repository.saveAsTemplate(
+            sourceModel = sourceModel,
+            templateTitle = templateTitle,
+            category = category,
+            previewImagePath = previewImagePath
+        )
+        return entity.id
+    }
+
+    suspend fun cloneTemplateForClient(
+        templateEntity: DesignEntity,
+        orderId: String? = null
+    ): String? {
+        return repository.cloneTemplateToDesign(templateEntity, orderId = orderId)?.id
+    }
+
     suspend fun exportBackup(): String = repository.exportBackupJson()
 
     suspend fun importBackup(json: String): Result<Unit> = repository.importBackupJson(json)
@@ -445,15 +479,21 @@ data class EditorUiState(
     val isSimpleCarpenterMode: Boolean = true,
     val tapeStepMm: Double = 25.4,
     val joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
-    val defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    val defaultJointType: JointType? = null,
+    val jointContactToleranceMm: Float = FrameJoineryEngine.DEFAULT_CONTACT_TOLERANCE_MM.toFloat(),
     val showJointsInViewer: Boolean = false,
+    val showAdvancedJoints: Boolean = false,
+    val myWorkshopTools: Set<com.bilal.woodworks.domain.model.WorkshopTool> = com.bilal.woodworks.domain.model.WorkshopTool.defaultAll,
     val glassmorphismEnabled: Boolean = true,
     val glassOpacity: Float = com.bilal.woodworks.ui.theme.DEFAULT_GLASS_OPACITY,
     val glassBlurRadiusDp: Float = com.bilal.woodworks.ui.theme.DEFAULT_GLASS_BLUR_DP,
     val glassTintPreset: com.bilal.woodworks.ui.theme.GlassTintPreset = com.bilal.woodworks.ui.theme.GlassTintPreset.WARM_CREAM,
     val glassBorderEnabled: Boolean = true,
     val glassShadowEnabled: Boolean = true,
-    val pendingChoolAttachPair: TouchJoinCandidate? = null
+    val pendingChoolAttachPair: TouchJoinCandidate? = null,
+    val previewGhostJoint: FrameChoolJoint? = null,
+    val focusJointRequest: FrameChoolJoint? = null,
+    val showJointListSheet: Boolean = false
 )
 
 class EditorViewModel(
@@ -519,7 +559,8 @@ class EditorViewModel(
                 gizmoRotationSensitivity = st.viewerGizmoRotationSensitivity,
                 gizmoScalingSensitivity = st.viewerGizmoScalingSensitivity,
                 joineryConnectMode = st.joineryConnectMode,
-                defaultJoineryTemplate = st.defaultJoineryTemplate,
+                defaultJointType = st.defaultJointType,
+                jointContactToleranceMm = st.jointContactToleranceMm,
                 showJointsInViewer = st.showJointsInViewer,
                 glassmorphismEnabled = st.glassmorphismEnabled,
                 glassOpacity = st.glassOpacity,
@@ -533,6 +574,39 @@ class EditorViewModel(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsUiState()
         )
+
+    /**
+     * Cached joinery extraction result — recomputed only when design parts/assignments,
+     * connect mode, default joint type, or contact tolerance change (never per recomposition).
+     */
+    val joineryResult: StateFlow<JointExtractionResult> = _state
+        .map { st ->
+            JoineryCacheKey(
+                design = st.design,
+                connectMode = st.joineryConnectMode,
+                defaultJointType = st.defaultJointType,
+                contactToleranceMm = st.jointContactToleranceMm
+            )
+        }
+        .distinctUntilChanged()
+        .map { key ->
+            val d = key.design ?: return@map JointExtractionResult()
+            FrameJoineryEngine.extractJoineryResult(
+                design = d,
+                connectMode = key.connectMode,
+                defaultJointType = key.defaultJointType,
+                contactToleranceMm = key.contactToleranceMm.toDouble()
+            )
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), JointExtractionResult())
+
+    private data class JoineryCacheKey(
+        val design: DesignModel?,
+        val connectMode: JoineryConnectMode,
+        val defaultJointType: JointType?,
+        val contactToleranceMm: Float
+    )
 
     fun latestRevisionId(designId: String): String {
         var cur = designId
@@ -582,8 +656,11 @@ class EditorViewModel(
                         viewerGizmoRotationSensitivity = s.viewerGizmoRotationSensitivity,
                         viewerGizmoScalingSensitivity = s.viewerGizmoScalingSensitivity,
                         joineryConnectMode = s.joineryConnectMode,
-                        defaultJoineryTemplate = s.defaultJoineryTemplate,
+                        defaultJointType = s.defaultJointType,
+                        jointContactToleranceMm = s.jointContactToleranceMm,
                         showJointsInViewer = s.showJointsInViewer,
+                        showAdvancedJoints = s.showAdvancedJoints,
+                        myWorkshopTools = s.myWorkshopTools,
                         glassmorphismEnabled = s.glassmorphismEnabled,
                         glassOpacity = s.glassOpacity,
                         glassBlurRadiusDp = s.glassBlurRadiusDp,
@@ -783,6 +860,74 @@ class EditorViewModel(
         )
     }
 
+    /** Read-only preview of cost & sheet count impact for AR Fit Check using the real SmartResizeEngine. */
+    data class ResizePreviewImpact(
+        val currentTotal: Double,
+        val newTotal: Double,
+        val costDelta: Double,
+        val currentSheets: Int,
+        val newSheets: Int,
+        val sheetDelta: Int,
+        val isBlocked: Boolean,
+        val blockedReason: ResizeBlockedReason? = null
+    )
+
+    fun previewResizeImpact(
+        widthMm: Double,
+        heightMm: Double,
+        depthMm: Double
+    ): ResizePreviewImpact? {
+        val st = _state.value
+        val current = st.design ?: return null
+        val thicknessMm = current.parts.firstOrNull { it.materialCategory == MaterialCategory.SHEET }?.thicknessMm
+            ?: current.parts.firstOrNull()?.thicknessMm
+            ?: 18.0
+        val currentTotal = st.costBreakdown?.finalTotal ?: 0.0
+        val currentSheets = st.cuttingResult.groups.sumOf { it.totalSheets }
+
+        val outcome = SmartResizeEngine.resizeOverallDimensions(
+            current, widthMm, heightMm, depthMm, thicknessMm, shopRules.value
+        )
+        return when (outcome) {
+            is ResizeOutcome.Success -> {
+                val (newCutting, newCost) = computeAll(outcome.updatedDesign, ratesMap.value, shopRules.value)
+                val newSheets = newCutting.groups.sumOf { it.totalSheets }
+                ResizePreviewImpact(
+                    currentTotal = currentTotal,
+                    newTotal = newCost.finalTotal,
+                    costDelta = newCost.finalTotal - currentTotal,
+                    currentSheets = currentSheets,
+                    newSheets = newSheets,
+                    sheetDelta = newSheets - currentSheets,
+                    isBlocked = false
+                )
+            }
+            is ResizeOutcome.Blocked -> ResizePreviewImpact(
+                currentTotal = currentTotal,
+                newTotal = currentTotal,
+                costDelta = 0.0,
+                currentSheets = currentSheets,
+                newSheets = currentSheets,
+                sheetDelta = 0,
+                isBlocked = true,
+                blockedReason = outcome.reason
+            )
+        }
+    }
+
+    /** Applies AR-suggested dimensions via the existing SmartResizeEngine. Returns true if applied. */
+    fun applyArSuggestedResize(widthMm: Double, heightMm: Double, depthMm: Double): Boolean {
+        val current = _state.value.design ?: return false
+        val thicknessMm = current.parts.firstOrNull { it.materialCategory == MaterialCategory.SHEET }?.thicknessMm
+            ?: current.parts.firstOrNull()?.thicknessMm
+            ?: 18.0
+        val outcome = SmartResizeEngine.resizeOverallDimensions(
+            current, widthMm, heightMm, depthMm, thicknessMm, shopRules.value
+        )
+        handleOutcome(outcome)
+        return outcome is ResizeOutcome.Success
+    }
+
     fun selectCompartment(compId: String) {
         _state.update { it.copy(selectedCompartmentId = compId, blockedReason = null) }
     }
@@ -852,6 +997,7 @@ class EditorViewModel(
 
     fun updateTableConfig(
         topShape: TableTopShape? = null,
+        cornerRadiusMm: Double? = null,
         legStyle: TableLegStyle? = null,
         legCount: Int? = null,
         legSectionMm: Double? = null,
@@ -861,9 +1007,167 @@ class EditorViewModel(
         val current = _state.value.design ?: return
         handleOutcome(
             SmartResizeEngine.updateTableConfig(
-                current, topShape, legStyle, legCount, legSectionMm, drawersCount, hasLowerShelf, shopRules.value
+                current, topShape, cornerRadiusMm, legStyle, legCount, legSectionMm, drawersCount, hasLowerShelf, shopRules.value
             )
         )
+    }
+
+    /**
+     * Applies plank shape & corner radius to either a parametric [ProductSpec.TableSpec] or
+     * any individual plank (e.g. a custom Scratch Studio table top / desk slab / shelf).
+     */
+    fun applySimpleTopShape(
+        shape: TableTopShape,
+        cornerRadiusMm: Double,
+        targetPartId: String? = null
+    ) {
+        val current = _state.value.design ?: return
+        if (current.spec is ProductSpec.TableSpec) {
+            updateTableConfig(topShape = shape, cornerRadiusMm = cornerRadiusMm)
+            return
+        }
+        val resolvedId = targetPartId ?: findPrimaryTopPlankId(current) ?: return
+        val maxR = current.parts.firstOrNull { it.id == resolvedId }
+            ?.let { (minOf(it.lengthMm, it.widthMm) / 2.0).coerceAtLeast(10.0) }
+            ?: 200.0
+        val clampedR = if (shape == TableTopShape.RECTANGLE) 0.0 else cornerRadiusMm.coerceIn(0.0, maxR)
+        val updatedParts = current.parts.map { p ->
+            if (p.id == resolvedId) p.copy(shapeProfile = shape, cornerRadiusMm = clampedR) else p
+        }
+        val updatedSpec = if (current.spec is ProductSpec.CustomSpec) {
+            current.spec.copy(customParts = updatedParts)
+        } else {
+            current.spec
+        }
+        applyMutation(current.copy(spec = updatedSpec, parts = updatedParts))
+    }
+
+    /** Finds the best candidate "top plank" in any design (TABLE_TOP, COUNTERTOP, or widest high horizontal board). */
+    fun findPrimaryTopPlankId(design: DesignModel? = _state.value.design): String? {
+        if (design == null || design.parts.isEmpty()) return null
+        design.parts.firstOrNull { it.role == PartRole.TABLE_TOP || it.role == PartRole.COUNTERTOP }
+            ?.let { return it.id }
+        return design.parts
+            .filter { it.role == PartRole.TOP || it.role == PartRole.SHELF || it.role == PartRole.CUSTOM || it.role == PartRole.SEAT }
+            .maxByOrNull { it.lengthMm * it.widthMm + it.positionMm.y * 50.0 }
+            ?.id
+            ?: design.parts.maxByOrNull { it.positionMm.y }?.id
+    }
+
+    /**
+     * Quick client edit for custom Scratch Studio designs: inserts a horizontal shelf plank
+     * centered inside the requested bay (or full interior width).
+     */
+    fun addQuickShelfToCustom(centerXMm: Double = 0.0, bayWidthMm: Double? = null, yMm: Double? = null) {
+        val current = _state.value.design ?: return
+        val t = current.spec.primaryThicknessMm.coerceIn(12.0, 40.0)
+        val w = (bayWidthMm ?: (current.spec.overallWidthMm - 2.0 * t)).coerceAtLeast(180.0)
+        val d = (current.spec.overallDepthMm - 24.0).coerceAtLeast(160.0)
+        val targetY = yMm ?: (current.spec.overallHeightMm * 0.5)
+        val newShelf = WoodPart(
+            id = "shelf_${UUID.randomUUID().toString().take(8)}",
+            name = "Shelf Board",
+            groupId = "quick_shelves",
+            role = PartRole.SHELF,
+            lengthMm = w,
+            widthMm = d,
+            thicknessMm = t,
+            positionMm = Vector3Mm(centerXMm, targetY, 0.0),
+            rotationDeg = RotationDeg(rx = 90.0),
+            materialId = current.spec.primaryMaterialId,
+            materialCategory = MaterialCategory.SHEET,
+            edgeBanding = EdgeBandingSpec(top = true)
+        )
+        val updatedParts = current.parts + newShelf
+        val updatedSpec = if (current.spec is ProductSpec.CustomSpec) {
+            current.spec.copy(customParts = updatedParts)
+        } else {
+            return
+        }
+        applyMutation(current.copy(spec = updatedSpec, parts = updatedParts))
+    }
+
+    /**
+     * Quick client edit for custom Scratch Studio designs: inserts a clean drawer front + box
+     * centered inside the requested bay.
+     */
+    fun addQuickDrawerToCustom(centerXMm: Double = 0.0, bayWidthMm: Double? = null, yMm: Double? = null) {
+        val current = _state.value.design ?: return
+        if (current.spec !is ProductSpec.CustomSpec) return
+        val t = current.spec.primaryThicknessMm.coerceIn(12.0, 25.0)
+        val frontW = (bayWidthMm ?: (current.spec.overallWidthMm - 2.0 * t - 6.0)).coerceAtLeast(180.0)
+        val drawerH = 180.0
+        val depth = (current.spec.overallDepthMm - 50.0).coerceAtLeast(180.0)
+        val existingDrawers = current.parts.count { it.role == PartRole.DRAWER_FRONT }
+        val targetY = yMm ?: (220.0 + existingDrawers * (drawerH + 16.0)).coerceAtMost(current.spec.overallHeightMm - drawerH)
+        val frontZ = current.spec.overallDepthMm * 0.5 - t * 0.5
+        val gid = "drawer_${UUID.randomUUID().toString().take(6)}"
+        val front = WoodPart(
+            id = "${gid}_front",
+            name = "Drawer Front ${existingDrawers + 1}",
+            groupId = gid,
+            role = PartRole.DRAWER_FRONT,
+            lengthMm = frontW,
+            widthMm = drawerH,
+            thicknessMm = t,
+            positionMm = Vector3Mm(centerXMm, targetY, frontZ),
+            materialId = current.spec.primaryMaterialId,
+            materialCategory = MaterialCategory.SHEET,
+            edgeBanding = EdgeBandingSpec(top = true, bottom = true, left = true, right = true)
+        )
+        val boxBack = WoodPart(
+            id = "${gid}_back",
+            name = "Drawer Box",
+            groupId = gid,
+            role = PartRole.DRAWER_BACK,
+            lengthMm = (frontW - 26.0).coerceAtLeast(140.0),
+            widthMm = (drawerH - 34.0).coerceAtLeast(100.0),
+            thicknessMm = depth,
+            positionMm = Vector3Mm(centerXMm, targetY - 6.0, frontZ - depth * 0.5 - t * 0.5),
+            materialId = current.spec.primaryMaterialId,
+            materialCategory = MaterialCategory.SHEET
+        )
+        val updatedParts = current.parts + front + boxBack
+        val updatedSpec = current.spec.copy(customParts = updatedParts)
+        applyMutation(current.copy(spec = updatedSpec, parts = updatedParts))
+    }
+
+    /** Quick client edit for custom Scratch Studio designs: adds a vertical partition divider. */
+    fun addQuickDividerToCustom(centerXMm: Double = 0.0) {
+        val current = _state.value.design ?: return
+        if (current.spec !is ProductSpec.CustomSpec) return
+        val t = current.spec.primaryThicknessMm.coerceIn(12.0, 32.0)
+        val h = (current.spec.overallHeightMm - 2.0 * t).coerceAtLeast(300.0)
+        val d = (current.spec.overallDepthMm - 20.0).coerceAtLeast(160.0)
+        val divider = WoodPart(
+            id = "div_${UUID.randomUUID().toString().take(8)}",
+            name = "Divider",
+            groupId = "quick_dividers",
+            role = PartRole.PARTITION,
+            lengthMm = h,
+            widthMm = d,
+            thicknessMm = t,
+            positionMm = Vector3Mm(centerXMm, current.spec.overallHeightMm * 0.5, 0.0),
+            rotationDeg = RotationDeg(ry = 90.0, rz = 90.0),
+            materialId = current.spec.primaryMaterialId,
+            materialCategory = MaterialCategory.SHEET,
+            edgeBanding = EdgeBandingSpec(left = true)
+        )
+        val updatedParts = current.parts + divider
+        applyMutation(current.copy(spec = current.spec.copy(customParts = updatedParts), parts = updatedParts))
+    }
+
+    /** Slides a vertical divider smoothly in X inside a custom design (pan/drag resize). */
+    fun shiftCustomDividerX(partId: String, newCenterXMm: Double) {
+        val current = _state.value.design ?: return
+        if (current.spec !is ProductSpec.CustomSpec) return
+        val minBound = -current.spec.overallWidthMm * 0.5 + 180.0
+        val maxBound = current.spec.overallWidthMm * 0.5 - 180.0
+        val clampedX = newCenterXMm.coerceIn(minBound, maxBound)
+        val updatedParts = current.parts.map { p ->
+            if (p.id == partId) p.copy(positionMm = p.positionMm.copy(x = clampedX)) else p
+        }
+        applyMutation(current.copy(spec = current.spec.copy(customParts = updatedParts), parts = updatedParts))
     }
 
     // --- Phase 2 Kitchen Cabinet ---
@@ -1020,7 +1324,7 @@ class EditorViewModel(
         thicknessMm: Double? = null,
         edgeBanding: EdgeBandingSpec? = null,
         grainDirection: GrainDirection? = null,
-        jointType: WoodJointType? = null,
+        jointType: JointType? = null,
         customColorHex: Long? = null,
         clearCustomColor: Boolean = false,
         surfaceFinishId: String? = null,
@@ -1120,7 +1424,7 @@ class EditorViewModel(
         applyMutation(synced)
     }
 
-    fun setSelectionJointType(jointType: WoodJointType) {
+    fun setSelectionJointType(jointType: JointType) {
         val current = _state.value.design ?: return
         val activeIds = effectiveSelectedIds(_state.value)
         if (activeIds.isEmpty()) return
@@ -1147,7 +1451,7 @@ class EditorViewModel(
      */
     fun applyAiSuggestions(
         recommendedFinishId: String?,
-        jointSuggestions: Map<String, WoodJointType>
+        jointSuggestions: Map<String, JointType>
     ): Boolean {
         val current = _state.value.design ?: return false
         var working = current
@@ -1783,14 +2087,61 @@ class EditorViewModel(
         viewModelScope.launch { repository.setJoineryConnectMode(mode) }
     }
 
-    fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
-        _state.update { it.copy(defaultJoineryTemplate = template) }
-        viewModelScope.launch { repository.setDefaultJoineryTemplate(template) }
+    fun setDefaultJointType(jointType: JointType?) {
+        _state.update { it.copy(defaultJointType = jointType) }
+        viewModelScope.launch { repository.setDefaultJointType(jointType) }
+    }
+
+    fun setJointContactToleranceMm(toleranceMm: Float) {
+        val clamped = toleranceMm.coerceIn(0.5f, 15.0f)
+        _state.update { it.copy(jointContactToleranceMm = clamped) }
+        viewModelScope.launch { repository.setJointContactToleranceMm(clamped) }
+        val current = _state.value.design ?: return
+        recalculate(current, ratesMap.value, shopRules.value, delta = 0.0)
     }
 
     fun setShowJointsInViewer(show: Boolean) {
         _state.update { it.copy(showJointsInViewer = show) }
         viewModelScope.launch { repository.setShowJointsInViewer(show) }
+    }
+
+    fun setShowAdvancedJoints(show: Boolean) {
+        _state.update { it.copy(showAdvancedJoints = show) }
+        viewModelScope.launch { repository.setShowAdvancedJoints(show) }
+    }
+
+    fun setMyWorkshopTools(tools: Set<com.bilal.woodworks.domain.model.WorkshopTool>) {
+        val safe = tools.ifEmpty { setOf(com.bilal.woodworks.domain.model.WorkshopTool.HAND_TOOLS) }
+        _state.update { it.copy(myWorkshopTools = safe) }
+        viewModelScope.launch { repository.setMyWorkshopTools(safe) }
+    }
+
+    fun setPreviewGhostJoint(joint: FrameChoolJoint?) {
+        _state.update { it.copy(previewGhostJoint = joint) }
+    }
+
+    fun clearPreviewGhostJoint() {
+        _state.update { it.copy(previewGhostJoint = null) }
+    }
+
+    fun setShowJointListSheet(show: Boolean) {
+        _state.update { it.copy(showJointListSheet = show) }
+    }
+
+    fun requestFocusJoint(joint: FrameChoolJoint) {
+        _state.update {
+            it.copy(
+                selectedPartId = joint.tenonPartId,
+                selectedPartIds = setOf(joint.tenonPartId, joint.mortisePartId),
+                showJointsInViewer = true,
+                focusJointRequest = joint,
+                showJointListSheet = false
+            )
+        }
+    }
+
+    fun consumeFocusJointRequest() {
+        _state.update { it.copy(focusJointRequest = null) }
     }
 
     fun setGlassmorphismEnabled(enabled: Boolean) {
@@ -1833,10 +2184,11 @@ class EditorViewModel(
         tenonPartId: String,
         mortisePartId: String,
         mode: ChoolJointOverrideMode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
-        template: JoineryPresetTemplate = _state.value.defaultJoineryTemplate,
+        jointType: JointType? = _state.value.defaultJointType,
         customTenonDepthMm: Double? = null,
         customTenonWidthMm: Double? = null,
-        customTenonThicknessMm: Double? = null
+        customTenonThicknessMm: Double? = null,
+        selectionReason: String? = null
     ) {
         val current = _state.value.design ?: return
         if (tenonPartId == mortisePartId) return
@@ -1844,21 +2196,33 @@ class EditorViewModel(
         val filtered = current.choolJointAssignments.filterNot {
             FrameJoineryEngine.canonicalPairKey(it.tenonPartId, it.mortisePartId) == canonKey
         }
+        val effectiveType = if (mode == ChoolJointOverrideMode.PLAIN_BUTT) JointType.BUTT else jointType
         val entry = ChoolJointAssignment(
             id = "assign_$canonKey",
             tenonPartId = tenonPartId,
             mortisePartId = mortisePartId,
             mode = mode,
-            template = template,
+            jointType = effectiveType,
+            template = null,
             customTenonDepthMm = if (mode == ChoolJointOverrideMode.CHOOL_AND_HOLE) customTenonDepthMm else null,
             customTenonWidthMm = if (mode == ChoolJointOverrideMode.CHOOL_AND_HOLE) customTenonWidthMm else null,
-            customTenonThicknessMm = if (mode == ChoolJointOverrideMode.CHOOL_AND_HOLE) customTenonThicknessMm else null
+            customTenonThicknessMm = if (mode == ChoolJointOverrideMode.CHOOL_AND_HOLE) customTenonThicknessMm else null,
+            selectionReason = selectionReason
         )
+        // Keep WoodPart.jointType synced as single source of truth when a specific type is chosen
+        val syncedParts = if (effectiveType != null && effectiveType.isSpecified) {
+            current.parts.map { p -> if (p.id == tenonPartId) p.copy(jointType = effectiveType) else p }
+        } else {
+            current.parts
+        }
         val rebuilt = DesignTemplateGenerator.rebuildDesign(
-            current.copy(choolJointAssignments = filtered + entry)
+            current.copy(
+                parts = syncedParts,
+                choolJointAssignments = filtered + entry
+            )
         )
         applyMutation(rebuilt)
-        _state.update { it.copy(pendingChoolAttachPair = null) }
+        _state.update { it.copy(pendingChoolAttachPair = null, previewGhostJoint = null) }
     }
 
     fun swapChoolJoint(tenonPartId: String, mortisePartId: String) {
@@ -1871,20 +2235,25 @@ class EditorViewModel(
             tenonPartId = mortisePartId,
             mortisePartId = tenonPartId,
             mode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
-            template = existing?.template ?: _state.value.defaultJoineryTemplate,
+            jointType = existing?.resolvedJointType ?: _state.value.defaultJointType,
             customTenonDepthMm = existing?.customTenonDepthMm,
             customTenonWidthMm = existing?.customTenonWidthMm,
-            customTenonThicknessMm = existing?.customTenonThicknessMm
+            customTenonThicknessMm = existing?.customTenonThicknessMm,
+            selectionReason = "Swapped Chool/Saal manually"
         )
     }
 
     fun autoConnectAllTouchingChools() {
         val current = _state.value.design ?: return
-        val activeTemplate = _state.value.defaultJoineryTemplate
+        val activeType = _state.value.defaultJointType
+        val tol = _state.value.jointContactToleranceMm.toDouble()
         val existingByPair = current.choolJointAssignments.associateBy {
             FrameJoineryEngine.canonicalPairKey(it.tenonPartId, it.mortisePartId)
         }.toMutableMap()
-        val candidates = FrameJoineryEngine.findAttachedJoinCandidates(current)
+        val candidates = FrameJoineryEngine.findAttachedJoinCandidates(
+            design = current,
+            contactToleranceMm = tol
+        )
         candidates.forEach { c ->
             val key = FrameJoineryEngine.canonicalPairKey(c.partA.id, c.partB.id)
             val prev = existingByPair[key]
@@ -1894,21 +2263,22 @@ class EditorViewModel(
                     tenonPartId = c.suggestedTenonPartId,
                     mortisePartId = c.suggestedMortisePartId,
                     mode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
-                    template = activeTemplate
+                    jointType = activeType ?: c.suggestedJointType,
+                    selectionReason = c.selectionReason
                 )
-            } else if (prev.mode != ChoolJointOverrideMode.PLAIN_BUTT) {
-                existingByPair[key] = prev.copy(template = activeTemplate)
+            } else if (prev.mode != ChoolJointOverrideMode.PLAIN_BUTT && activeType != null) {
+                existingByPair[key] = prev.copy(jointType = activeType, template = null)
             }
         }
         val rebuilt = DesignTemplateGenerator.rebuildDesign(
             current.copy(choolJointAssignments = existingByPair.values.toList())
         )
         applyMutation(rebuilt)
-        _state.update { it.copy(pendingChoolAttachPair = null) }
+        _state.update { it.copy(pendingChoolAttachPair = null, previewGhostJoint = null) }
     }
 
     fun dismissPendingChoolAttach() {
-        _state.update { it.copy(pendingChoolAttachPair = null) }
+        _state.update { it.copy(pendingChoolAttachPair = null, previewGhostJoint = null) }
     }
 
     fun openChoolAttachPromptForCandidate(candidate: TouchJoinCandidate) {
@@ -1932,7 +2302,9 @@ class EditorViewModel(
             suggestedMortisePartId = joint.mortisePartId,
             existingAssignment = existing,
             contactAxis = joint.cutAxis,
-            involvesSolidWood = involvesSolidWood
+            involvesSolidWood = involvesSolidWood,
+            selectionReason = joint.selectionReason,
+            suggestedJointType = joint.jointType
         )
         _state.update {
             it.copy(
@@ -1945,9 +2317,11 @@ class EditorViewModel(
 
     private fun maybePromptAttachChool(updatedDesign: DesignModel, focusPartId: String) {
         if (_state.value.joineryConnectMode != JoineryConnectMode.MANUAL) return
-        if (updatedDesign.spec !is ProductSpec.CustomSpec) return
-        val unassigned = FrameJoineryEngine.findAttachedJoinCandidates(updatedDesign, focusPartId)
-            .filter { it.existingAssignment == null }
+        val unassigned = FrameJoineryEngine.findAttachedJoinCandidates(
+            design = updatedDesign,
+            focusPartId = focusPartId,
+            contactToleranceMm = _state.value.jointContactToleranceMm.toDouble()
+        ).filter { it.existingAssignment == null }
         val next = unassigned.firstOrNull { it.involvesSolidWood } ?: unassigned.firstOrNull()
         if (next != null) {
             _state.update { it.copy(pendingChoolAttachPair = next) }
@@ -2906,7 +3280,8 @@ class EditorViewModel(
             allowAutoRotateAll = design.autoRotateCutting,
             solidWoodStockLengthFt = solidWoodStockLengthFt,
             lockedGrainPartIds = design.partGrainOverrides.keys,
-            choolJointAssignments = design.choolJointAssignments
+            choolJointAssignments = design.choolJointAssignments,
+            contactToleranceMm = _state.value.jointContactToleranceMm.toDouble()
         )
         val cost = CostCalculator.calculate(design, rates, cutting)
         return cutting to cost

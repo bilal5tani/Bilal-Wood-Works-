@@ -88,7 +88,8 @@ fun ScratchStudioScreen(
     onBack: () -> Unit,
     onOpenMaterialCost: () -> Unit,
     onOpenCuttingLayout: () -> Unit,
-    onOpenQuotation: () -> Unit
+    onOpenQuotation: () -> Unit,
+    onSaveAsTemplate: (templateName: String, category: com.bilal.woodworks.domain.model.ProductType) -> Unit = { _, _ -> }
 ) {
     val design = uiState.design
     val context = LocalContext.current
@@ -115,6 +116,7 @@ fun ScratchStudioScreen(
         if (!settings.aiAssistEnabled) showAiAssistPanel = false
     }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showSaveTemplateDialog by remember { mutableStateOf(false) }
     var showMaterialLibraryDrawer by remember { mutableStateOf(false) }
     var showHardwareDrawer by remember { mutableStateOf(false) }
     var isAdditiveMarquee by remember { mutableStateOf(false) }
@@ -123,6 +125,7 @@ fun ScratchStudioScreen(
 
     val snapshotSavedMsg = stringResource(R.string.snapshot_saved)
     val tapeCopiedMsg = stringResource(R.string.tape_measure_copied)
+    val templateSavedMsg = stringResource(R.string.save_template_success)
 
     BackHandler(enabled = isFullScreen || showToolModifierSheet || showWoodCreateSheet || showWoodTexturePanel || showLightingPanel || showAiAssistPanel || showAssemblyGuide) {
         when {
@@ -246,6 +249,17 @@ fun ScratchStudioScreen(
                             containerColor = LocalGlassStyle.current.dropdownColor
                         ) {
                             DropdownMenuItem(
+                                text = { Text(stringResource(R.string.save_template_menu_item)) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.BookmarkAdd, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showSaveTemplateDialog = true
+                                },
+                                modifier = Modifier.testTag("studio_menu_save_template_item")
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.cutting_layout_btn)) },
                                 leadingIcon = {
                                     Icon(Icons.Default.ContentCut, contentDescription = null)
@@ -268,6 +282,18 @@ fun ScratchStudioScreen(
                                 modifier = Modifier.testTag("studio_menu_quotation_item")
                             )
                         }
+                    }
+                    if (showSaveTemplateDialog && design != null) {
+                        SaveAsTemplateDialog(
+                            initialTitle = design.title,
+                            initialCategory = design.templateCategory ?: com.bilal.woodworks.domain.model.ProductType.ALMARI,
+                            onDismiss = { showSaveTemplateDialog = false },
+                            onConfirmSave = { templateName, category ->
+                                showSaveTemplateDialog = false
+                                onSaveAsTemplate(templateName, category)
+                                scope.launch { snackbarHostState.showSnackbar(templateSavedMsg) }
+                            }
+                        )
                     }
                 }
             }
@@ -421,7 +447,9 @@ fun ScratchStudioScreen(
                         gizmoRotationSensitivity = uiState.viewerGizmoRotationSensitivity,
                         gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
                         joineryConnectMode = uiState.joineryConnectMode,
-                        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        defaultJointType = uiState.defaultJointType,
+                        jointContactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
+                        previewGhostJoint = uiState.previewGhostJoint,
                         showJointsInViewer = uiState.showJointsInViewer,
                         onJointClick = { joint -> viewModel.openChoolSetupForJoint(joint) },
                         liveReadoutBottomOffset = effectiveReadoutBottomOffset,
@@ -1295,7 +1323,8 @@ fun ScratchStudioScreen(
             onSetSnapGridMm = { viewModel.updateFreeSnapConfig(snapGridMm = it) },
             onResetView = { viewModel.requestResetCameraView() },
             onSetJoineryConnectMode = { viewModel.setJoineryConnectMode(it) },
-            onSetDefaultJoineryTemplate = { viewModel.setDefaultJoineryTemplate(it) },
+            onSetDefaultJointType = { viewModel.setDefaultJointType(it) },
+            onSetJointContactToleranceMm = { viewModel.setJointContactToleranceMm(it) },
             onSetShowJointsInViewer = { viewModel.setShowJointsInViewer(it) },
             onSetGlassmorphismEnabled = { viewModel.setGlassmorphismEnabled(it) },
             onSetGlassOpacity = { viewModel.setGlassOpacity(it) },
@@ -1311,14 +1340,15 @@ fun ScratchStudioScreen(
     uiState.pendingChoolAttachPair?.let { candidate ->
         ChoolJoinAssignmentDialog(
             candidate = candidate,
-            defaultTemplate = uiState.defaultJoineryTemplate,
+            defaultJointType = uiState.defaultJointType,
             activeUnit = uiState.activeUnit,
-            onAssignTenonMortise = { tenonId, mortiseId, template, depthMm, widthMm, thkMm ->
+            contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
+            onAssignTenonMortise = { tenonId, mortiseId, jointType, depthMm, widthMm, thkMm ->
                 viewModel.assignChoolJoint(
                     tenonPartId = tenonId,
                     mortisePartId = mortiseId,
                     mode = ChoolJointOverrideMode.CHOOL_AND_HOLE,
-                    template = template,
+                    jointType = jointType,
                     customTenonDepthMm = depthMm,
                     customTenonWidthMm = widthMm,
                     customTenonThicknessMm = thkMm

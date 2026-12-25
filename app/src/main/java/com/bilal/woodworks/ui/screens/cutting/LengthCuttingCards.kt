@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.calc.LengthOptimizationGroup
 import com.bilal.woodworks.domain.calc.PackedLengthStock
-import com.bilal.woodworks.domain.model.WoodJointType
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.ui.components.supportsWoodJointType
 import com.bilal.woodworks.ui.components.woodJointLabel
@@ -50,7 +50,7 @@ internal fun LengthGroupCuttingCard(
     highlightedKey: String?,
     onHighlight: (String) -> Unit,
     onToggleCutChecked: (String) -> Unit,
-    onUpdatePartJoint: (String, WoodJointType) -> Unit = { _, _ -> }
+    onUpdatePartJoint: (String, JointType) -> Unit = { _, _ -> }
 ) {
     val secWStr = UnitConverter.format(group.sectionWidthMm, uiState.activeUnit)
     val secTStr = UnitConverter.format(group.sectionThicknessMm, uiState.activeUnit)
@@ -125,7 +125,7 @@ private fun LengthBarDiagramCard(
     highlightedKey: String?,
     onHighlight: (String) -> Unit,
     onToggleCutChecked: (String) -> Unit,
-    onUpdatePartJoint: (String, WoodJointType) -> Unit
+    onUpdatePartJoint: (String, JointType) -> Unit
 ) {
     val barBg = MaterialTheme.colorScheme.surfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary

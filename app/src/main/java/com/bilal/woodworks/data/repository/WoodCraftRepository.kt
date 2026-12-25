@@ -11,7 +11,8 @@ import com.bilal.woodworks.domain.calc.GizmoToolMode
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.JoineryConnectMode
-import com.bilal.woodworks.domain.model.JoineryPresetTemplate
+import com.bilal.woodworks.domain.model.JointType
+import com.bilal.woodworks.domain.model.ProductType
 import com.bilal.woodworks.domain.model.ShopRule
 import com.bilal.woodworks.domain.units.UnitSystem
 import kotlinx.coroutines.flow.Flow
@@ -79,12 +80,24 @@ class WoodCraftRepository(
         settingsStore.setJoineryConnectMode(mode)
     }
 
-    suspend fun setDefaultJoineryTemplate(template: JoineryPresetTemplate) {
-        settingsStore.setDefaultJoineryTemplate(template)
+    suspend fun setDefaultJointType(jointType: JointType?) {
+        settingsStore.setDefaultJointType(jointType)
+    }
+
+    suspend fun setJointContactToleranceMm(toleranceMm: Float) {
+        settingsStore.setJointContactToleranceMm(toleranceMm)
     }
 
     suspend fun setShowJointsInViewer(show: Boolean) {
         settingsStore.setShowJointsInViewer(show)
+    }
+
+    suspend fun setShowAdvancedJoints(show: Boolean) {
+        settingsStore.setShowAdvancedJoints(show)
+    }
+
+    suspend fun setMyWorkshopTools(tools: Set<com.bilal.woodworks.domain.model.WorkshopTool>) {
+        settingsStore.setMyWorkshopTools(tools)
     }
 
     suspend fun setGlassmorphismEnabled(enabled: Boolean) {
@@ -228,7 +241,7 @@ class WoodCraftRepository(
     suspend fun getClientEntity(id: String): ClientEntity? = db.clientDao().getById(id)
 
     fun decodeDesignModel(json: String): DesignModel? =
-        runCatching { AppJson.decodeFromString<DesignModel>(json) }.getOrNull()
+        runCatching { AppJson.decodeFromString<DesignModel>(json).migrateLegacyJoinery() }.getOrNull()
 
     fun encodeDesignModel(model: DesignModel): String = AppJson.encodeToString(model)
 
@@ -299,6 +312,61 @@ class WoodCraftRepository(
         val copyId = UUID.randomUUID().toString()
         val copyModel = sourceModel.copy(id = copyId, title = copyTitle)
         return saveNewDesign(copyModel, orderId, previewImagePath)
+    }
+
+    /**
+     * Saves any Scratch Studio / custom design as a reusable product-category template.
+     * Persists in the existing `designs` table without touching the working project.
+     */
+    suspend fun saveAsTemplate(
+        sourceModel: DesignModel,
+        templateTitle: String,
+        category: ProductType,
+        previewImagePath: String? = null
+    ): DesignEntity {
+        val templateId = UUID.randomUUID().toString()
+        val cleanTitle = templateTitle.trim().ifBlank { sourceModel.title }
+        val templateModel = sourceModel.copy(
+            id = templateId,
+            title = cleanTitle,
+            isSavedTemplate = true,
+            templateCategory = category
+        )
+        val entity = DesignEntity(
+            id = templateId,
+            orderId = null,
+            name = cleanTitle,
+            productType = category,
+            designJson = encodeDesignModel(templateModel),
+            previewImagePath = previewImagePath,
+            revisionNumber = 1,
+            hasSavedQuotation = false,
+            updatedAt = System.currentTimeMillis()
+        )
+        db.designDao().upsert(entity)
+        return entity
+    }
+
+    /** Clones a saved reusable template into a fresh client working design (keeps template untouched). */
+    suspend fun cloneTemplateToDesign(
+        templateEntity: DesignEntity,
+        newTitle: String? = null,
+        orderId: String? = null
+    ): DesignEntity? {
+        val decoded = decodeDesignModel(templateEntity.designJson) ?: return null
+        val copyId = UUID.randomUUID().toString()
+        val finalTitle = newTitle?.trim()?.takeIf { it.isNotEmpty() } ?: decoded.title
+        val copyModel = decoded.copy(
+            id = copyId,
+            title = finalTitle,
+            isSavedTemplate = false,
+            templateCategory = null
+        )
+        return saveNewDesign(
+            model = copyModel,
+            orderId = orderId,
+            previewImagePath = templateEntity.previewImagePath
+        )
     }
 
     suspend fun updatePreviewImage(designId: String, path: String) {

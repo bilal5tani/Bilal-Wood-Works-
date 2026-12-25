@@ -2,7 +2,7 @@ package com.bilal.woodworks.domain.calc
 
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.PartRole
-import com.bilal.woodworks.domain.model.WoodJointType
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.WoodPart
 
 enum class AssemblyStage(
@@ -122,7 +122,7 @@ object AssemblyGuideEngine {
 
     private fun summarizeJoints(parts: List<WoodPart>): String {
         val counts = parts
-            .filter { it.jointType != WoodJointType.NONE }
+            .filter { it.jointType != JointType.BUTT }
             .groupingBy { it.jointType }
             .eachCount()
         if (counts.isEmpty()) return ""

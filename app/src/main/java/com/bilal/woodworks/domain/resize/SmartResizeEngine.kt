@@ -470,6 +470,7 @@ object SmartResizeEngine {
     fun updateTableConfig(
         design: DesignModel,
         topShape: TableTopShape? = null,
+        cornerRadiusMm: Double? = null,
         legStyle: TableLegStyle? = null,
         legCount: Int? = null,
         legSectionMm: Double? = null,
@@ -479,8 +480,10 @@ object SmartResizeEngine {
     ): ResizeOutcome {
         val spec = design.spec as? ProductSpec.TableSpec
             ?: return ResizeOutcome.Blocked(ResizeBlockedReason.InvalidDimension)
+        val maxRadius = (minOf(spec.overallWidthMm, spec.overallDepthMm) / 2.0).coerceAtLeast(10.0)
         val updated = spec.copy(
             topShape = topShape ?: spec.topShape,
+            cornerRadiusMm = (cornerRadiusMm ?: spec.cornerRadiusMm).coerceIn(0.0, maxRadius),
             legStyle = legStyle ?: spec.legStyle,
             legCount = legCount ?: spec.legCount,
             legSectionMm = (legSectionMm ?: spec.legSectionMm).coerceIn(35.0, 150.0),
@@ -498,7 +501,7 @@ object SmartResizeEngine {
         thicknessMm: Double? = null,
         edgeBanding: EdgeBandingSpec? = null,
         grainDirection: GrainDirection? = null,
-        jointType: WoodJointType? = null,
+        jointType: JointType? = null,
         customColorHex: Long? = null,
         clearCustomColor: Boolean = false,
         surfaceFinishId: String? = null,
@@ -509,7 +512,6 @@ object SmartResizeEngine {
         val newThickMap = if (thicknessMm != null) design.partThicknessOverrides + (partId to thicknessMm) else design.partThicknessOverrides
         val newEdgeMap = if (edgeBanding != null) design.partEdgeOverrides + (partId to edgeBanding) else design.partEdgeOverrides
         val newGrainMap = if (grainDirection != null) design.partGrainOverrides + (partId to grainDirection) else design.partGrainOverrides
-        val newJointMap = if (jointType != null) design.partJointOverrides + (partId to jointType) else design.partJointOverrides
         val newColorMap = when {
             clearCustomColor -> design.partColorOverrides - partId
             customColorHex != null -> design.partColorOverrides + (partId to customColorHex)
@@ -521,6 +523,12 @@ object SmartResizeEngine {
             else -> design.partFinishOverrides
         }
 
+        // Single source of truth: update jointType directly on the part (and CustomSpec.customParts)
+        val updatedParts = if (jointType != null) {
+            design.parts.map { p -> if (p.id == partId) p.copy(jointType = jointType) else p }
+        } else {
+            design.parts
+        }
         val updatedCustomSpec = (design.spec as? ProductSpec.CustomSpec)?.let { cs ->
             cs.copy(
                 customParts = cs.customParts.map { p ->
@@ -539,11 +547,12 @@ object SmartResizeEngine {
         return DesignTemplateGenerator.rebuildDesign(
             design.copy(
                 spec = updatedCustomSpec,
+                parts = updatedParts,
                 partMaterialOverrides = newMatMap,
                 partThicknessOverrides = newThickMap,
                 partEdgeOverrides = newEdgeMap,
                 partGrainOverrides = newGrainMap,
-                partJointOverrides = newJointMap,
+                partJointOverrides = emptyMap(),
                 partColorOverrides = newColorMap,
                 partFinishOverrides = newFinishMap
             )

@@ -4,7 +4,8 @@ import com.bilal.woodworks.domain.model.ChoolJointAssignment
 import com.bilal.woodworks.domain.model.GrainDirection
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.model.ShopRule
-import com.bilal.woodworks.domain.model.WoodJointType
+import com.bilal.woodworks.domain.model.JointSummaryGroup
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
 import kotlin.math.abs
@@ -22,7 +23,7 @@ data class SheetPlacement(
     val placementKey: String = partId,
     val colorIndex: Int = 0,
     val grainDirection: GrainDirection = GrainDirection.ALONG_LENGTH,
-    val jointType: WoodJointType = WoodJointType.NONE
+    val jointType: JointType = JointType.BUTT
 )
 
 data class OffcutRect(
@@ -86,7 +87,7 @@ data class LengthPlacement(
     val includesChoolMm: Double = 0.0,
     val placementKey: String = partId,
     val colorIndex: Int = 0,
-    val jointType: WoodJointType = WoodJointType.NONE
+    val jointType: JointType = JointType.BUTT
 )
 
 data class PackedLengthStock(
@@ -129,7 +130,8 @@ data class LengthOptimizationGroup(
 
 data class CuttingOptimizationResult(
     val groups: List<SheetOptimizationGroup>,
-    val lengthGroups: List<LengthOptimizationGroup> = emptyList()
+    val lengthGroups: List<LengthOptimizationGroup> = emptyList(),
+    val jointSummaryGroups: List<JointSummaryGroup> = emptyList()
 )
 
 private data class FreeRect(val x: Double, val y: Double, val w: Double, val h: Double)
@@ -141,7 +143,7 @@ private data class CutPiece(
     val lengthMm: Double,
     val widthMm: Double,
     val grainDirection: GrainDirection,
-    val jointType: WoodJointType,
+    val jointType: JointType,
     val colorIndex: Int
 )
 
@@ -182,7 +184,8 @@ object CuttingOptimizer {
         allowAutoRotateAll: Boolean = false,
         solidWoodStockLengthFt: Int = 0,
         lockedGrainPartIds: Set<String> = emptySet(),
-        choolJointAssignments: List<ChoolJointAssignment> = emptyList()
+        choolJointAssignments: List<ChoolJointAssignment> = emptyList(),
+        contactToleranceMm: Double = FrameJoineryEngine.DEFAULT_CONTACT_TOLERANCE_MM
     ): CuttingOptimizationResult {
         val sheetParts = parts.filter { it.materialCategory == MaterialCategory.SHEET }
         val grouped = sheetParts.groupBy { it.materialId to it.thicknessMm }
@@ -201,8 +204,17 @@ object CuttingOptimizer {
             val allPieces = mutableListOf<CutPiece>()
             var colorCounter = 0
             groupParts.forEach { part ->
+                val widthAllowance = if (part.jointType.spec.widthAllowanceFactor > 0.0) {
+                    JointRuleEngine.computeCutListAllowanceMm(
+                        type = part.jointType,
+                        tenonThicknessMm = part.thicknessMm,
+                        tenonWidthMm = part.widthMm,
+                        mortiseThicknessMm = part.thicknessMm,
+                        contactLengthMm = part.lengthMm
+                    ).second
+                } else 0.0
                 val safeL = UnitConverter.roundForCuttingList(part.lengthMm)
-                val safeW = UnitConverter.roundForCuttingList(part.widthMm)
+                val safeW = UnitConverter.roundForCuttingList(part.widthMm + widthAllowance)
                 val effectiveGrain = if (allowAutoRotateAll && part.id !in lockedGrainPartIds) {
                     GrainDirection.NONE
                 } else {
@@ -263,17 +275,24 @@ object CuttingOptimizer {
             )
         }
 
+        val extractedJoints = FrameJoineryEngine.extractJointsFromParts(
+            parts = parts,
+            assignments = choolJointAssignments,
+            contactToleranceMm = contactToleranceMm
+        )
         val lengthGroups = optimizeSolidWoodLengths(
             parts = parts,
             rates = rates,
             defaultRule = defaultRule,
             solidWoodStockLengthFt = solidWoodStockLengthFt,
-            choolJointAssignments = choolJointAssignments
+            extractedJoints = extractedJoints
         )
+        val jointSummary = FrameJoineryEngine.summarizeJoints(extractedJoints)
 
         return CuttingOptimizationResult(
             groups = resultGroups,
-            lengthGroups = lengthGroups
+            lengthGroups = lengthGroups,
+            jointSummaryGroups = jointSummary
         )
     }
 
@@ -285,7 +304,7 @@ object CuttingOptimizer {
         val widthMm: Double,
         val thicknessMm: Double,
         val includesChoolMm: Double,
-        val jointType: WoodJointType,
+        val jointType: JointType,
         val colorIndex: Int
     )
 
@@ -299,7 +318,7 @@ object CuttingOptimizer {
         rates: Map<String, MaterialRateInfo>,
         defaultRule: ShopRule,
         solidWoodStockLengthFt: Int,
-        choolJointAssignments: List<ChoolJointAssignment>
+        extractedJoints: List<FrameChoolJoint>
     ): List<LengthOptimizationGroup> {
         val solidParts = parts.filter {
             it.materialCategory == MaterialCategory.SOLID_WOOD ||
@@ -307,12 +326,13 @@ object CuttingOptimizer {
         }
         if (solidParts.isEmpty()) return emptyList()
 
-        val choolDepthByPartId = FrameJoineryEngine.extractJointsFromParts(
-            parts = parts,
-            assignments = choolJointAssignments
-        )
+        val choolDepthByPartId = extractedJoints
             .groupBy { it.tenonPartId }
-            .mapValues { (_, list) -> list.sumOf { it.tenonDepthMm } }
+            .mapValues { (_, list) ->
+                list.sumOf { j ->
+                    j.computedParams?.cutListExtraLengthMm?.takeIf { it > 0.0 } ?: j.tenonDepthMm
+                }
+            }
 
         val kerf = defaultRule.sawKerfMm.coerceAtLeast(0.0)
         val trim = defaultRule.edgeTrimMm.coerceAtLeast(0.0)

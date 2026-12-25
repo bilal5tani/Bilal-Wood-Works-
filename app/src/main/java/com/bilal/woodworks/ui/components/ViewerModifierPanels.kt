@@ -24,10 +24,9 @@ import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.model.EdgeBandingSpec
 import com.bilal.woodworks.domain.model.GrainDirection
 import com.bilal.woodworks.domain.model.JoineryConnectMode
-import com.bilal.woodworks.domain.model.JoineryPresetTemplate
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.SnapTarget
 import com.bilal.woodworks.domain.model.StudioArrayAxis
-import com.bilal.woodworks.domain.model.WoodJointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.templates.FreeDesignEngine
 import com.bilal.woodworks.domain.units.UnitConverter
@@ -191,10 +190,11 @@ internal fun ScaleModifierContent(
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
     onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
     onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
-    onSetJointType: (partId: String, joint: WoodJointType) -> Unit = { _, _ -> },
-    onApplyJointTypeSelection: (joint: WoodJointType) -> Unit = {},
+    onSetJointType: (partId: String, joint: JointType) -> Unit = { _, _ -> },
+    onApplyJointTypeSelection: (joint: JointType) -> Unit = {},
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
-    defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    defaultJointType: JointType? = null,
+    contactToleranceMm: Double = FrameJoineryEngine.DEFAULT_CONTACT_TOLERANCE_MM,
     isChoolPeekActive: Boolean = false,
     onToggleChoolPeek: () -> Unit = {},
     onSwapChoolJoint: (tenonPartId: String, mortisePartId: String) -> Unit = { _, _ -> },
@@ -332,11 +332,12 @@ internal fun ScaleModifierContent(
             isCustomSpec,
             selectedPart.id,
             joineryConnectMode,
-            defaultJoineryTemplate
+            defaultJointType,
+            contactToleranceMm
         ) {
             FrameJoineryEngine.computePartBreakdown(
                 part = selectedPart,
-                joints = FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
+                joints = FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJointType, contactToleranceMm)
             )
         }
         if (breakdown.totalChoolLengthMm > 0.5) {
@@ -543,12 +544,13 @@ internal fun UniversalGizmoModifierContent(
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
     onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
     onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
-    onSetJointType: (partId: String, joint: WoodJointType) -> Unit = { _, _ -> },
-    onApplyJointTypeSelection: (joint: WoodJointType) -> Unit = {},
+    onSetJointType: (partId: String, joint: JointType) -> Unit = { _, _ -> },
+    onApplyJointTypeSelection: (joint: JointType) -> Unit = {},
     onMirrorPartX: (partId: String) -> Unit,
     onToggleLockPart: (partId: String) -> Unit,
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
-    defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    defaultJointType: JointType? = null,
+    contactToleranceMm: Double = FrameJoineryEngine.DEFAULT_CONTACT_TOLERANCE_MM,
     isChoolPeekActive: Boolean = false,
     onToggleChoolPeek: () -> Unit = {},
     onSwapChoolJoint: (tenonPartId: String, mortisePartId: String) -> Unit = { _, _ -> },
@@ -600,7 +602,8 @@ internal fun UniversalGizmoModifierContent(
             onSetJointType = onSetJointType,
             onApplyJointTypeSelection = onApplyJointTypeSelection,
             joineryConnectMode = joineryConnectMode,
-            defaultJoineryTemplate = defaultJoineryTemplate,
+            defaultJointType = defaultJointType,
+            contactToleranceMm = contactToleranceMm,
             isChoolPeekActive = isChoolPeekActive,
             onToggleChoolPeek = onToggleChoolPeek,
             onSwapChoolJoint = onSwapChoolJoint,
@@ -831,8 +834,8 @@ internal fun InspectCameraModifierContent(
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
     onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
     onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
-    onSetJointType: (partId: String, joint: WoodJointType) -> Unit = { _, _ -> },
-    onApplyJointTypeSelection: (joint: WoodJointType) -> Unit = {},
+    onSetJointType: (partId: String, joint: JointType) -> Unit = { _, _ -> },
+    onApplyJointTypeSelection: (joint: JointType) -> Unit = {},
     onMirrorPartX: (partId: String) -> Unit,
     onToggleLockPart: (partId: String) -> Unit,
     onOpenMaterialLibrary: () -> Unit,
@@ -901,7 +904,8 @@ internal fun InspectCameraModifierContent(
         onSetJointType = onSetJointType,
         onApplyJointTypeSelection = onApplyJointTypeSelection,
         joineryConnectMode = uiState.joineryConnectMode,
-        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+        defaultJointType = uiState.defaultJointType,
+        contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
         isChoolPeekActive = uiState.explodedFactor > 0.05f,
         onToggleChoolPeek = onToggleChoolPeek,
         onSwapChoolJoint = onSwapChoolJoint,

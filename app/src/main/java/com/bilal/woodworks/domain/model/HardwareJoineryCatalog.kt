@@ -411,9 +411,11 @@ object HardwareJoineryCatalog {
     fun findById(id: String?): HardwareCatalogSpec? = id?.let { byId[it] }
 
     fun defaultRateForHardwareItemId(hardwareItemId: String): Double? {
-        if (!hardwareItemId.startsWith("hw_attached_")) return null
-        val catalogId = hardwareItemId.removePrefix("hw_attached_")
-        return findById(catalogId)?.defaultUnitRate
+        if (hardwareItemId.startsWith("hw_attached_")) {
+            val catalogId = hardwareItemId.removePrefix("hw_attached_")
+            return findById(catalogId)?.defaultUnitRate
+        }
+        return JointCatalog.defaultRateForHardwareItemId(hardwareItemId)
     }
 
     fun edgeDisplayLabel(edge: HardwareAttachmentEdge): String = when (edge) {

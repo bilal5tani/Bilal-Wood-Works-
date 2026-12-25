@@ -29,7 +29,7 @@ import com.bilal.woodworks.domain.model.EdgeBandingSpec
 import com.bilal.woodworks.domain.model.GrainDirection
 import com.bilal.woodworks.domain.model.SnapTarget
 import com.bilal.woodworks.domain.model.StudioArrayAxis
-import com.bilal.woodworks.domain.model.WoodJointType
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
@@ -63,8 +63,8 @@ fun ViewerModifierBottomSheet(
     onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
     onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
     onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
-    onSetJointType: (partId: String, joint: WoodJointType) -> Unit = { _, _ -> },
-    onApplyJointTypeSelection: (joint: WoodJointType) -> Unit = {},
+    onSetJointType: (partId: String, joint: JointType) -> Unit = { _, _ -> },
+    onApplyJointTypeSelection: (joint: JointType) -> Unit = {},
     onMirrorPartX: (partId: String) -> Unit,
     onToggleLockPart: (partId: String) -> Unit,
     onToggleAdditiveMarquee: () -> Unit,
@@ -225,7 +225,8 @@ fun ViewerModifierBottomSheet(
                         onSetJointType = onSetJointType,
                         onApplyJointTypeSelection = onApplyJointTypeSelection,
                         joineryConnectMode = uiState.joineryConnectMode,
-                        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        defaultJointType = uiState.defaultJointType,
+                        contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
                         isChoolPeekActive = uiState.explodedFactor > 0.05f,
                         onToggleChoolPeek = onToggleChoolPeek,
                         onSwapChoolJoint = onSwapChoolJoint,
@@ -271,7 +272,8 @@ fun ViewerModifierBottomSheet(
                         onMirrorPartX = onMirrorPartX,
                         onToggleLockPart = onToggleLockPart,
                         joineryConnectMode = uiState.joineryConnectMode,
-                        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        defaultJointType = uiState.defaultJointType,
+                        contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
                         isChoolPeekActive = uiState.explodedFactor > 0.05f,
                         onToggleChoolPeek = onToggleChoolPeek,
                         onSwapChoolJoint = onSwapChoolJoint,
@@ -338,7 +340,8 @@ fun ViewerModifierBottomSheet(
                             partA = pairParts[0],
                             partB = pairParts[1],
                             joineryConnectMode = uiState.joineryConnectMode,
-                            defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                            defaultJointType = uiState.defaultJointType,
+                            contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
                             isPeekActive = uiState.explodedFactor > 0.05f,
                             onTogglePeek = onToggleChoolPeek,
                             onSwapJoint = onSwapChoolJoint,
@@ -352,7 +355,8 @@ fun ViewerModifierBottomSheet(
                         design = design,
                         selectedPart = selectedPart,
                         joineryConnectMode = uiState.joineryConnectMode,
-                        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+                        defaultJointType = uiState.defaultJointType,
+                        contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
                         isPeekActive = uiState.explodedFactor > 0.05f,
                         onTogglePeek = onToggleChoolPeek,
                         onSwapJoint = onSwapChoolJoint,

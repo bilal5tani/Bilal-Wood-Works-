@@ -82,7 +82,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.roundToInt
 import com.bilal.woodworks.domain.calc.ChoolCutAxis
-import com.bilal.woodworks.domain.calc.ChoolJointType
+import com.bilal.woodworks.domain.model.JointGeometryKind
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.calc.FrameChoolJoint
 import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.calc.GizmoAxisSigns
@@ -106,7 +107,7 @@ import com.bilal.woodworks.domain.calc.ViewCubeFace
 import com.bilal.woodworks.domain.calc.ViewCubeMath
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.JoineryConnectMode
-import com.bilal.woodworks.domain.model.JoineryPresetTemplate
+// Unified Joinery uses JointType (imported above)
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.model.MaterialFinishCatalog
 import com.bilal.woodworks.domain.model.PartRole
@@ -500,7 +501,9 @@ fun SceneView3DViewport(
     onToggleFullScreen: (() -> Unit)? = null,
     isWireframeMode: Boolean = false,
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
-    defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    defaultJointType: JointType? = null,
+    jointContactToleranceMm: Double = FrameJoineryEngine.DEFAULT_CONTACT_TOLERANCE_MM,
+    previewGhostJoint: FrameChoolJoint? = null,
     showJointsInViewer: Boolean = false,
     onJointClick: (FrameChoolJoint) -> Unit = {},
     isTransformGizmoMode: Boolean = false,
@@ -1212,14 +1215,25 @@ fun SceneView3DViewport(
     var mortiseBindings by remember { mutableStateOf<List<MortiseNodeBinding>>(emptyList()) }
     var hardwareBindings by remember { mutableStateOf<List<HardwareNodeBinding>>(emptyList()) }
     var leafBoundsState by remember { mutableStateOf<Map<String, Pair<Float, Float>>>(emptyMap()) }
-    val choolJoints = remember(
+    val choolJoints by produceState<List<FrameChoolJoint>>(
+        initialValue = emptyList(),
         design.parts,
         design.choolJointAssignments,
         design.spec is ProductSpec.CustomSpec,
         joineryConnectMode,
-        defaultJoineryTemplate
+        defaultJointType,
+        jointContactToleranceMm,
+        previewGhostJoint
     ) {
-        FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
+        val base = withContext(Dispatchers.Default) {
+            FrameJoineryEngine.extractFrameJoints(
+                design = design,
+                connectMode = joineryConnectMode,
+                defaultJointType = defaultJointType,
+                contactToleranceMm = jointContactToleranceMm
+            )
+        }
+        value = if (previewGhostJoint != null) base + previewGhostJoint else base
     }
 
     var activeFloorShadow by remember { mutableStateOf<ProjectedFloorShadow?>(null) }
@@ -1541,11 +1555,26 @@ fun SceneView3DViewport(
                         materialInstance = matInstance
                     )
                 } else {
-                    CubeNode(
+                    val shapedGeom = Shape3DMeshBuilder.buildExtrudedGeometryForPart(
                         engine = engine,
-                        size = Size(bodyW, bodyH, bodyD),
-                        materialInstance = matInstance
+                        part = part,
+                        bodyW = bodyW,
+                        bodyH = bodyH,
+                        bodyD = bodyD
                     )
+                    if (shapedGeom != null) {
+                        GeometryNode(
+                            engine = engine,
+                            geometry = shapedGeom,
+                            materialInstance = matInstance
+                        )
+                    } else {
+                        CubeNode(
+                            engine = engine,
+                            size = Size(bodyW, bodyH, bodyD),
+                            materialInstance = matInstance
+                        )
+                    }
                 }
             }
 
@@ -1584,6 +1613,7 @@ fun SceneView3DViewport(
             newMortiseBindings.add(cavityMb)
             nodesToAdd.add(cavityMb.node)
         }
+        val isHighJointCountLod = choolJoints.size > 400
         choolJoints.forEach { joint ->
             val parentBinding = bindingByPartId[joint.tenonPartId] ?: return@forEach
             val tenonPart = parentBinding.part
@@ -1603,17 +1633,19 @@ fun SceneView3DViewport(
             val sy = (tenonLocal.localSizeMm.y / 1000.0).toFloat().coerceAtLeast(0.004f)
             val sz = (tenonLocal.localSizeMm.z / 1000.0).toFloat().coerceAtLeast(0.004f)
 
+            val gKind = joint.jointType.spec.geometryKind
             val tenonNode: Node
             var shoulderNode: Node? = null
             var outlineNode: Node? = null
             if (isWireframeMode) {
-                val lineMat = when (joint.jointType) {
-                    ChoolJointType.MORTISE_TENON -> choolMortiseMat
-                    ChoolJointType.HALF_LAP -> choolHalfLapMat
-                    ChoolJointType.DOVETAIL -> choolDovetailMat
-                    ChoolJointType.DADO_HOUSING -> choolDadoMat
+                val lineMat = when (gKind) {
+                    JointGeometryKind.TENON_MORTISE -> choolMortiseMat
+                    JointGeometryKind.LAP -> choolHalfLapMat
+                    JointGeometryKind.DOVETAIL, JointGeometryKind.FINGER, JointGeometryKind.BUTTERFLY_KEY -> choolDovetailMat
+                    JointGeometryKind.HARDWARE_BRACKET -> choolSelectedMat
+                    else -> choolDadoMat
                 }
-                val boxGeom = if (joint.jointType == ChoolJointType.DOVETAIL) {
+                val boxGeom = if (gKind == JointGeometryKind.DOVETAIL || gKind == JointGeometryKind.BUTTERFLY_KEY) {
                     buildDashedDovetailBoxGeometry(engine, sx, sy, sz, tenonLocal.localCutAxis, tenonLocal.localDirectionSign)
                 } else {
                     buildDashedChoolBoxGeometry(engine, sx, sy, sz)
@@ -1623,14 +1655,16 @@ fun SceneView3DViewport(
                     geometry = boxGeom,
                     materialInstance = lineMat
                 )
-                val ringGeom = buildDashedShoulderRingGeometry(engine, sx, sy, sz, tenonLocal.localCutAxis, tenonLocal.localDirectionSign)
-                shoulderNode = GeometryNode(
-                    engine = engine,
-                    geometry = ringGeom,
-                    materialInstance = choolShoulderMat
-                ).also { sh ->
-                    extraPartNodes.add(sh)
-                    nodesToAdd.add(sh)
+                if (!isHighJointCountLod) {
+                    val ringGeom = buildDashedShoulderRingGeometry(engine, sx, sy, sz, tenonLocal.localCutAxis, tenonLocal.localDirectionSign)
+                    shoulderNode = GeometryNode(
+                        engine = engine,
+                        geometry = ringGeom,
+                        materialInstance = choolShoulderMat
+                    ).also { sh ->
+                        extraPartNodes.add(sh)
+                        nodesToAdd.add(sh)
+                    }
                 }
             } else {
                 val parentHex = tenonPart.customColorHex
@@ -1638,29 +1672,36 @@ fun SceneView3DViewport(
                     ?: MaterialColorCatalog.factoryDefaultHex(tenonPart.materialId, tenonPart.materialCategory)
                 val baseColor = Color(parentHex)
                 val lum = 0.299f * baseColor.red + 0.587f * baseColor.green + 0.114f * baseColor.blue
-                val tenonShade = if (lum > 0.35f) {
-                    Color(
-                        red = (baseColor.red * 0.78f).coerceIn(0f, 1f),
-                        green = (baseColor.green * 0.71f).coerceIn(0f, 1f),
-                        blue = (baseColor.blue * 0.62f).coerceIn(0f, 1f),
-                        alpha = 1f
-                    )
-                } else {
-                    Color(
-                        red = (baseColor.red + (0.76f - baseColor.red) * 0.28f).coerceIn(0f, 1f),
-                        green = (baseColor.green + (0.56f - baseColor.green) * 0.28f).coerceIn(0f, 1f),
-                        blue = (baseColor.blue + (0.36f - baseColor.blue) * 0.28f).coerceIn(0f, 1f),
-                        alpha = 1f
-                    )
+                val groupAccent = Color(joint.jointType.group.colorHex)
+                val tenonShade = when (gKind) {
+                    JointGeometryKind.HARDWARE_BRACKET -> Color(0xFFB0BEC5) // Brushed zinc/angle iron hardware box
+                    JointGeometryKind.BUTTERFLY_KEY -> Color(0xFF4E342E)    // Contrasting walnut bowtie inlay
+                    JointGeometryKind.FASTENER_PIN -> groupAccent.copy(alpha = 0.92f)
+                    JointGeometryKind.SCARF -> groupAccent.copy(alpha = 0.85f)
+                    else -> if (lum > 0.35f) {
+                        Color(
+                            red = (baseColor.red * 0.78f).coerceIn(0f, 1f),
+                            green = (baseColor.green * 0.71f).coerceIn(0f, 1f),
+                            blue = (baseColor.blue * 0.62f).coerceIn(0f, 1f),
+                            alpha = 1f
+                        )
+                    } else {
+                        Color(
+                            red = (baseColor.red + (0.76f - baseColor.red) * 0.28f).coerceIn(0f, 1f),
+                            green = (baseColor.green + (0.56f - baseColor.green) * 0.28f).coerceIn(0f, 1f),
+                            blue = (baseColor.blue + (0.36f - baseColor.blue) * 0.28f).coerceIn(0f, 1f),
+                            alpha = 1f
+                        )
+                    }
                 }
                 val matInstance = materialLoader.createColorInstance(
                     color = tenonShade,
-                    metallic = 0f,
-                    roughness = 0.86f,
-                    reflectance = 0.15f
+                    metallic = if (gKind == JointGeometryKind.HARDWARE_BRACKET) 0.75f else 0f,
+                    roughness = if (gKind == JointGeometryKind.HARDWARE_BRACKET) 0.35f else 0.86f,
+                    reflectance = if (gKind == JointGeometryKind.HARDWARE_BRACKET) 0.55f else 0.15f
                 )
                 activePartMaterials.add(matInstance)
-                tenonNode = if (joint.jointType == ChoolJointType.DOVETAIL) {
+                tenonNode = if (gKind == JointGeometryKind.DOVETAIL || gKind == JointGeometryKind.BUTTERFLY_KEY) {
                     GeometryNode(
                         engine = engine,
                         geometry = buildDovetailWedgeGeometry(engine, sx, sy, sz, tenonLocal.localCutAxis, tenonLocal.localDirectionSign),
@@ -1674,18 +1715,20 @@ fun SceneView3DViewport(
                     )
                 }
                 partNodesMap[tenonNode] = tenonPart.id
-                val tenonEdgeGeom = if (joint.jointType == ChoolJointType.DOVETAIL) {
-                    buildDovetailWireframeGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f, tenonLocal.localCutAxis, tenonLocal.localDirectionSign)
-                } else {
-                    buildWireframeBoxGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f)
-                }
-                outlineNode = GeometryNode(
-                    engine = engine,
-                    geometry = tenonEdgeGeom,
-                    materialInstance = tenonEdgeMat
-                ).also { ol ->
-                    extraPartNodes.add(ol)
-                    nodesToAdd.add(ol)
+                if (!isHighJointCountLod) {
+                    val tenonEdgeGeom = if (gKind == JointGeometryKind.DOVETAIL || gKind == JointGeometryKind.BUTTERFLY_KEY) {
+                        buildDovetailWireframeGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f, tenonLocal.localCutAxis, tenonLocal.localDirectionSign)
+                    } else {
+                        buildWireframeBoxGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f)
+                    }
+                    outlineNode = GeometryNode(
+                        engine = engine,
+                        geometry = tenonEdgeGeom,
+                        materialInstance = tenonEdgeMat
+                    ).also { ol ->
+                        extraPartNodes.add(ol)
+                        nodesToAdd.add(ol)
+                    }
                 }
             }
 
@@ -1763,11 +1806,11 @@ fun SceneView3DViewport(
                     val mortiseNode = GeometryNode(
                         engine = engine,
                         geometry = pocketWireGeom,
-                        materialInstance = when (joint.jointType) {
-                            ChoolJointType.MORTISE_TENON -> choolMortiseMat
-                            ChoolJointType.HALF_LAP -> choolHalfLapMat
-                            ChoolJointType.DOVETAIL -> choolDovetailMat
-                            ChoolJointType.DADO_HOUSING -> choolDadoMat
+                        materialInstance = when (joint.jointType.spec.geometryKind) {
+                            JointGeometryKind.TENON_MORTISE -> choolMortiseMat
+                            JointGeometryKind.LAP -> choolHalfLapMat
+                            JointGeometryKind.DOVETAIL, JointGeometryKind.FINGER -> choolDovetailMat
+                            else -> choolDadoMat
                         }
                     )
                     mb = MortiseNodeBinding(
@@ -1926,9 +1969,10 @@ fun SceneView3DViewport(
             if (isWireframeMode) {
                 val mat = when {
                     isSelJoint -> choolSelectedMat
-                    cb.joint.jointType == ChoolJointType.MORTISE_TENON -> choolMortiseMat
-                    cb.joint.jointType == ChoolJointType.HALF_LAP -> choolHalfLapMat
-                    cb.joint.jointType == ChoolJointType.DOVETAIL -> choolDovetailMat
+                    cb.joint.jointType.spec.geometryKind == JointGeometryKind.TENON_MORTISE -> choolMortiseMat
+                    cb.joint.jointType.spec.geometryKind == JointGeometryKind.LAP -> choolHalfLapMat
+                    cb.joint.jointType.spec.geometryKind == JointGeometryKind.DOVETAIL ||
+                        cb.joint.jointType.spec.geometryKind == JointGeometryKind.FINGER -> choolDovetailMat
                     else -> choolDadoMat
                 }
                 (cb.node as? RenderableNode)?.materialInstance = mat
@@ -1941,9 +1985,10 @@ fun SceneView3DViewport(
             if (isWireframeMode) {
                 val mat = when {
                     isSelJoint -> choolSelectedMat
-                    mb.joint.jointType == ChoolJointType.MORTISE_TENON -> choolMortiseMat
-                    mb.joint.jointType == ChoolJointType.HALF_LAP -> choolHalfLapMat
-                    mb.joint.jointType == ChoolJointType.DOVETAIL -> choolDovetailMat
+                    mb.joint.jointType.spec.geometryKind == JointGeometryKind.TENON_MORTISE -> choolMortiseMat
+                    mb.joint.jointType.spec.geometryKind == JointGeometryKind.LAP -> choolHalfLapMat
+                    mb.joint.jointType.spec.geometryKind == JointGeometryKind.DOVETAIL ||
+                        mb.joint.jointType.spec.geometryKind == JointGeometryKind.FINGER -> choolDovetailMat
                     else -> choolDadoMat
                 }
                 (mb.node as? RenderableNode)?.materialInstance = mat
@@ -2270,8 +2315,8 @@ fun SceneView3DViewport(
             }
         }
 
-        // Wait briefly for Filament's initial frame on screen entry
-        delay(180L)
+        // Allow Filament's first frame and Window SurfaceSyncGroup transaction to complete before PixelCopy
+        delay(650L)
         while (currentGlassEnabled && currentBlurRadiusDp > 0.5f) {
             val nowMs = System.currentTimeMillis()
             val curSceneVer = currentBackdropSceneVersion
@@ -2285,7 +2330,7 @@ fun SceneView3DViewport(
                 lastDist != d || lastYaw != yaw || lastPitch != pitch ||
                 abs(lastOpen - op) > 0.002f
             val sceneChanged = curSceneVer != lastCapturedSceneVersion
-            val heartbeatDue = liveGlassBackdrop.blurredBitmap == null || (nowMs - lastCaptureMs) > 1500L
+            val heartbeatDue = liveGlassBackdrop.blurredBitmap == null || (nowMs - lastCaptureMs) > 2500L
 
             if (sceneChanged || camMoved || needsSettleCapture || heartbeatDue) {
                 lastCapturedSceneVersion = curSceneVer
@@ -2299,9 +2344,9 @@ fun SceneView3DViewport(
                 lastCaptureMs = nowMs
                 needsSettleCapture = sceneChanged || camMoved
                 requestLiveCopy()
-                delay(if (camMoved) 120L else if (consecutiveFailures > 0) 350L else 200L)
+                delay(if (camMoved) 320L else if (consecutiveFailures > 0) 800L else 450L)
             } else {
-                delay(180L)
+                delay(400L)
             }
         }
     }
@@ -4957,9 +5002,15 @@ fun SceneView3DViewport(
                     val isSelJoint = j.tenonPartId in effectiveSelectedIds || j.mortisePartId in effectiveSelectedIds
                     val mColor = when {
                         isSelJoint -> wirePalette.choolSelected
-                        j.jointType == ChoolJointType.MORTISE_TENON -> wirePalette.choolMortise
-                        j.jointType == ChoolJointType.HALF_LAP -> wirePalette.choolHalfLap
-                        j.jointType == ChoolJointType.DOVETAIL -> wirePalette.choolDovetail
+                        j.jointType.spec.geometryKind == JointGeometryKind.TENON_MORTISE -> wirePalette.choolMortise
+                        j.jointType.spec.geometryKind == JointGeometryKind.LAP -> wirePalette.choolHalfLap
+                        j.jointType.spec.geometryKind == JointGeometryKind.DOVETAIL ||
+                            j.jointType.spec.geometryKind == JointGeometryKind.FINGER ||
+                            j.jointType.spec.geometryKind == JointGeometryKind.BUTTERFLY_KEY -> wirePalette.choolDovetail
+                        j.jointType.spec.geometryKind == JointGeometryKind.HARDWARE_BRACKET ||
+                            j.jointType.spec.geometryKind == JointGeometryKind.FASTENER_PIN ||
+                            j.jointType.spec.geometryKind == JointGeometryKind.SCARF ||
+                            j.jointType.spec.geometryKind == JointGeometryKind.MITER -> Color(j.jointType.group.colorHex)
                         else -> wirePalette.choolDado
                     }
                     val corners = boxCornersWorld(
@@ -4992,9 +5043,15 @@ fun SceneView3DViewport(
                     val isSelectedJoint = joint.tenonPartId in effectiveSelectedIds || joint.mortisePartId in effectiveSelectedIds
                     val lineColor = when {
                         isSelectedJoint -> wirePalette.choolSelected
-                        joint.jointType == ChoolJointType.MORTISE_TENON -> wirePalette.choolMortise
-                        joint.jointType == ChoolJointType.HALF_LAP -> wirePalette.choolHalfLap
-                        joint.jointType == ChoolJointType.DOVETAIL -> wirePalette.choolDovetail
+                        joint.jointType.spec.geometryKind == JointGeometryKind.TENON_MORTISE -> wirePalette.choolMortise
+                        joint.jointType.spec.geometryKind == JointGeometryKind.LAP -> wirePalette.choolHalfLap
+                        joint.jointType.spec.geometryKind == JointGeometryKind.DOVETAIL ||
+                            joint.jointType.spec.geometryKind == JointGeometryKind.FINGER ||
+                            joint.jointType.spec.geometryKind == JointGeometryKind.BUTTERFLY_KEY -> wirePalette.choolDovetail
+                        joint.jointType.spec.geometryKind == JointGeometryKind.HARDWARE_BRACKET ||
+                            joint.jointType.spec.geometryKind == JointGeometryKind.FASTENER_PIN ||
+                            joint.jointType.spec.geometryKind == JointGeometryKind.SCARF ||
+                            joint.jointType.spec.geometryKind == JointGeometryKind.MITER -> Color(joint.jointType.group.colorHex)
                         else -> wirePalette.choolDado
                     }
 
@@ -5047,11 +5104,18 @@ fun SceneView3DViewport(
                             val dTxt = UnitConverter.format(joint.tenonDepthMm, unitSystem)
                             val wTxt = UnitConverter.format(joint.tenonWidthMm, unitSystem)
                             val tTxt = UnitConverter.format(joint.tenonThicknessMm, unitSystem)
-                            val typePrefix = when (joint.jointType) {
-                                ChoolJointType.MORTISE_TENON -> choolBadgeLabelPrefix
-                                ChoolJointType.HALF_LAP -> halfLapBadgeLabel
-                                ChoolJointType.DOVETAIL -> dovetailBadgeLabel
-                                ChoolJointType.DADO_HOUSING -> dadoBadgeLabel
+                            val typePrefix = when (joint.jointType.spec.geometryKind) {
+                                JointGeometryKind.TENON_MORTISE -> choolBadgeLabelPrefix
+                                JointGeometryKind.LAP -> halfLapBadgeLabel
+                                JointGeometryKind.DOVETAIL -> dovetailBadgeLabel
+                                JointGeometryKind.DADO_GROOVE -> dadoBadgeLabel
+                                JointGeometryKind.HARDWARE_BRACKET,
+                                JointGeometryKind.BUTTERFLY_KEY,
+                                JointGeometryKind.FASTENER_PIN,
+                                JointGeometryKind.SCARF,
+                                JointGeometryKind.FINGER,
+                                JointGeometryKind.MITER,
+                                JointGeometryKind.BUTT -> joint.jointType.shortCode
                             }
                             val badgeText = "$typePrefix $dTxt×$wTxt×$tTxt"
                             val measured = choolMeasurer.measure(
@@ -5162,9 +5226,10 @@ fun SceneView3DViewport(
                         joint.mortisePartId in effectiveSelectedIds
                     val markerColor = when {
                         isSelectedJoint -> wirePalette.choolSelected
-                        joint.jointType == ChoolJointType.MORTISE_TENON -> wirePalette.choolMortise
-                        joint.jointType == ChoolJointType.HALF_LAP -> wirePalette.choolHalfLap
-                        joint.jointType == ChoolJointType.DOVETAIL -> wirePalette.choolDovetail
+                        joint.jointType.spec.geometryKind == JointGeometryKind.TENON_MORTISE -> wirePalette.choolMortise
+                        joint.jointType.spec.geometryKind == JointGeometryKind.LAP -> wirePalette.choolHalfLap
+                        joint.jointType.spec.geometryKind == JointGeometryKind.DOVETAIL ||
+                            joint.jointType.spec.geometryKind == JointGeometryKind.FINGER -> wirePalette.choolDovetail
                         else -> wirePalette.choolDado
                     }
 
@@ -6741,13 +6806,8 @@ private fun applyHardwareTransform(
     }
 }
 
-private fun resolveBoxDimensionsM(part: WoodPart): Triple<Float, Float, Float> {
-    val base = FreeDesignEngine.resolveBaseBoxDimsMm(part)
-    val bx = (base.widthX / 1000.0).toFloat().coerceAtLeast(0.005f)
-    val by = (base.heightY / 1000.0).toFloat().coerceAtLeast(0.005f)
-    val bz = (base.depthZ / 1000.0).toFloat().coerceAtLeast(0.005f)
-    return Triple(bx, by, bz)
-}
+private fun resolveBoxDimensionsM(part: WoodPart): Triple<Float, Float, Float> =
+    FurnitureModelBuilder.resolveBoxDimensionsM(part)
 
 private fun findSurfaceView(view: View): SurfaceView? {
     var best: SurfaceView? = null

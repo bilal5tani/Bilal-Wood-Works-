@@ -114,6 +114,8 @@ dependencies {
   // implementation(libs.coil.compose)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.sceneview)
+  implementation(libs.arsceneview)
+  implementation(libs.google.ar.core)
   // implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
   // Uncomment to use Firestore:

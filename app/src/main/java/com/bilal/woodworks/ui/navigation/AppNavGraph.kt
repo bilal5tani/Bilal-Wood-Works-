@@ -84,6 +84,7 @@ import com.bilal.woodworks.ui.screens.editor3d.Editor3DScreen
 import com.bilal.woodworks.ui.screens.home.HomeScreen
 import com.bilal.woodworks.ui.screens.materialcost.MaterialCostScreen
 import com.bilal.woodworks.ui.screens.newdesign.NewDesignScreen
+import com.bilal.woodworks.ui.screens.newdesign.ProductTemplatesScreen
 import com.bilal.woodworks.ui.screens.photodesign.PhotoDesignScreen
 import com.bilal.woodworks.domain.model.ProductType
 import com.bilal.woodworks.ui.screens.quotation.PendingQuotesScreen
@@ -91,6 +92,11 @@ import com.bilal.woodworks.ui.screens.quotation.QuotationPreviewScreen
 import com.bilal.woodworks.ui.screens.rates.RatesScreen
 import com.bilal.woodworks.ui.screens.settings.SettingsScreen
 import com.bilal.woodworks.ui.screens.studio.ScratchStudioScreen
+import com.bilal.woodworks.ui.screens.studio.SimpleClientStudioScreen
+import com.bilal.woodworks.ui.ar.ArAvailabilityStatus
+import com.bilal.woodworks.ui.ar.ArCoreSupportChecker
+import com.bilal.woodworks.ui.ar.ArScreen
+import com.bilal.woodworks.ui.ar.ArViewModel
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import com.bilal.woodworks.ui.viewmodel.MainViewModel
 import com.bilal.woodworks.ui.viewmodel.PhotoDesignViewModel
@@ -121,7 +127,35 @@ fun AppNavGraph(
     )
     val editorUiState by editorViewModel.state.collectAsStateWithLifecycle()
     val ratesMap by editorViewModel.ratesMap.collectAsStateWithLifecycle()
-    val sharedEngine = rememberEngine()
+    val isOn3DRoute = currentDest?.let { dest ->
+        dest.hasRoute<AppRoute.Editor3D>() ||
+            dest.hasRoute<AppRoute.ScratchStudio>() ||
+            dest.hasRoute<AppRoute.SimpleClientStudio>()
+    } == true
+    val savedTemplatesByCategory = remember(designs) {
+        designs.mapNotNull { entity ->
+            if (!entity.designJson.contains("\"isSavedTemplate\":true")) return@mapNotNull null
+            val model = container.repository.decodeDesignModel(entity.designJson) ?: return@mapNotNull null
+            if (!model.isSavedTemplate) return@mapNotNull null
+            val cat = model.templateCategory ?: entity.productType
+            cat to (entity to model)
+        }.groupBy({ it.first }, { it.second })
+    }
+    val customTemplateCounts = remember(savedTemplatesByCategory) {
+        savedTemplatesByCategory.mapValues { it.value.size }
+    }
+    val recentDesigns = remember(designs) {
+        designs.filterNot { it.designJson.contains("\"isSavedTemplate\":true") }
+    }
+    var shouldInitEngine by remember { mutableStateOf(false) }
+    LaunchedEffect(isOn3DRoute) {
+        if (isOn3DRoute && !shouldInitEngine) {
+            // Yield one frame so Window / SurfaceSyncGroup commits before Filament initializes
+            withFrameNanos { }
+            shouldInitEngine = true
+        }
+    }
+    val sharedEngine = if (shouldInitEngine) rememberEngine() else null
 
     val showBottomBar = currentDest?.let { dest ->
         dest.hasRoute<AppRoute.Home>() ||
@@ -176,7 +210,7 @@ fun AppNavGraph(
         ) {
             composable<AppRoute.Home> {
                 HomeScreen(
-                    designs = designs,
+                    designs = recentDesigns,
                     orders = orders,
                     quotations = quotations,
                     ratesMap = ratesMap,
@@ -225,8 +259,105 @@ fun AppNavGraph(
                     },
                     onOpenPhotoDesign = { orderId ->
                         navController.navigate(AppRoute.PhotoDesign(orderId))
+                    },
+                    customTemplateCounts = customTemplateCounts,
+                    onOpenProductTemplates = { type, orderId ->
+                        navController.navigate(AppRoute.ProductTemplates(type.name, orderId))
                     }
                 )
+            }
+
+            composable<AppRoute.ProductTemplates> { backEntry ->
+                val route: AppRoute.ProductTemplates = backEntry.toRoute()
+                val productType = remember(route.productTypeName) {
+                    runCatching { ProductType.valueOf(route.productTypeName) }.getOrDefault(ProductType.ALMARI)
+                }
+                val categoryTemplates = savedTemplatesByCategory[productType].orEmpty()
+                ProductTemplatesScreen(
+                    productType = productType,
+                    defaultUnit = settings.defaultUnit,
+                    savedTemplates = categoryTemplates,
+                    onBack = { navController.popBackStack() },
+                    onSelectCustomTemplate = { templateEntity ->
+                        scope.launch {
+                            val newId = mainViewModel.cloneTemplateForClient(templateEntity, route.orderId)
+                            if (newId != null) {
+                                editorViewModel.loadDesign(newId)
+                                navController.navigate(AppRoute.SimpleClientStudio(newId))
+                            }
+                        }
+                    },
+                    onDeleteTemplate = { templateId ->
+                        mainViewModel.deleteDesign(templateId)
+                    },
+                    onCreateStandardInSimpleStudio = { title, w, h, d, t, starterMode ->
+                        scope.launch {
+                            val id = mainViewModel.createTemplateDesign(productType, title, w, h, d, t, route.orderId, starterMode)
+                            editorViewModel.loadDesign(id)
+                            navController.navigate(AppRoute.SimpleClientStudio(id))
+                        }
+                    },
+                    onCreateStandardInFullEditor = { title, w, h, d, t, starterMode ->
+                        scope.launch {
+                            val id = mainViewModel.createTemplateDesign(productType, title, w, h, d, t, route.orderId, starterMode)
+                            editorViewModel.loadDesign(id)
+                            navController.navigate(AppRoute.Editor3D(id))
+                        }
+                    },
+                    onOpenNewScratchStudio = {
+                        scope.launch {
+                            val id = mainViewModel.createScratchStudioDesign(
+                                title = "Custom ${productType.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }}",
+                                orderId = route.orderId
+                            )
+                            editorViewModel.loadDesign(id)
+                            navController.navigate(AppRoute.ScratchStudio(id))
+                        }
+                    }
+                )
+            }
+
+            composable<AppRoute.SimpleClientStudio>(
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None }
+            ) { backEntry ->
+                val route: AppRoute.SimpleClientStudio = backEntry.toRoute()
+                val loadedEntityId = editorUiState.designEntity?.id
+                var arSupported by remember { mutableStateOf(false) }
+                LaunchedEffect(route.designId, loadedEntityId) {
+                    if (loadedEntityId != route.designId && !editorUiState.isLoading) {
+                        editorViewModel.loadDesign(route.designId)
+                    }
+                    val avail = ArCoreSupportChecker.checkAvailability(context)
+                    arSupported = avail == ArAvailabilityStatus.SUPPORTED_INSTALLED ||
+                        avail == ArAvailabilityStatus.SUPPORTED_NEEDS_INSTALL
+                }
+                val activeEngine = sharedEngine
+                if (activeEngine != null) {
+                    SimpleClientStudioScreen(
+                        uiState = editorUiState,
+                        ratesMap = ratesMap,
+                        settings = settings,
+                        viewModel = editorViewModel,
+                        engine = activeEngine,
+                        onBack = { navController.popBackStack() },
+                        onOpenFullEditor = {
+                            navController.navigate(AppRoute.Editor3D(route.designId))
+                        },
+                        onOpenQuotation = {
+                            navController.navigate(AppRoute.QuotationPreview(route.designId))
+                        },
+                        onOpenArView = if (arSupported) {
+                            { navController.navigate(AppRoute.ArView(route.designId)) }
+                        } else null
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
             }
 
             composable<AppRoute.PhotoDesign> { backEntry ->
@@ -275,27 +406,58 @@ fun AppNavGraph(
                         editorViewModel.loadDesign(targetRevisionId)
                     }
                 }
-                Editor3DScreen(
-                    uiState = editorUiState,
-                    ratesList = rates,
-                    ratesMap = ratesMap,
-                    settings = settings,
-                    viewModel = editorViewModel,
-                    engine = sharedEngine,
-                    onBack = { navController.popBackStack() },
-                    onOpenSectionEdit = { navController.navigate(AppRoute.SectionEdit(activeDesignId)) },
-                    onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(activeDesignId)) },
-                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
-                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) },
-                    onCopiedDesign = { newId ->
-                        editorViewModel.loadDesign(newId)
-                        navController.navigate(AppRoute.Editor3D(newId)) {
-                            popUpTo(AppRoute.Editor3D(route.designId)) { inclusive = true }
+                val activeEngine = sharedEngine
+                if (activeEngine != null) {
+                    Editor3DScreen(
+                        uiState = editorUiState,
+                        ratesList = rates,
+                        ratesMap = ratesMap,
+                        settings = settings,
+                        viewModel = editorViewModel,
+                        engine = activeEngine,
+                        onBack = { navController.popBackStack() },
+                        onOpenSectionEdit = { navController.navigate(AppRoute.SectionEdit(activeDesignId)) },
+                        onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(activeDesignId)) },
+                        onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
+                        onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) },
+                        onCopiedDesign = { newId ->
+                            editorViewModel.loadDesign(newId)
+                            navController.navigate(AppRoute.Editor3D(newId)) {
+                                popUpTo(AppRoute.Editor3D(route.designId)) { inclusive = true }
+                            }
+                        },
+                        onOpenScratchStudio = {
+                            navController.navigate(AppRoute.ScratchStudio(activeDesignId))
+                        },
+                        onOpenArView = {
+                            navController.navigate(AppRoute.ArView(activeDesignId))
                         }
-                    },
-                    onOpenScratchStudio = {
-                        navController.navigate(AppRoute.ScratchStudio(activeDesignId))
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
+                }
+            }
+
+            composable<AppRoute.ArView>(
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None }
+            ) { backEntry ->
+                val route: AppRoute.ArView = backEntry.toRoute()
+                val arViewModel: ArViewModel = viewModel(factory = ArViewModel.Factory)
+                ArScreen(
+                    designId = route.designId,
+                    editorUiState = editorUiState,
+                    ratesMap = ratesMap,
+                    editorViewModel = editorViewModel,
+                    arViewModel = arViewModel,
+                    settings = settings,
+                    clients = clients,
+                    mainViewModel = mainViewModel,
+                    onClose = { navController.popBackStack() }
                 )
             }
 
@@ -320,18 +482,36 @@ fun AppNavGraph(
                         editorViewModel.loadDesign(targetRevisionId)
                     }
                 }
-                ScratchStudioScreen(
-                    uiState = editorUiState,
-                    ratesList = rates,
-                    ratesMap = ratesMap,
-                    settings = settings,
-                    viewModel = editorViewModel,
-                    engine = sharedEngine,
-                    onBack = { navController.popBackStack() },
-                    onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(activeDesignId)) },
-                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
-                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) }
-                )
+                val activeEngine = sharedEngine
+                if (activeEngine != null) {
+                    ScratchStudioScreen(
+                        uiState = editorUiState,
+                        ratesList = rates,
+                        ratesMap = ratesMap,
+                        settings = settings,
+                        viewModel = editorViewModel,
+                        engine = activeEngine,
+                        onBack = { navController.popBackStack() },
+                        onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(activeDesignId)) },
+                        onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
+                        onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) },
+                        onSaveAsTemplate = { templateName, category ->
+                            val currentModel = editorUiState.design ?: return@ScratchStudioScreen
+                            scope.launch {
+                                mainViewModel.saveDesignAsTemplate(
+                                    sourceModel = currentModel,
+                                    templateTitle = templateName,
+                                    category = category,
+                                    previewImagePath = editorUiState.designEntity?.previewImagePath
+                                )
+                            }
+                        }
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
             }
 
             composable<AppRoute.SectionEdit> {

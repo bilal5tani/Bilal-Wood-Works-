@@ -124,7 +124,9 @@ object DesignTemplateGenerator {
     }
 
     fun rebuildDesign(design: DesignModel): DesignModel {
-        val rawParts = when (val spec = design.spec) {
+        val normalized = design.migrateLegacyJoinery()
+        val existingJointByPartId = normalized.parts.associate { it.id to it.jointType }
+        val rawParts = when (val spec = normalized.spec) {
             is ProductSpec.AlmariSpec -> generateAlmariParts(spec)
             is ProductSpec.TableSpec -> generateTableParts(spec)
             is ProductSpec.DoorChowkhatSpec -> generateDoorParts(spec)
@@ -137,13 +139,13 @@ object DesignTemplateGenerator {
             is ProductSpec.CustomSpec -> spec.customParts
         }
         val finalParts = rawParts.map { part ->
-            val matId = design.partMaterialOverrides[part.id] ?: part.materialId
-            val thick = design.partThicknessOverrides[part.id] ?: part.thicknessMm
-            val edge = design.partEdgeOverrides[part.id] ?: part.edgeBanding
-            val grain = design.partGrainOverrides[part.id] ?: part.grainDirection
-            val joint = design.partJointOverrides[part.id] ?: part.jointType
-            val customColor = design.partColorOverrides[part.id] ?: part.customColorHex
-            val finishId = design.partFinishOverrides[part.id] ?: part.surfaceFinishId
+            val matId = normalized.partMaterialOverrides[part.id] ?: part.materialId
+            val thick = normalized.partThicknessOverrides[part.id] ?: part.thicknessMm
+            val edge = normalized.partEdgeOverrides[part.id] ?: part.edgeBanding
+            val grain = normalized.partGrainOverrides[part.id] ?: part.grainDirection
+            val joint = existingJointByPartId[part.id]?.takeIf { it.isSpecified } ?: part.jointType
+            val customColor = normalized.partColorOverrides[part.id] ?: part.customColorHex
+            val finishId = normalized.partFinishOverrides[part.id] ?: part.surfaceFinishId
             part.copy(
                 materialId = matId,
                 materialCategory = inferCategory(matId, part.materialCategory),
@@ -156,23 +158,25 @@ object DesignTemplateGenerator {
             )
         }
         val validPartIds = finalParts.mapTo(HashSet()) { it.id }
-        val validAttachments = design.hardwareAttachments.filter { it.partId in validPartIds && it.quantity > 0 }
-        val validChoolAssignments = design.choolJointAssignments.filter {
+        val validAttachments = normalized.hardwareAttachments.filter { it.partId in validPartIds && it.quantity > 0 }
+        val validChoolAssignments = normalized.choolJointAssignments.filter {
             it.tenonPartId in validPartIds &&
                 it.mortisePartId in validPartIds &&
                 it.tenonPartId != it.mortisePartId
         }
         val hardware = HardwareCalculator.calculateHardware(
-            spec = design.spec,
+            spec = normalized.spec,
             parts = finalParts,
-            existingOverrides = design.hardwareItems,
-            hardwareAttachments = validAttachments
+            existingOverrides = normalized.hardwareItems,
+            hardwareAttachments = validAttachments,
+            choolJointAssignments = validChoolAssignments
         )
-        return design.copy(
+        return normalized.copy(
             parts = finalParts,
             hardwareItems = hardware,
             hardwareAttachments = validAttachments,
-            choolJointAssignments = validChoolAssignments
+            choolJointAssignments = validChoolAssignments,
+            partJointOverrides = emptyMap()
         )
     }
 
@@ -496,7 +500,9 @@ object DesignTemplateGenerator {
             rotationDeg = RotationDeg(rx = 90.0),
             materialId = spec.primaryMaterialId,
             materialCategory = MaterialCategory.SOLID_WOOD,
-            edgeBanding = EdgeBandingSpec(top = true, bottom = true, left = true, right = true)
+            edgeBanding = EdgeBandingSpec(top = true, bottom = true, left = true, right = true),
+            shapeProfile = spec.topShape,
+            cornerRadiusMm = if (spec.topShape == TableTopShape.RECTANGLE) 0.0 else spec.cornerRadiusMm
         )
 
         // Legs (4 or 6)

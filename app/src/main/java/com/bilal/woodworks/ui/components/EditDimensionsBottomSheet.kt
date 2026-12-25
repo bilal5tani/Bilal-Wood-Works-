@@ -23,7 +23,7 @@ import com.bilal.woodworks.domain.model.EdgeBandingCatalog
 import com.bilal.woodworks.domain.model.EdgeBandingSpec
 import com.bilal.woodworks.domain.model.JoineryConnectMode
 import com.bilal.woodworks.domain.model.GrainDirection
-import com.bilal.woodworks.domain.model.JoineryPresetTemplate
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
@@ -45,9 +45,10 @@ fun EditDimensionsBottomSheet(
     currencySymbol: String = "Rs",
     onUpdateEdgeBanding: ((partId: String, EdgeBandingSpec) -> Unit)? = null,
     onUpdateGrainDirection: ((partId: String, GrainDirection) -> Unit)? = null,
-    onUpdateJointType: ((partId: String, com.bilal.woodworks.domain.model.WoodJointType) -> Unit)? = null,
+    onUpdateJointType: ((partId: String, JointType) -> Unit)? = null,
     joineryConnectMode: JoineryConnectMode = JoineryConnectMode.AUTO_SMART,
-    defaultJoineryTemplate: JoineryPresetTemplate = JoineryPresetTemplate.AUTO_SMART,
+    defaultJointType: JointType? = null,
+    contactToleranceMm: Double = FrameJoineryEngine.DEFAULT_CONTACT_TOLERANCE_MM,
     onDismiss: () -> Unit
 ) {
     var unit by remember(activeUnit) { mutableStateOf(activeUnit) }
@@ -103,11 +104,12 @@ fun EditDimensionsBottomSheet(
                     isCustomSpec,
                     selectedPart.id,
                     joineryConnectMode,
-                    defaultJoineryTemplate
+                    defaultJointType,
+                    contactToleranceMm
                 ) {
                     FrameJoineryEngine.computePartBreakdown(
                         part = selectedPart,
-                        joints = FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJoineryTemplate)
+                        joints = FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJointType, contactToleranceMm)
                     )
                 }
                 if (partBreakdown.totalChoolLengthMm > 0.5) {

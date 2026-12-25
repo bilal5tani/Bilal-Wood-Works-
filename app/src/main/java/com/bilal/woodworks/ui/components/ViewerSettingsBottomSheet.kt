@@ -9,7 +9,7 @@ import com.bilal.woodworks.data.local.prefs.ViewportTheme
 import com.bilal.woodworks.domain.calc.GizmoSize
 import com.bilal.woodworks.domain.calc.GizmoToolMode
 import com.bilal.woodworks.domain.model.JoineryConnectMode
-import com.bilal.woodworks.domain.model.JoineryPresetTemplate
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.ProductSpec
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsScreen
@@ -52,7 +52,8 @@ fun ViewerSettingsBottomSheet(
     onSetSnapGridMm: (Double) -> Unit,
     onResetView: () -> Unit,
     onSetJoineryConnectMode: (JoineryConnectMode) -> Unit = {},
-    onSetDefaultJoineryTemplate: (JoineryPresetTemplate) -> Unit = {},
+    onSetDefaultJointType: (JointType?) -> Unit = {},
+    onSetJointContactToleranceMm: (Float) -> Unit = {},
     onSetShowJointsInViewer: (Boolean) -> Unit = {},
     onSetGlassmorphismEnabled: (Boolean) -> Unit = {},
     onSetGlassOpacity: (Float) -> Unit = {},
@@ -87,7 +88,8 @@ fun ViewerSettingsBottomSheet(
         gizmoRotationSensitivity = uiState.viewerGizmoRotationSensitivity,
         gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
         joineryConnectMode = uiState.joineryConnectMode,
-        defaultJoineryTemplate = uiState.defaultJoineryTemplate,
+        defaultJointType = uiState.defaultJointType,
+        jointContactToleranceMm = uiState.jointContactToleranceMm,
         showJointsInViewer = uiState.showJointsInViewer,
         glassmorphismEnabled = uiState.glassmorphismEnabled,
         glassOpacity = uiState.glassOpacity,
@@ -139,7 +141,8 @@ fun ViewerSettingsBottomSheet(
             onSetGizmoRotationSensitivity = onSetGizmoRotationSensitivity,
             onSetGizmoScalingSensitivity = onSetGizmoScalingSensitivity,
             onSetJoineryConnectMode = onSetJoineryConnectMode,
-            onSetDefaultJoineryTemplate = onSetDefaultJoineryTemplate,
+            onSetDefaultJointType = onSetDefaultJointType,
+            onSetJointContactToleranceMm = onSetJointContactToleranceMm,
             onSetShowJointsInViewer = onSetShowJointsInViewer,
             onSetGlassmorphismEnabled = onSetGlassmorphismEnabled,
             onSetGlassOpacity = onSetGlassOpacity,
