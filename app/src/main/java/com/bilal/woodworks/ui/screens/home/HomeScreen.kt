@@ -4,6 +4,7 @@ import com.bilal.woodworks.ui.components.ExpressiveMorphButton
 import com.bilal.woodworks.ui.components.ExpressiveMotion
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -14,8 +15,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +60,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.absoluteValue
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -312,21 +315,13 @@ fun HomeScreen(
             }
         } else {
             item {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)
-                ) {
-                    items(designs, key = { it.id }) { design ->
-                        DesignPreviewCard(
-                            design = design,
-                            ratesMap = ratesMap,
-                            onClick = { onOpenDesign(design.id) },
-                            onRename = { pendingRenameDesign = design },
-                            onDelete = { pendingDeleteDesign = design }
-                        )
-                    }
-                }
+                RecentDesignsCarousel(
+                    designs = designs,
+                    ratesMap = ratesMap,
+                    onOpenDesign = onOpenDesign,
+                    onRenameDesign = { pendingRenameDesign = it },
+                    onDeleteDesign = { pendingDeleteDesign = it }
+                )
             }
         }
 
@@ -594,12 +589,125 @@ private fun BentoStatCard(
 }
 
 @Composable
+private fun RecentDesignsCarousel(
+    designs: List<DesignEntity>,
+    ratesMap: Map<String, MaterialRateInfo>,
+    onOpenDesign: (String) -> Unit,
+    onRenameDesign: (DesignEntity) -> Unit,
+    onDeleteDesign: (DesignEntity) -> Unit
+) {
+    if (designs.size == 1) {
+        val design = designs.first()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            DesignPreviewCard(
+                design = design,
+                ratesMap = ratesMap,
+                onClick = { onOpenDesign(design.id) },
+                onRename = { onRenameDesign(design) },
+                onDelete = { onDeleteDesign(design) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        return
+    }
+
+    val pagerState = rememberPagerState(pageCount = { designs.size })
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = 28.dp),
+            pageSpacing = 12.dp,
+            key = { index -> designs[index].id },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("recent_designs_carousel")
+        ) { page ->
+            val design = designs[page]
+            val pageOffset = (
+                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+            ).absoluteValue.coerceIn(0f, 1f)
+            val cardScale = 0.93f + 0.07f * (1f - pageOffset)
+            val cardAlpha = 0.78f + 0.22f * (1f - pageOffset)
+
+            DesignPreviewCard(
+                design = design,
+                ratesMap = ratesMap,
+                onClick = { onOpenDesign(design.id) },
+                onRename = { onRenameDesign(design) },
+                onDelete = { onDeleteDesign(design) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        scaleX = cardScale
+                        scaleY = cardScale
+                        alpha = cardAlpha
+                    }
+            )
+        }
+
+        if (designs.size <= 7) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.testTag("recent_designs_carousel_dots")
+            ) {
+                repeat(designs.size) { index ->
+                    val isSelected = pagerState.currentPage == index
+                    val dotWidth by animateDpAsState(
+                        targetValue = if (isSelected) 22.dp else 7.dp,
+                        label = "carousel_dot_width"
+                    )
+                    val dotColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                        },
+                        label = "carousel_dot_color"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(7.dp)
+                            .width(dotWidth)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                }
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+                modifier = Modifier.testTag("recent_designs_carousel_counter")
+            ) {
+                Text(
+                    text = "${pagerState.currentPage + 1} / ${designs.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun DesignPreviewCard(
     design: DesignEntity,
     ratesMap: Map<String, MaterialRateInfo>,
     onClick: () -> Unit,
     onRename: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val typeLabel = when (design.productType) {
@@ -637,8 +745,8 @@ private fun DesignPreviewCard(
             renderDesignPreviewBitmap(
                 designJson = design.designJson,
                 ratesMap = ratesMap,
-                widthPx = 400,
-                heightPx = 296,
+                widthPx = 640,
+                heightPx = 380,
                 isDark = isDark
             )?.asImageBitmap()
         }
@@ -659,10 +767,9 @@ private fun DesignPreviewCard(
 
     val glass = LocalGlassStyle.current
     Box(
-        modifier = Modifier
-            .width(178.dp)
+        modifier = modifier
             .glassSurface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
                 variant = GlassVariant.CARD,
                 borderWidth = 1.dp
             )
@@ -673,9 +780,8 @@ private fun DesignPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp)
-                    .padding(7.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .height(184.dp)
+                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .background(
                         Brush.linearGradient(
                             colors = listOf(
@@ -707,7 +813,7 @@ private fun DesignPreviewCard(
                     border = BorderStroke(1.dp, Color(0x40F7EDE0)),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp)
+                        .padding(12.dp)
                 ) {
                     Text(
                         text = "R${design.revisionNumber}",
@@ -721,7 +827,7 @@ private fun DesignPreviewCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 2.dp, top = 2.dp, bottom = 6.dp),
+                    .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
@@ -760,6 +866,7 @@ private fun DesignPreviewCard(
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
+                        shape = RoundedCornerShape(20.dp),
                         containerColor = glass.dropdownColor
                     ) {
                         DropdownMenuItem(
