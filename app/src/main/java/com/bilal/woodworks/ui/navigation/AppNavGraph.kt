@@ -51,13 +51,12 @@ import com.bilal.woodworks.ui.theme.GlassVariant
 import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import com.bilal.woodworks.ui.theme.glassAmbientBackground
 import com.bilal.woodworks.ui.theme.glassSurface
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -87,10 +86,8 @@ import com.bilal.woodworks.ui.screens.newdesign.NewDesignScreen
 import com.bilal.woodworks.ui.screens.newdesign.ProductTemplatesScreen
 import com.bilal.woodworks.ui.screens.photodesign.PhotoDesignScreen
 import com.bilal.woodworks.domain.model.ProductType
-import com.bilal.woodworks.ui.screens.quotation.PendingQuotesScreen
 import com.bilal.woodworks.ui.screens.quotation.QuotationPreviewScreen
-import com.bilal.woodworks.ui.screens.rates.RatesScreen
-import com.bilal.woodworks.ui.screens.settings.SettingsScreen
+import com.bilal.woodworks.feature.more.MoreScreen
 import com.bilal.woodworks.ui.screens.studio.ScratchStudioScreen
 import com.bilal.woodworks.ui.screens.studio.SimpleClientStudioScreen
 import com.bilal.woodworks.ui.ar.ArAvailabilityStatus
@@ -128,7 +125,8 @@ fun AppNavGraph(
     val editorUiState by editorViewModel.state.collectAsStateWithLifecycle()
     val ratesMap by editorViewModel.ratesMap.collectAsStateWithLifecycle()
     val isOn3DRoute = currentDest?.let { dest ->
-        dest.hasRoute<AppRoute.Editor3D>() ||
+        dest.hasRoute<AppRoute.Workspace>() ||
+            dest.hasRoute<AppRoute.Editor3D>() ||
             dest.hasRoute<AppRoute.ScratchStudio>() ||
             dest.hasRoute<AppRoute.SimpleClientStudio>()
     } == true
@@ -161,9 +159,35 @@ fun AppNavGraph(
         dest.hasRoute<AppRoute.Home>() ||
             dest.hasRoute<AppRoute.NewDesign>() ||
             dest.hasRoute<AppRoute.ClientsOrders>() ||
-            dest.hasRoute<AppRoute.Rates>() ||
-            dest.hasRoute<AppRoute.SettingsRates>()
+            dest.hasRoute<AppRoute.More>()
     } ?: true
+
+    var clientsTabOverride by remember { mutableStateOf<String?>(null) }
+
+    val navigateTopLevel: (AppRoute) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val openDesignInWorkspace: (String) -> Unit = { designId ->
+        editorViewModel.loadDesign(designId)
+        val entity = designs.firstOrNull { it.id == designId }
+        val isStudio = entity?.designJson?.contains("\"isScratchStudio\":true") == true
+        val mode = if (isStudio) {
+            com.bilal.woodworks.feature.workspace.WorkspaceMode.BLANK_CANVAS.routeArg
+        } else {
+            com.bilal.woodworks.feature.workspace.WorkspaceMode.PRO_3D.routeArg
+        }
+        navController.navigate(AppRoute.Workspace(designId = designId, mode = mode))
+    }
+
+    val openQuotesTab: () -> Unit = {
+        clientsTabOverride = "quotes"
+        navigateTopLevel(AppRoute.ClientsOrders(initialTab = "quotes"))
+    }
 
     val glass = LocalGlassStyle.current
     Box(modifier = Modifier.fillMaxSize()) {
@@ -179,26 +203,18 @@ fun AppNavGraph(
                 val isHome = currentDest?.hasRoute<AppRoute.Home>() == true
                 val isNew = currentDest?.hasRoute<AppRoute.NewDesign>() == true
                 val isClients = currentDest?.hasRoute<AppRoute.ClientsOrders>() == true
-                val isRates = currentDest?.hasRoute<AppRoute.Rates>() == true
-
-                val navigateTopLevel: (AppRoute) -> Unit = { route ->
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
+                val isMore = currentDest?.hasRoute<AppRoute.More>() == true
 
                 ExpressiveFloatingBottomDock(
                     glassEnabled = glass.enabled,
                     isHome = isHome,
                     isNew = isNew,
                     isClients = isClients,
-                    isRates = isRates,
+                    isMore = isMore,
                     onHomeClick = { navigateTopLevel(AppRoute.Home) },
-                    onClientsClick = { navigateTopLevel(AppRoute.ClientsOrders) },
-                    onRatesClick = { navigateTopLevel(AppRoute.Rates) },
-                    onNewDesignClick = { navigateTopLevel(AppRoute.NewDesign()) }
+                    onNewDesignClick = { navigateTopLevel(AppRoute.NewDesign()) },
+                    onClientsClick = { navigateTopLevel(AppRoute.ClientsOrders()) },
+                    onMoreClick = { navigateTopLevel(AppRoute.More()) }
                 )
             }
         }
@@ -214,37 +230,19 @@ fun AppNavGraph(
                     orders = orders,
                     quotations = quotations,
                     ratesMap = ratesMap,
-                    onStartNewDesign = { navController.navigate(AppRoute.NewDesign()) },
-                    onOpenScratchStudio = {
-                        scope.launch {
-                            val nextIdx = designs.count { it.productType == ProductType.CUSTOM } + 1
-                            val studioTitle = context.getString(R.string.scratch_studio_numbered_title, nextIdx)
-                            val id = mainViewModel.createScratchStudioDesign(title = studioTitle)
-                            editorViewModel.loadDesign(id)
-                            navController.navigate(AppRoute.ScratchStudio(id))
-                        }
-                    },
-                    onOpenPhotoDesign = { navController.navigate(AppRoute.PhotoDesign()) },
-                    onOpenDesign = { id ->
-                        editorViewModel.loadDesign(id)
-                        val entity = designs.firstOrNull { it.id == id }
-                        val isStudio = entity?.designJson?.contains("\"isScratchStudio\":true") == true
-                        if (isStudio) {
-                            navController.navigate(AppRoute.ScratchStudio(id))
-                        } else {
-                            navController.navigate(AppRoute.Editor3D(id))
-                        }
-                    },
+                    onOpenDesign = openDesignInWorkspace,
                     onDeleteDesign = { mainViewModel.deleteDesign(it) },
                     onRenameDesign = { id, newName -> mainViewModel.renameDesign(id, newName) },
-                    onOpenClients = { navController.navigate(AppRoute.ClientsOrders) },
-                    onOpenSettings = { navController.navigate(AppRoute.SettingsRates) },
-                    onOpenPendingQuotes = { navController.navigate(AppRoute.PendingQuotes) }
+                    onOpenClients = { navigateTopLevel(AppRoute.ClientsOrders()) },
+                    onOpenPendingQuotes = openQuotesTab
                 )
             }
 
             composable<AppRoute.NewDesign> { backEntry ->
                 val route: AppRoute.NewDesign = backEntry.toRoute()
+                if (route.orderId == null) {
+                    BackHandler { navigateTopLevel(AppRoute.Home) }
+                }
                 NewDesignScreen(
                     defaultUnit = settings.defaultUnit,
                     clients = clients,
@@ -254,7 +252,7 @@ fun AppNavGraph(
                         scope.launch {
                             val id = mainViewModel.createTemplateDesign(type, title, w, h, d, t, orderId, starterMode)
                             editorViewModel.loadDesign(id)
-                            navController.navigate(AppRoute.Editor3D(id))
+                            navController.navigate(AppRoute.Workspace(id, com.bilal.woodworks.feature.workspace.WorkspaceMode.PRO_3D.routeArg))
                         }
                     },
                     onOpenPhotoDesign = { orderId ->
@@ -263,7 +261,19 @@ fun AppNavGraph(
                     customTemplateCounts = customTemplateCounts,
                     onOpenProductTemplates = { type, orderId ->
                         navController.navigate(AppRoute.ProductTemplates(type.name, orderId))
-                    }
+                    },
+                    onOpenBlankCanvas = { orderId ->
+                        scope.launch {
+                            val nextIdx = designs.count { it.productType == ProductType.CUSTOM } + 1
+                            val studioTitle = context.getString(R.string.scratch_studio_numbered_title, nextIdx)
+                            val id = mainViewModel.createScratchStudioDesign(title = studioTitle, orderId = orderId)
+                            editorViewModel.loadDesign(id)
+                            navController.navigate(AppRoute.Workspace(id, com.bilal.woodworks.feature.workspace.WorkspaceMode.BLANK_CANVAS.routeArg))
+                        }
+                    },
+                    onBack = if (route.orderId != null) {
+                        { navController.popBackStack() }
+                    } else null
                 )
             }
 
@@ -301,7 +311,7 @@ fun AppNavGraph(
                         scope.launch {
                             val id = mainViewModel.createTemplateDesign(productType, title, w, h, d, t, route.orderId, starterMode)
                             editorViewModel.loadDesign(id)
-                            navController.navigate(AppRoute.Editor3D(id))
+                            navController.navigate(AppRoute.Workspace(id, com.bilal.woodworks.feature.workspace.WorkspaceMode.PRO_3D.routeArg))
                         }
                     },
                     onOpenNewScratchStudio = {
@@ -311,7 +321,7 @@ fun AppNavGraph(
                                 orderId = route.orderId
                             )
                             editorViewModel.loadDesign(id)
-                            navController.navigate(AppRoute.ScratchStudio(id))
+                            navController.navigate(AppRoute.Workspace(id, com.bilal.woodworks.feature.workspace.WorkspaceMode.BLANK_CANVAS.routeArg))
                         }
                     }
                 )
@@ -344,7 +354,7 @@ fun AppNavGraph(
                         engine = activeEngine,
                         onBack = { navController.popBackStack() },
                         onOpenFullEditor = {
-                            navController.navigate(AppRoute.Editor3D(route.designId))
+                            navController.navigate(AppRoute.Workspace(route.designId, com.bilal.woodworks.feature.workspace.WorkspaceMode.PRO_3D.routeArg))
                         },
                         onOpenQuotation = {
                             navController.navigate(AppRoute.QuotationPreview(route.designId))
@@ -378,64 +388,120 @@ fun AppNavGraph(
                     onBack = { navController.popBackStack() },
                     onDesignReady = { newDesignId ->
                         editorViewModel.loadDesign(newDesignId)
-                        navController.navigate(AppRoute.Editor3D(newDesignId)) {
+                        navController.navigate(AppRoute.Workspace(newDesignId, com.bilal.woodworks.feature.workspace.WorkspaceMode.PRO_3D.routeArg)) {
                             popUpTo<AppRoute.PhotoDesign> { inclusive = true }
                         }
                     }
                 )
             }
 
-            composable<AppRoute.Editor3D>(
+            composable<AppRoute.Workspace>(
                 enterTransition = { EnterTransition.None },
                 exitTransition = { ExitTransition.None },
                 popEnterTransition = { EnterTransition.None },
                 popExitTransition = { ExitTransition.None }
             ) { backEntry ->
-                val route: AppRoute.Editor3D = backEntry.toRoute()
+                val route: AppRoute.Workspace = backEntry.toRoute()
                 val loadedEntityId = editorUiState.designEntity?.id
                 val targetRevisionId = editorViewModel.latestRevisionId(route.designId)
                 val activeDesignId = editorUiState.design?.id ?: targetRevisionId
+                val initialMode = remember(route.mode, editorUiState.designEntity?.id) {
+                    val entity = designs.firstOrNull { it.id == targetRevisionId }
+                    val isStudio = entity?.designJson?.contains("\"isScratchStudio\":true") == true
+                    com.bilal.woodworks.feature.workspace.WorkspaceMode.fromRouteArg(route.mode, isStudio)
+                }
 
                 LaunchedEffect(route.designId, targetRevisionId, loadedEntityId) {
                     if (targetRevisionId != route.designId) {
-                        navController.navigate(AppRoute.Editor3D(targetRevisionId)) {
-                            popUpTo(AppRoute.Editor3D(route.designId)) { inclusive = true }
+                        navController.navigate(AppRoute.Workspace(targetRevisionId, route.mode)) {
+                            popUpTo(AppRoute.Workspace(route.designId, route.mode)) { inclusive = true }
                             launchSingleTop = true
                         }
                     } else if (loadedEntityId != targetRevisionId && !editorUiState.isLoading) {
                         editorViewModel.loadDesign(targetRevisionId)
                     }
                 }
-                val activeEngine = sharedEngine
-                if (activeEngine != null) {
-                    Editor3DScreen(
-                        uiState = editorUiState,
-                        ratesList = rates,
-                        ratesMap = ratesMap,
-                        settings = settings,
-                        viewModel = editorViewModel,
-                        engine = activeEngine,
-                        onBack = { navController.popBackStack() },
-                        onOpenSectionEdit = { navController.navigate(AppRoute.SectionEdit(activeDesignId)) },
-                        onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(activeDesignId)) },
-                        onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
-                        onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) },
-                        onCopiedDesign = { newId ->
-                            editorViewModel.loadDesign(newId)
-                            navController.navigate(AppRoute.Editor3D(newId)) {
-                                popUpTo(AppRoute.Editor3D(route.designId)) { inclusive = true }
-                            }
-                        },
-                        onOpenScratchStudio = {
-                            navController.navigate(AppRoute.ScratchStudio(activeDesignId))
-                        },
-                        onOpenArView = {
-                            navController.navigate(AppRoute.ArView(activeDesignId))
+
+                com.bilal.woodworks.feature.workspace.WorkspaceScreen(
+                    initialMode = initialMode,
+                    uiState = editorUiState,
+                    ratesList = rates,
+                    ratesMap = ratesMap,
+                    settings = settings,
+                    viewModel = editorViewModel,
+                    engine = sharedEngine,
+                    onBack = { navController.popBackStack() },
+                    onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(activeDesignId)) },
+                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
+                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) },
+                    onCopiedDesign = { newId ->
+                        editorViewModel.loadDesign(newId)
+                        navController.navigate(AppRoute.Workspace(newId, initialMode.routeArg)) {
+                            popUpTo(AppRoute.Workspace(route.designId, route.mode)) { inclusive = true }
                         }
-                    )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                    },
+                    onSaveAsTemplate = { templateName, category ->
+                        val currentModel = editorUiState.design ?: return@WorkspaceScreen
+                        scope.launch {
+                            mainViewModel.saveDesignAsTemplate(
+                                sourceModel = currentModel,
+                                templateTitle = templateName,
+                                category = category,
+                                previewImagePath = editorUiState.designEntity?.previewImagePath
+                            )
+                        }
+                    },
+                    onOpenArView = {
+                        navController.navigate(AppRoute.ArView(activeDesignId))
+                    },
+                    onOpenClientView = {
+                        navController.navigate(AppRoute.SimpleClientStudio(activeDesignId))
+                    }
+                )
+            }
+
+            // Legacy route redirects preserved for one release
+            composable<AppRoute.Editor3D> { backEntry ->
+                val route: AppRoute.Editor3D = backEntry.toRoute()
+                LaunchedEffect(route.designId) {
+                    navController.navigate(
+                        AppRoute.Workspace(
+                            designId = route.designId,
+                            mode = com.bilal.woodworks.feature.workspace.WorkspaceMode.PRO_3D.routeArg
+                        )
+                    ) {
+                        popUpTo<AppRoute.Editor3D> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            composable<AppRoute.ScratchStudio> { backEntry ->
+                val route: AppRoute.ScratchStudio = backEntry.toRoute()
+                LaunchedEffect(route.designId) {
+                    navController.navigate(
+                        AppRoute.Workspace(
+                            designId = route.designId,
+                            mode = com.bilal.woodworks.feature.workspace.WorkspaceMode.BLANK_CANVAS.routeArg
+                        )
+                    ) {
+                        popUpTo<AppRoute.ScratchStudio> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
+            composable<AppRoute.SectionEdit> { backEntry ->
+                val route: AppRoute.SectionEdit = backEntry.toRoute()
+                LaunchedEffect(route.designId) {
+                    navController.navigate(
+                        AppRoute.Workspace(
+                            designId = route.designId,
+                            mode = com.bilal.woodworks.feature.workspace.WorkspaceMode.LAYOUT.routeArg
+                        )
+                    ) {
+                        popUpTo<AppRoute.SectionEdit> { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             }
@@ -458,68 +524,6 @@ fun AppNavGraph(
                     clients = clients,
                     mainViewModel = mainViewModel,
                     onClose = { navController.popBackStack() }
-                )
-            }
-
-            composable<AppRoute.ScratchStudio>(
-                enterTransition = { EnterTransition.None },
-                exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None },
-                popExitTransition = { ExitTransition.None }
-            ) { backEntry ->
-                val route: AppRoute.ScratchStudio = backEntry.toRoute()
-                val loadedEntityId = editorUiState.designEntity?.id
-                val targetRevisionId = editorViewModel.latestRevisionId(route.designId)
-                val activeDesignId = editorUiState.design?.id ?: targetRevisionId
-
-                LaunchedEffect(route.designId, targetRevisionId, loadedEntityId) {
-                    if (targetRevisionId != route.designId) {
-                        navController.navigate(AppRoute.ScratchStudio(targetRevisionId)) {
-                            popUpTo(AppRoute.ScratchStudio(route.designId)) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    } else if (loadedEntityId != targetRevisionId && !editorUiState.isLoading) {
-                        editorViewModel.loadDesign(targetRevisionId)
-                    }
-                }
-                val activeEngine = sharedEngine
-                if (activeEngine != null) {
-                    ScratchStudioScreen(
-                        uiState = editorUiState,
-                        ratesList = rates,
-                        ratesMap = ratesMap,
-                        settings = settings,
-                        viewModel = editorViewModel,
-                        engine = activeEngine,
-                        onBack = { navController.popBackStack() },
-                        onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(activeDesignId)) },
-                        onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
-                        onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) },
-                        onSaveAsTemplate = { templateName, category ->
-                            val currentModel = editorUiState.design ?: return@ScratchStudioScreen
-                            scope.launch {
-                                mainViewModel.saveDesignAsTemplate(
-                                    sourceModel = currentModel,
-                                    templateTitle = templateName,
-                                    category = category,
-                                    previewImagePath = editorUiState.designEntity?.previewImagePath
-                                )
-                            }
-                        }
-                    )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
-            }
-
-            composable<AppRoute.SectionEdit> {
-                SectionEditScreen(
-                    uiState = editorUiState,
-                    settings = settings,
-                    viewModel = editorViewModel,
-                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -572,33 +576,19 @@ fun AppNavGraph(
             }
 
             composable<AppRoute.PendingQuotes> {
-                PendingQuotesScreen(
-                    quotations = quotations,
-                    designs = designs,
-                    orders = orders,
-                    clients = clients,
-                    currencySymbol = settings.currencySymbol,
-                    onBack = { navController.popBackStack() },
-                    onOpenQuoteForDesign = { designId ->
-                        editorViewModel.loadDesign(designId)
-                        navController.navigate(AppRoute.QuotationPreview(designId))
-                    },
-                    onOpenDesign3D = { designId ->
-                        editorViewModel.loadDesign(designId)
-                        val entity = designs.firstOrNull { it.id == designId }
-                        val isStudio = entity?.designJson?.contains("\"isScratchStudio\":true") == true
-                        if (isStudio) {
-                            navController.navigate(AppRoute.ScratchStudio(designId))
-                        } else {
-                            navController.navigate(AppRoute.Editor3D(designId))
-                        }
-                    },
-                    onOpenClient = { clientId -> navController.navigate(AppRoute.ClientDetail(clientId)) },
-                    onStartNewDesign = { navController.navigate(AppRoute.NewDesign()) }
-                )
+                LaunchedEffect(Unit) {
+                    clientsTabOverride = "quotes"
+                    navController.navigate(AppRoute.ClientsOrders(initialTab = "quotes")) {
+                        popUpTo<AppRoute.PendingQuotes> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
             }
 
-            composable<AppRoute.ClientsOrders> {
+            composable<AppRoute.ClientsOrders> { backEntry ->
+                val route: AppRoute.ClientsOrders = backEntry.toRoute()
+                BackHandler { navigateTopLevel(AppRoute.Home) }
+                val effectiveInitialTab = clientsTabOverride ?: route.initialTab
                 ClientsOrdersScreen(
                     clients = clients,
                     orders = orders,
@@ -607,7 +597,15 @@ fun AppNavGraph(
                     designs = designs,
                     quotations = quotations,
                     payments = payments,
-                    currencySymbol = settings.currencySymbol
+                    currencySymbol = settings.currencySymbol,
+                    initialTab = effectiveInitialTab,
+                    onInitialTabConsumed = { clientsTabOverride = null },
+                    onOpenQuoteForDesign = { designId ->
+                        editorViewModel.loadDesign(designId)
+                        navController.navigate(AppRoute.QuotationPreview(designId))
+                    },
+                    onOpenDesign3D = openDesignInWorkspace,
+                    onStartNewDesign = { navigateTopLevel(AppRoute.NewDesign()) }
                 )
             }
 
@@ -623,28 +621,44 @@ fun AppNavGraph(
                     viewModel = mainViewModel,
                     onBack = { navController.popBackStack() },
                     onNewDesignForOrder = { orderId -> navController.navigate(AppRoute.NewDesign(orderId)) },
-                    onOpenDesign = { designId ->
+                    onOpenDesign = openDesignInWorkspace,
+                    onOpenQuote = { designId ->
                         editorViewModel.loadDesign(designId)
-                        navController.navigate(AppRoute.Editor3D(designId))
+                        navController.navigate(AppRoute.QuotationPreview(designId))
                     }
                 )
             }
 
-            composable<AppRoute.Rates> {
-                RatesScreen(
+            composable<AppRoute.More> { backEntry ->
+                val route: AppRoute.More = backEntry.toRoute()
+                BackHandler { navigateTopLevel(AppRoute.Home) }
+                MoreScreen(
                     settings = settings,
                     rates = rates,
-                    viewModel = mainViewModel
+                    shopRules = shopRules,
+                    mainViewModel = mainViewModel,
+                    editorUiState = editorUiState,
+                    editorViewModel = editorViewModel,
+                    initialSection = route.section
                 )
             }
 
+            composable<AppRoute.Rates> {
+                LaunchedEffect(Unit) {
+                    navController.navigate(AppRoute.More(section = "rates")) {
+                        popUpTo<AppRoute.Rates> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+
             composable<AppRoute.SettingsRates> {
-                SettingsScreen(
-                    settings = settings,
-                    shopRules = shopRules,
-                    viewModel = mainViewModel,
-                    onBack = { navController.popBackStack() }
-                )
+                LaunchedEffect(Unit) {
+                    navController.navigate(AppRoute.More()) {
+                        popUpTo<AppRoute.SettingsRates> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
             }
         }
     }
@@ -657,11 +671,11 @@ private fun ExpressiveFloatingBottomDock(
     isHome: Boolean,
     isNew: Boolean,
     isClients: Boolean,
-    isRates: Boolean,
+    isMore: Boolean,
     onHomeClick: () -> Unit,
+    onNewDesignClick: () -> Unit,
     onClientsClick: () -> Unit,
-    onRatesClick: () -> Unit,
-    onNewDesignClick: () -> Unit
+    onMoreClick: () -> Unit
 ) {
     val dockShape = RoundedCornerShape(34.dp)
     val dockModifier = if (glassEnabled) {
@@ -683,18 +697,17 @@ private fun ExpressiveFloatingBottomDock(
             )
     }
 
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = dockModifier
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ExpressiveDockTab(
@@ -705,6 +718,13 @@ private fun ExpressiveFloatingBottomDock(
                 testTag = "nav_tab_home"
             )
             ExpressiveDockTab(
+                label = stringResource(R.string.nav_new_design),
+                icon = Icons.Default.AddBox,
+                selected = isNew,
+                onClick = onNewDesignClick,
+                testTag = "nav_tab_new"
+            )
+            ExpressiveDockTab(
                 label = stringResource(R.string.nav_clients),
                 icon = Icons.Default.People,
                 selected = isClients,
@@ -712,20 +732,13 @@ private fun ExpressiveFloatingBottomDock(
                 testTag = "nav_tab_clients"
             )
             ExpressiveDockTab(
-                label = stringResource(R.string.nav_settings),
-                icon = Icons.Default.Payments,
-                selected = isRates,
-                onClick = onRatesClick,
-                testTag = "nav_tab_rates"
+                label = stringResource(R.string.nav_more),
+                icon = Icons.Default.MoreHoriz,
+                selected = isMore,
+                onClick = onMoreClick,
+                testTag = "nav_tab_more"
             )
         }
-
-        ExpressiveDockFab(
-            selected = isNew,
-            contentDescription = stringResource(R.string.nav_new_design),
-            onClick = onNewDesignClick,
-            testTag = "nav_fab_new_design"
-        )
     }
 }
 
@@ -800,70 +813,3 @@ private fun ExpressiveDockTab(
         }
     }
 }
-
-@Composable
-private fun ExpressiveDockFab(
-    selected: Boolean,
-    contentDescription: String,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val cornerRadius by animateDpAsState(
-        targetValue = when {
-            pressed -> 14.dp
-            selected -> 28.dp
-            else -> 20.dp
-        },
-        animationSpec = ExpressiveMotion.spatialSpring(),
-        label = "dock_fab_corner"
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = ExpressiveMotion.spatialSpring(),
-        label = "dock_fab_scale"
-    )
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
-        animationSpec = ExpressiveMotion.effectsSpring(),
-        label = "dock_fab_bg"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary,
-        animationSpec = ExpressiveMotion.effectsSpring(),
-        label = "dock_fab_fg"
-    )
-
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(cornerRadius),
-        color = containerColor,
-        shadowElevation = 6.dp,
-        border = if (selected) {
-            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        },
-        modifier = Modifier
-            .size(58.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .testTag(testTag)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            ExpressiveIconBounce(selected = selected) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = contentDescription,
-                    tint = contentColor,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-        }
-    }
-}
-

@@ -81,7 +81,10 @@ fun Editor3DScreen(
     onOpenQuotation: () -> Unit,
     onCopiedDesign: (String) -> Unit,
     onOpenScratchStudio: (() -> Unit)? = null,
-    onOpenArView: (() -> Unit)? = null
+    onOpenArView: (() -> Unit)? = null,
+    onOpenClientView: (() -> Unit)? = null,
+    activeWorkspaceMode: com.bilal.woodworks.feature.workspace.WorkspaceMode? = null,
+    onSwitchWorkspaceMode: ((com.bilal.woodworks.feature.workspace.WorkspaceMode) -> Unit)? = null
 ) {
     val design = uiState.design
     val joineryResult by viewModel.joineryResult.collectAsStateWithLifecycle()
@@ -117,6 +120,7 @@ fun Editor3DScreen(
     var showToolModifierSheet by remember { mutableStateOf(false) }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
     var isAdditiveMarquee by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
     var showArEntrySheet by remember { mutableStateOf(false) }
     var arAvailability by remember { mutableStateOf(com.bilal.woodworks.ui.ar.ArAvailabilityStatus.CHECKING) }
     LaunchedEffect(onOpenArView) {
@@ -171,9 +175,17 @@ fun Editor3DScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (!isFullScreen) {
+                val topIconColors = IconButtonDefaults.iconButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                )
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = LocalGlassStyle.current.barColor
+                        containerColor = LocalGlassStyle.current.barColor,
+                        scrolledContainerColor = LocalGlassStyle.current.barColor,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        actionIconContentColor = MaterialTheme.colorScheme.onSurface
                     ),
                     title = {
                         Column(
@@ -187,6 +199,7 @@ fun Editor3DScreen(
                             ) {
                                 Text(
                                     design?.title ?: stringResource(R.string.editor_title),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
@@ -216,25 +229,16 @@ fun Editor3DScreen(
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        IconButton(onClick = onBack, colors = topIconColors) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                         }
                     },
                     actions = {
-                        if (design?.spec is ProductSpec.CustomSpec && onOpenScratchStudio != null) {
-                            ViewerTooltipWrapper(tooltipText = stringResource(R.string.open_in_scratch_studio)) {
-                                IconButton(
-                                    onClick = onOpenScratchStudio,
-                                    modifier = Modifier.testTag("editor_open_scratch_studio_btn")
-                                ) {
-                                    Icon(Icons.Default.DesignServices, contentDescription = stringResource(R.string.open_in_scratch_studio))
-                                }
-                            }
-                        }
                         ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_undo)) {
                             IconButton(
                                 onClick = { viewModel.undo() },
                                 enabled = uiState.canUndo,
+                                colors = topIconColors,
                                 modifier = Modifier.testTag("editor_undo_btn")
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo))
@@ -244,18 +248,85 @@ fun Editor3DScreen(
                             IconButton(
                                 onClick = { viewModel.redo() },
                                 enabled = uiState.canRedo,
+                                colors = topIconColors,
                                 modifier = Modifier.testTag("editor_redo_btn")
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo))
                             }
                         }
-                        ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_copy)) {
+                        ViewerTooltipWrapper(tooltipText = stringResource(R.string.viewer_settings_btn)) {
                             IconButton(
-                                onClick = { showCopyDialog = true },
-                                modifier = Modifier.testTag("editor_save_copy_btn")
+                                onClick = { showViewerSettingsSheet = true },
+                                colors = topIconColors,
+                                modifier = Modifier.testTag("editor_settings_btn")
                             ) {
-                                Icon(Icons.Default.FileCopy, contentDescription = stringResource(R.string.action_copy))
+                                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.viewer_settings_btn))
                             }
+                        }
+                        Box {
+                            ViewerTooltipWrapper(tooltipText = stringResource(R.string.menu_more_actions)) {
+                                IconButton(
+                                    onClick = { showMoreMenu = true },
+                                    colors = topIconColors,
+                                    modifier = Modifier.testTag("editor_more_menu_btn")
+                                ) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu_more_actions))
+                                }
+                            }
+                            com.bilal.woodworks.core.ui.WorkspaceOverflowMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false },
+                                activeMode = activeWorkspaceMode,
+                                onSwitchMode = onSwitchWorkspaceMode,
+                                isArSupported = isArSupported,
+                                onCostClick = onOpenMaterialCost,
+                                onCuttingClick = onOpenCuttingLayout,
+                                onQuotePdfClick = onOpenQuotation,
+                                onArClick = if (isArSupported) {
+                                    { showArEntrySheet = true }
+                                } else null,
+                                onSnapshotClick = { snapshotTrigger?.invoke() },
+                                onAssemblyClick = {
+                                    val next = !showAssemblyGuide
+                                    showAssemblyGuide = next
+                                    isAssemblyAutoPlaying = false
+                                    if (next) {
+                                        assemblyStepIndex = 0
+                                        showWoodTexturePanel = false
+                                        showLightingPanel = false
+                                        showAiAssistPanel = false
+                                        showToolModifierSheet = false
+                                        showMaterialLibraryDrawer = false
+                                        showHardwareDrawer = false
+                                    }
+                                },
+                                onClientViewClick = onOpenClientView,
+                                isAssemblyActive = showAssemblyGuide,
+                                extraItems = {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.action_copy),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.FileCopy,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showCopyDialog = true
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("editor_save_copy_btn")
+                                    )
+                                }
+                            )
                         }
                     }
                 )
@@ -328,6 +399,27 @@ fun Editor3DScreen(
                                             showMaterialLibraryDrawer = false
                                             showHardwareDrawer = true
                                         },
+                                        isArSupported = isArSupported,
+                                        onOpenArClick = if (isArSupported) {
+                                            { showArEntrySheet = true }
+                                        } else null,
+                                        onSnapshotClick = { snapshotTrigger?.invoke() },
+                                        isAssemblyOpen = showAssemblyGuide,
+                                        onToggleAssembly = {
+                                            val next = !showAssemblyGuide
+                                            showAssemblyGuide = next
+                                            isAssemblyAutoPlaying = false
+                                            if (next) {
+                                                assemblyStepIndex = 0
+                                                showWoodTexturePanel = false
+                                                showLightingPanel = false
+                                                showAiAssistPanel = false
+                                                showToolModifierSheet = false
+                                                showMaterialLibraryDrawer = false
+                                                showHardwareDrawer = false
+                                            }
+                                        },
+                                        onOpenClientView = onOpenClientView,
                                         viewModel = viewModel
                                     )
                                 }
@@ -362,6 +454,27 @@ fun Editor3DScreen(
                                             showMaterialLibraryDrawer = false
                                             showHardwareDrawer = true
                                         },
+                                        isArSupported = isArSupported,
+                                        onOpenArClick = if (isArSupported) {
+                                            { showArEntrySheet = true }
+                                        } else null,
+                                        onSnapshotClick = { snapshotTrigger?.invoke() },
+                                        isAssemblyOpen = showAssemblyGuide,
+                                        onToggleAssembly = {
+                                            val next = !showAssemblyGuide
+                                            showAssemblyGuide = next
+                                            isAssemblyAutoPlaying = false
+                                            if (next) {
+                                                assemblyStepIndex = 0
+                                                showWoodTexturePanel = false
+                                                showLightingPanel = false
+                                                showAiAssistPanel = false
+                                                showToolModifierSheet = false
+                                                showMaterialLibraryDrawer = false
+                                                showHardwareDrawer = false
+                                            }
+                                        },
+                                        onOpenClientView = onOpenClientView,
                                         viewModel = viewModel
                                     )
                                 }
@@ -1026,45 +1139,18 @@ fun Editor3DScreen(
         )
     }
 
-    // Smart Resize Dialog
+    // Smart Resize Sheet (unified ResizeSheet backed by SmartResizeEngine)
     if (showSmartResizeDialog && design != null) {
-        var unit by remember { mutableStateOf(uiState.activeUnit) }
-        var wMm by remember(design) { mutableDoubleStateOf(design.spec.overallWidthMm) }
-        var hMm by remember(design) { mutableDoubleStateOf(design.spec.overallHeightMm) }
-        var dMm by remember(design) { mutableDoubleStateOf(design.spec.overallDepthMm) }
-        var tMm by remember(design) { mutableDoubleStateOf(design.spec.primaryThicknessMm) }
-
-        AlertDialog(
-            onDismissRequest = { showSmartResizeDialog = false },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = LocalGlassStyle.current.dialogColor,
-            title = { Text("Smart Parametric Resize") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    UnitSelectorRow(unit, onSelectUnit = { unit = it })
-                    UnitDimensionInput(stringResource(R.string.dim_width), wMm, unit, { wMm = it }, testTagPrefix = "resize_w")
-                    UnitDimensionInput(stringResource(R.string.dim_height), hMm, unit, { hMm = it }, testTagPrefix = "resize_h")
-                    UnitDimensionInput(stringResource(R.string.dim_depth), dMm, unit, { dMm = it }, testTagPrefix = "resize_d")
-                    UnitDimensionInput(stringResource(R.string.dim_thickness), tMm, unit, { tMm = it }, testTagPrefix = "resize_t")
-                }
+        com.bilal.woodworks.core.ui.ResizeSheet(
+            design = design,
+            selectedPart = null,
+            activeUnit = uiState.activeUnit,
+            ratesMap = ratesMap,
+            onUnitChange = { viewModel.setActiveUnit(it) },
+            onApplyOverallDimensions = { wMm, hMm, dMm, tMm ->
+                viewModel.resizeOverall(wMm, hMm, dMm, tMm)
             },
-            confirmButton = {
-                Button(onClick = {
-                    viewModel.setActiveUnit(unit)
-                    viewModel.resizeOverall(wMm, hMm, dMm, tMm)
-                    showSmartResizeDialog = false
-                }) {
-                    Text(stringResource(R.string.action_apply))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSmartResizeDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
+            onDismiss = { showSmartResizeDialog = false }
         )
     }
 
@@ -1313,6 +1399,12 @@ private fun ColumnScope.EditorControlsPane(
     onShowSmartResizeDialog: () -> Unit,
     onShowConvertFreeDialog: () -> Unit,
     onOpenHardwareCatalog: () -> Unit,
+    isArSupported: Boolean,
+    onOpenArClick: (() -> Unit)?,
+    onSnapshotClick: () -> Unit,
+    isAssemblyOpen: Boolean,
+    onToggleAssembly: () -> Unit,
+    onOpenClientView: (() -> Unit)?,
     viewModel: EditorViewModel
 ) {
     if (design.isAiEstimate) {
@@ -1509,57 +1601,6 @@ private fun ColumnScope.EditorControlsPane(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-        FilledTonalButton(
-            onClick = onOpenMaterialCost,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("btn_material_cost")
-        ) {
-            Text(
-                stringResource(R.string.material_cost_btn),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FilledTonalButton(
-            onClick = onOpenCuttingLayout,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("btn_cutting_layout")
-        ) {
-            Text(
-                stringResource(R.string.cutting_layout_btn),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Button(
-            onClick = onOpenQuotation,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-            modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("btn_quotation_pdf")
-        ) {
-            Text(
-                stringResource(R.string.quotation_btn),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 

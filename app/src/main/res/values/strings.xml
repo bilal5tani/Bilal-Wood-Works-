@@ -1372,4 +1372,65 @@
     <string name="simple_done_btn">Done</string>
     <string name="simple_hide_trays_cd">Hide edit trays</string>
     <string name="simple_exit_fullscreen">Exit full screen</string>
+    <string name="simple_split_auto">Auto</string>
+    <string name="simple_split_vertical">│ Split</string>
+    <string name="simple_split_horizontal">─ Split</string>
+    <string name="simple_2d_hint_bsp">Tap + to split · × to delete · Drag edge handles to resize</string>
+
+    <!-- More Tab (Phase 1) -->
+    <string name="nav_more">More</string>
+    <string name="more_screen_title">More</string>
+    <string name="more_subtitle">Rates, shop rules, preferences &amp; tools</string>
+    <string name="more_row_rates">Market Rates</string>
+    <string name="more_row_rates_sub">%1$d materials · %2$s</string>
+    <string name="more_row_shop_rules">Shop Profile &amp; Rules</string>
+    <string name="more_row_shop_rules_sub">%1$s · %2$d rules</string>
+    <string name="more_row_ai">AI Settings</string>
+    <string name="more_row_ai_sub">Provider, model &amp; response style</string>
+    <string name="more_row_viewer_defaults">Viewer Defaults</string>
+    <string name="more_row_viewer_defaults_sub">Joinery mode, grid, lighting &amp; gizmos</string>
+    <string name="more_row_backup">Backup &amp; Restore</string>
+    <string name="more_row_backup_sub">Export or restore offline .json backup</string>
+    <string name="glass_advanced_toggle">Advanced</string>
+
+    <!-- Clients > Quotes Tab (Phase 2) -->
+    <string name="clients_tab_clients">Clients</string>
+    <string name="clients_tab_quotes">Quotes</string>
+    <string name="client_detail_quotes_header">Quotations</string>
+
+    <!-- New Tab & Home Banner (Phase 3) -->
+    <string name="home_banner_caption">Craft &amp; Quote in 3D</string>
+    <string name="home_banner_sub">Open the New tab to start a template, Blank Canvas, or Photo AI</string>
+    <string name="new_subtitle">Templates, Photo AI &amp; Blank Canvas</string>
+    <string name="new_blank_canvas_title">Blank Canvas</string>
+    <string name="new_blank_canvas_desc">Free Studio 3D build from scratch</string>
+    <string name="new_photo_ai_short_desc">Scan a furniture photo with AI</string>
+    <string name="new_templates_section_title">Product Templates</string>
+    <string name="new_custom_templates_badge">%1$d custom</string>
+    <string name="new_no_client_option">No client linked</string>
+
+    <!-- Shared Workspace Actions Bar & Unified Sheets (Phase 5) -->
+    <string name="action_bar_cost">Cost</string>
+    <string name="action_bar_cutting">Cutting</string>
+    <string name="action_bar_quote_pdf">Quote PDF</string>
+    <string name="action_bar_ar">AR</string>
+    <string name="action_bar_snapshot">Snapshot</string>
+    <string name="action_bar_assembly">Assembly</string>
+    <string name="action_bar_client_view">Client View</string>
+    <string name="share_design_title">Share Design</string>
+    <string name="resize_sheet_title">Smart Resize</string>
+    <string name="resize_sheet_subtitle">Uses SmartResizeEngine to keep joinery &amp; parts proportional</string>
+
+    <!-- Unified Workspace Shell (Phase 6) -->
+    <string name="workspace_mode_pro_3d">Pro 3D</string>
+    <string name="workspace_mode_blank_canvas">Free Studio</string>
+    <string name="workspace_mode_layout">Layout</string>
+
+    <!-- Overflow Menu & Collapsible Tool Trays -->
+    <string name="workspace_menu_modes_label">Workspace Mode</string>
+    <string name="workspace_menu_actions_label">Actions</string>
+    <string name="tray_show_main_tools">Tools</string>
+    <string name="tray_hide_main_tools">Hide tools</string>
+    <string name="tray_show_sub_tools">Sub tools</string>
+    <string name="tray_hide_sub_tools">Hide sub tools</string>
 </resources>

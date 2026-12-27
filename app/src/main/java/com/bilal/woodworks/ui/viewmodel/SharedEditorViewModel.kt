@@ -575,6 +575,46 @@ class EditorViewModel(
             initialValue = com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsUiState()
         )
 
+    /** Projected design document, cost, cutting, and linked client/order state slice. */
+    val designState: StateFlow<DesignState> = _state
+        .map { it.toDesignState() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = _state.value.toDesignState()
+        )
+
+    /** Projected joinery mode, workshop tools, and overlay preview state slice. */
+    val joineryState: StateFlow<JoineryState> = _state
+        .map { it.toJoineryState() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = _state.value.toJoineryState()
+        )
+
+    /** Projected selection and active editing/measurement tool mode state slice. */
+    val selectionState: StateFlow<SelectionState> = _state
+        .map { it.toSelectionState() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = _state.value.toSelectionState()
+        )
+
+    /** Projected camera, lighting, grid, gizmo, and glass styling state slice. */
+    val viewerState: StateFlow<ViewerState> = _state
+        .map { it.toViewerState() }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = _state.value.toViewerState()
+        )
+
     /**
      * Cached joinery extraction result — recomputed only when design parts/assignments,
      * connect mode, default joint type, or contact tolerance change (never per recomposition).
@@ -1155,6 +1195,54 @@ class EditorViewModel(
         )
         val updatedParts = current.parts + divider
         applyMutation(current.copy(spec = current.spec.copy(customParts = updatedParts), parts = updatedParts))
+    }
+
+    /** Splits a 2D Layout compartment ("khana") into 2 equal parts and updates 3D boards live. */
+    fun splitBayNode(leafId: String, axis: BaySplitAxis) {
+        val current = _state.value.design ?: return
+        val baseTree = current.bayLayoutRoot ?: BayLayoutTree.buildDefaultTreeForDesign(current)
+        val nextTree = BayLayoutTree.splitLeaf(baseTree, leafId, axis)
+        val nextParts = BayLayoutTree.applyTreeToDesignParts(current, nextTree)
+        val nextSpec = if (current.spec is ProductSpec.CustomSpec) {
+            current.spec.copy(customParts = nextParts)
+        } else {
+            current.spec
+        }
+        applyMutation(current.copy(bayLayoutRoot = nextTree, spec = nextSpec, parts = nextParts))
+    }
+
+    /** Deletes a 2D Layout compartment ("khana") by expanding its sibling cleanly and syncs 3D. */
+    fun deleteBayNode(leafId: String) {
+        val current = _state.value.design ?: return
+        val baseTree = current.bayLayoutRoot ?: BayLayoutTree.buildDefaultTreeForDesign(current)
+        if (BayLayoutTree.countLeaves(baseTree) <= 1) return
+        val nextTree = BayLayoutTree.deleteLeaf(baseTree, leafId)
+        val nextParts = BayLayoutTree.applyTreeToDesignParts(current, nextTree)
+        val nextSpec = if (current.spec is ProductSpec.CustomSpec) {
+            current.spec.copy(customParts = nextParts)
+        } else {
+            current.spec
+        }
+        applyMutation(current.copy(bayLayoutRoot = nextTree, spec = nextSpec, parts = nextParts))
+    }
+
+    /** Updates a split edge's ratio when dragging an interior edge-center handle and syncs 3D live. */
+    fun resizeBaySplitRatio(
+        splitNodeId: String,
+        newRatio: Double,
+        minRatio: Double = 0.12,
+        maxRatio: Double = 0.88
+    ) {
+        val current = _state.value.design ?: return
+        val baseTree = current.bayLayoutRoot ?: BayLayoutTree.buildDefaultTreeForDesign(current)
+        val nextTree = BayLayoutTree.updateSplitRatio(baseTree, splitNodeId, newRatio, minRatio, maxRatio)
+        val nextParts = BayLayoutTree.applyTreeToDesignParts(current, nextTree)
+        val nextSpec = if (current.spec is ProductSpec.CustomSpec) {
+            current.spec.copy(customParts = nextParts)
+        } else {
+            current.spec
+        }
+        applyMutation(current.copy(bayLayoutRoot = nextTree, spec = nextSpec, parts = nextParts))
     }
 
     /** Slides a vertical divider smoothly in X inside a custom design (pan/drag resize). */

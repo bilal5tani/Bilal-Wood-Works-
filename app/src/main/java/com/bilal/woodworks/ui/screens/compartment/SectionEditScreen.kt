@@ -41,7 +41,8 @@ fun SectionEditScreen(
     uiState: EditorUiState,
     settings: AppSettings,
     viewModel: EditorViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    embeddedInWorkspace: Boolean = false
 ) {
     val design = uiState.design
     val spec = design?.spec
@@ -66,37 +67,39 @@ fun SectionEditScreen(
         modifier = Modifier.glassAmbientBackground(),
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = glass.barColor,
-                    scrolledContainerColor = glass.barColor
-                ),
-                title = {
-                    Column {
-                        Text(screenTitle, maxLines = 1)
-                        uiState.costBreakdown?.let { cost ->
-                            Text(
-                                text = "${settings.currencySymbol} ${cost.finalTotal.roundToInt()}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+            if (!embeddedInWorkspace) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = glass.barColor,
+                        scrolledContainerColor = glass.barColor
+                    ),
+                    title = {
+                        Column {
+                            Text(screenTitle, maxLines = 1)
+                            uiState.costBreakdown?.let { cost ->
+                                Text(
+                                    text = "${settings.currencySymbol} ${cost.finalTotal.roundToInt()}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { viewModel.undo() }, enabled = uiState.canUndo) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo))
+                        }
+                        IconButton(onClick = { viewModel.redo() }, enabled = uiState.canRedo) {
+                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo))
                         }
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.undo() }, enabled = uiState.canUndo) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo))
-                    }
-                    IconButton(onClick = { viewModel.redo() }, enabled = uiState.canRedo) {
-                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo))
-                    }
-                }
-            )
+                )
+            }
         }
     ) { innerPadding ->
         if (spec == null) {

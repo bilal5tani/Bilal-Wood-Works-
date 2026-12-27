@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -48,7 +49,8 @@ import java.util.Locale
 fun RatesScreen(
     settings: AppSettings,
     rates: List<MaterialRateEntity>,
-    viewModel: MainViewModel
+    viewModel: MainViewModel,
+    onBack: (() -> Unit)? = null
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<MaterialCategory?>(null) }
@@ -102,6 +104,18 @@ fun RatesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (onBack != null) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("rates_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back),
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    }
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (glass.enabled) 0.85f else 1f),
                         shape = RoundedCornerShape(16.dp),

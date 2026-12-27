@@ -4,8 +4,13 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -158,7 +163,8 @@ fun SettingsScreen(
     settings: AppSettings,
     shopRules: List<ShopRuleEntity>,
     viewModel: MainViewModel,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    initialSection: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -197,15 +203,17 @@ fun SettingsScreen(
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     var activePicker by remember { mutableStateOf<AppSettingsPicker?>(null) }
 
-    // Search & collapsible section states (all start closed on open)
+    // Search & collapsible section states (optionally pre-expanded from More tab)
+    val initialKey = initialSection?.lowercase(Locale.ROOT)
     var searchQuery by remember { mutableStateOf("") }
-    var glassExpanded by remember { mutableStateOf(false) }
-    var prefsExpanded by remember { mutableStateOf(false) }
-    var joineryExpanded by remember { mutableStateOf(false) }
-    var aiExpanded by remember { mutableStateOf(false) }
-    var shopExpanded by remember { mutableStateOf(false) }
-    var rulesExpanded by remember { mutableStateOf(false) }
-    var backupExpanded by remember { mutableStateOf(false) }
+    var glassExpanded by remember(initialKey) { mutableStateOf(initialKey == "glass") }
+    var glassAdvancedExpanded by remember { mutableStateOf(false) }
+    var prefsExpanded by remember(initialKey) { mutableStateOf(initialKey == "prefs") }
+    var joineryExpanded by remember(initialKey) { mutableStateOf(initialKey == "joinery") }
+    var aiExpanded by remember(initialKey) { mutableStateOf(initialKey == "ai") }
+    var shopExpanded by remember(initialKey) { mutableStateOf(initialKey == "shop") }
+    var rulesExpanded by remember(initialKey) { mutableStateOf(initialKey == "shop" || initialKey == "rules") }
+    var backupExpanded by remember(initialKey) { mutableStateOf(initialKey == "backup") }
 
     val q = searchQuery.trim().lowercase(Locale.ROOT)
     val isSearching = q.isNotEmpty()
@@ -556,6 +564,50 @@ fun SettingsScreen(
                             )
 
                             if (settings.glassmorphismEnabled) {
+                                val glassAdvChevronRotation by animateFloatAsState(
+                                    targetValue = if (glassAdvancedExpanded || isSearching) 180f else 0f,
+                                    animationSpec = tween(durationMillis = 180),
+                                    label = "glass_advanced_chevron"
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable { glassAdvancedExpanded = !glassAdvancedExpanded }
+                                        .padding(horizontal = ViewerSettingsDimens.sidePadding, vertical = 6.dp)
+                                        .testTag("glass_advanced_toggle"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.glass_advanced_toggle),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = ViewerSettingsDimens.titleSize,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "${blurDpInt}dp · $opacityPercent%",
+                                            color = ViewerSettingsColors.textSecondary,
+                                            fontSize = ViewerSettingsDimens.captionSize
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.rotate(glassAdvChevronRotation)
+                                        )
+                                    }
+                                }
+                                AnimatedVisibility(
+                                    visible = glassAdvancedExpanded || isSearching,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut()
+                                ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
                                 // Quick Presets Row (Subtle / Frosted / Ultra Blur)
                                 Column(
                                     modifier = Modifier
@@ -850,6 +902,8 @@ fun SettingsScreen(
                                     switchTestTag = "glass_shadow_switch",
                                     showDivider = isGlassModified
                                 )
+                                }
+                                }
                             }
 
                             if (isGlassModified) {

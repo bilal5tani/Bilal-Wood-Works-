@@ -89,7 +89,11 @@ fun ScratchStudioScreen(
     onOpenMaterialCost: () -> Unit,
     onOpenCuttingLayout: () -> Unit,
     onOpenQuotation: () -> Unit,
-    onSaveAsTemplate: (templateName: String, category: com.bilal.woodworks.domain.model.ProductType) -> Unit = { _, _ -> }
+    onSaveAsTemplate: (templateName: String, category: com.bilal.woodworks.domain.model.ProductType) -> Unit = { _, _ -> },
+    onOpenArView: (() -> Unit)? = null,
+    onOpenClientView: (() -> Unit)? = null,
+    activeWorkspaceMode: com.bilal.woodworks.feature.workspace.WorkspaceMode? = null,
+    onSwitchWorkspaceMode: ((com.bilal.woodworks.feature.workspace.WorkspaceMode) -> Unit)? = null
 ) {
     val design = uiState.design
     val context = LocalContext.current
@@ -106,6 +110,16 @@ fun ScratchStudioScreen(
     var showWoodTexturePanel by remember { mutableStateOf(false) }
     var showAiAssistPanel by remember { mutableStateOf(false) }
     var showAssemblyGuide by remember { mutableStateOf(false) }
+    var arAvailability by remember { mutableStateOf(com.bilal.woodworks.ui.ar.ArAvailabilityStatus.CHECKING) }
+    LaunchedEffect(context, onOpenArView) {
+        if (onOpenArView != null) {
+            arAvailability = com.bilal.woodworks.ui.ar.ArCoreSupportChecker.checkAvailability(context)
+        }
+    }
+    val isArSupported = onOpenArView != null && (
+        arAvailability == com.bilal.woodworks.ui.ar.ArAvailabilityStatus.SUPPORTED_INSTALLED ||
+            arAvailability == com.bilal.woodworks.ui.ar.ArAvailabilityStatus.SUPPORTED_NEEDS_INSTALL
+        )
     var assemblyStepIndex by remember(design?.id) { androidx.compose.runtime.mutableIntStateOf(0) }
     var assemblyDisplayMode by remember(design?.id) {
         mutableStateOf(com.bilal.woodworks.ui.components.AssemblyDisplayMode.BUILD_UP)
@@ -160,8 +174,13 @@ fun ScratchStudioScreen(
             // Compact Top Studio Bar (hidden when Fullscreen mode is active)
             if (!isFullScreen) {
             val glassBar = LocalGlassStyle.current
+            val topIconColors = IconButtonDefaults.iconButtonColors(
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            )
             Surface(
                 color = glassBar.barColor,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 border = glassBar.borderStroke(0.75.dp, subtle = true),
                 tonalElevation = 0.dp
             ) {
@@ -174,8 +193,10 @@ fun ScratchStudioScreen(
                 ) {
                     IconButton(
                         onClick = onBack,
+                        colors = topIconColors,
                         modifier = Modifier
-                            .size(44.dp)
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
                             .testTag("studio_back_btn")
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
@@ -190,6 +211,7 @@ fun ScratchStudioScreen(
                             text = design?.title ?: stringResource(R.string.scratch_studio_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -208,8 +230,10 @@ fun ScratchStudioScreen(
                         IconButton(
                             onClick = { viewModel.undo() },
                             enabled = uiState.canUndo,
+                            colors = topIconColors,
                             modifier = Modifier
-                                .size(42.dp)
+                                .minimumInteractiveComponentSize()
+                                .size(48.dp)
                                 .testTag("studio_undo_btn")
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo), modifier = Modifier.size(20.dp))
@@ -219,8 +243,10 @@ fun ScratchStudioScreen(
                         IconButton(
                             onClick = { viewModel.redo() },
                             enabled = uiState.canRedo,
+                            colors = topIconColors,
                             modifier = Modifier
-                                .size(42.dp)
+                                .minimumInteractiveComponentSize()
+                                .size(48.dp)
                                 .testTag("studio_redo_btn")
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo), modifier = Modifier.size(20.dp))
@@ -229,6 +255,7 @@ fun ScratchStudioScreen(
                     ViewerTooltipWrapper(tooltipText = stringResource(R.string.viewer_settings_btn)) {
                         IconButton(
                             onClick = { showViewerSettingsSheet = true },
+                            colors = topIconColors,
                             modifier = Modifier.testTag("studio_settings_btn")
                         ) {
                             Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.viewer_settings_btn), modifier = Modifier.size(20.dp))
@@ -238,50 +265,65 @@ fun ScratchStudioScreen(
                         ViewerTooltipWrapper(tooltipText = stringResource(R.string.menu_more_actions)) {
                             IconButton(
                                 onClick = { showMoreMenu = true },
+                                colors = topIconColors,
                                 modifier = Modifier.testTag("studio_more_menu_btn")
                             ) {
                                 Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.menu_more_actions), modifier = Modifier.size(20.dp))
                             }
                         }
-                        DropdownMenu(
+                        com.bilal.woodworks.core.ui.WorkspaceOverflowMenu(
                             expanded = showMoreMenu,
                             onDismissRequest = { showMoreMenu = false },
-                            containerColor = LocalGlassStyle.current.dropdownColor
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.save_template_menu_item)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.BookmarkAdd, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    showSaveTemplateDialog = true
-                                },
-                                modifier = Modifier.testTag("studio_menu_save_template_item")
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.cutting_layout_btn)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.ContentCut, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onOpenCuttingLayout()
-                                },
-                                modifier = Modifier.testTag("studio_menu_cutting_item")
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.quotation_btn)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onOpenQuotation()
-                                },
-                                modifier = Modifier.testTag("studio_menu_quotation_item")
-                            )
-                        }
+                            activeMode = activeWorkspaceMode,
+                            onSwitchMode = onSwitchWorkspaceMode,
+                            isArSupported = isArSupported,
+                            onCostClick = onOpenMaterialCost,
+                            onCuttingClick = onOpenCuttingLayout,
+                            onQuotePdfClick = onOpenQuotation,
+                            onArClick = if (isArSupported) onOpenArView else null,
+                            onSnapshotClick = { snapshotTrigger?.invoke() },
+                            onAssemblyClick = {
+                                val next = !showAssemblyGuide
+                                showAssemblyGuide = next
+                                isAssemblyAutoPlaying = false
+                                if (next) {
+                                    assemblyStepIndex = 0
+                                    showWoodTexturePanel = false
+                                    showLightingPanel = false
+                                    showAiAssistPanel = false
+                                    showToolModifierSheet = false
+                                    showWoodCreateSheet = false
+                                    showMaterialLibraryDrawer = false
+                                    showHardwareDrawer = false
+                                }
+                            },
+                            onClientViewClick = onOpenClientView,
+                            isAssemblyActive = showAssemblyGuide,
+                            extraItems = {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.save_template_menu_item),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.BookmarkAdd,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showSaveTemplateDialog = true
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("studio_menu_save_template_item")
+                                )
+                            }
+                        )
                     }
                     if (showSaveTemplateDialog && design != null) {
                         SaveAsTemplateDialog(

@@ -65,13 +65,13 @@ fun HomeScreen(
     designs: List<DesignEntity>,
     orders: List<OrderEntity>,
     quotations: List<QuotationEntity>,
-    onStartNewDesign: () -> Unit,
-    onOpenScratchStudio: () -> Unit,
-    onOpenPhotoDesign: () -> Unit,
+    onStartNewDesign: () -> Unit = {},
+    onOpenScratchStudio: () -> Unit = {},
+    onOpenPhotoDesign: () -> Unit = {},
     onOpenDesign: (String) -> Unit,
     onDeleteDesign: (String) -> Unit,
     onOpenClients: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     ratesMap: Map<String, MaterialRateInfo> = emptyMap(),
     onRenameDesign: (String, String) -> Unit = { _, _ -> },
@@ -141,27 +141,10 @@ fun HomeScreen(
                         }
                     }
                 }
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .size(50.dp)
-                        .glassSurface(
-                            shape = RoundedCornerShape(18.dp),
-                            variant = GlassVariant.OVERLAY,
-                            borderWidth = 1.dp
-                        )
-                        .testTag("home_settings_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = stringResource(R.string.settings_title),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
             }
         }
 
-        // Bold Hero Workshop Card (clean image backdrop + action cluster only)
+        // Clean Editorial Workshop Banner (start actions moved to New tab)
         item {
             Card(
                 shape = RoundedCornerShape(28.dp),
@@ -171,7 +154,7 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
             ) {
-                Box(modifier = Modifier.heightIn(min = 196.dp)) {
+                Box(modifier = Modifier.height(148.dp)) {
                     Image(
                         painter = painterResource(id = R.drawable.hero_woodcraft_banner_1796266783736),
                         contentDescription = stringResource(R.string.app_name),
@@ -184,78 +167,35 @@ fun HomeScreen(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color(0x1F1A120B),
-                                        Color(0x661A120B),
-                                        Color(0xE0140D08)
+                                        Color(0x141A120B),
+                                        Color(0x441A120B),
+                                        Color(0xCC140D08)
                                     )
                                 )
                             )
                     )
-
-                    // Bottom Action Cluster: 1 Full-Width Primary CTA + 2 Paired Tonal Tiles
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        ExpressiveMorphButton(
-                            onClick = onStartNewDesign,
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFE8A33D),
-                                contentColor = Color(0xFF241504)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("home_start_new_button")
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.home_start_new),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            HeroActionTile(
-                                label = stringResource(R.string.scratch_studio_btn),
-                                icon = Icons.Default.DesignServices,
-                                containerColor = Color(0xD92B1E14),
-                                iconTint = Color(0xFFE8A33D),
-                                borderColor = Color(0x55F7EDE0),
-                                onClick = onOpenScratchStudio,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("home_scratch_studio_button")
-                            )
-                            HeroActionTile(
-                                label = stringResource(R.string.home_photo_ai_short),
-                                icon = Icons.Default.AutoAwesome,
-                                containerColor = Color(0xD9241B14),
-                                iconTint = Color(0xFFF6C677),
-                                borderColor = Color(0x4DF7EDE0),
-                                onClick = onOpenPhotoDesign,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("home_photo_ai_button")
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.home_banner_caption),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFFFBF3E8),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.home_banner_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFE8D8C3),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -568,74 +508,6 @@ fun HomeScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun HeroActionTile(
-    label: String,
-    icon: ImageVector,
-    containerColor: Color,
-    iconTint: Color,
-    borderColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val cornerRadius by animateDpAsState(
-        targetValue = if (pressed) 13.dp else 20.dp,
-        animationSpec = ExpressiveMotion.spatialSpring(),
-        label = "hero_tile_corner"
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = ExpressiveMotion.spatialSpring(),
-        label = "hero_tile_scale"
-    )
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(cornerRadius),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = modifier
-            .height(52.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(iconTint.copy(alpha = 0.22f))
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFFBF3E8),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
 

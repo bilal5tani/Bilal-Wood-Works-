@@ -4,14 +4,22 @@ import com.bilal.woodworks.ui.theme.glassLiveBackdrop
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,9 +34,11 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -368,6 +378,8 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     val isGroupMulti = effectiveSelectedIds.size > 1
     var isExplodedSliderExpanded by remember { mutableStateOf(false) }
     var showGizmoSubMenu by remember { mutableStateOf(false) }
+    var isMainTrayExpanded by rememberSaveable { mutableStateOf(true) }
+    var isSubTrayExpanded by rememberSaveable { mutableStateOf(true) }
     val trayScrollState = rememberScrollState()
     val trayScope = rememberCoroutineScope()
     val glass = LocalGlassStyle.current
@@ -435,112 +447,171 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     }
 
     if (isLandscapeLeftTray) {
-        // LANDSCAPE: Dock main scrollable tool tray vertically on the left side for maximum 3D height
+        // LANDSCAPE: Collapsible vertical left-edge tool sheet with pull-tab handle
         val leftTrayShape = RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)
-        Surface(
-            color = Color.Transparent,
-            shape = leftTrayShape,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            border = null,
+        Row(
+            verticalAlignment = Alignment.Top,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(vertical = 6.dp)
-                .width(52.dp)
-                .glassLiveBackdrop(shape = leftTrayShape, variant = GlassVariant.OVERLAY)
-                .testTag("viewer_top_tools_tray")
         ) {
-            Box(contentAlignment = Alignment.TopCenter) {
-                Column(
+            AnimatedVisibility(
+                visible = isMainTrayExpanded,
+                enter = slideInHorizontally(
+                    initialOffsetX = { -it },
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                ) + fadeIn(),
+                exit = slideOutHorizontally(
+                    targetOffsetX = { -it },
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+                ) + fadeOut()
+            ) {
+                Surface(
+                    color = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = leftTrayShape,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = null,
                     modifier = Modifier
-                        .verticalScroll(trayScrollState)
-                        .padding(horizontal = 2.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .width(52.dp)
+                        .glassLiveBackdrop(shape = leftTrayShape, variant = GlassVariant.OVERLAY)
+                        .testTag("viewer_top_tools_tray")
                 ) {
-                    trayToolsContent()
-                }
+                    Box(contentAlignment = Alignment.TopCenter) {
+                        Column(
+                            modifier = Modifier
+                                .verticalScroll(trayScrollState)
+                                .padding(horizontal = 2.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            trayToolsContent()
+                        }
 
-                if (trayScrollState.canScrollBackward) {
-                    Box(
-                        contentAlignment = Alignment.TopCenter,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(topEnd = 14.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(traySurfaceColor.copy(alpha = 0.94f), Color.Transparent)
-                                )
-                            )
-                            .clickable {
-                                trayScope.launch {
-                                    trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
+                        if (trayScrollState.canScrollBackward) {
+                            Box(
+                                contentAlignment = Alignment.TopCenter,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .height(28.dp)
+                                    .clip(RoundedCornerShape(topEnd = 14.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(traySurfaceColor.copy(alpha = 0.94f), Color.Transparent)
+                                        )
+                                    )
+                                    .clickable {
+                                        trayScope.launch {
+                                            trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
+                                        }
+                                    }
+                                    .testTag("tray_scroll_up_indicator")
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = traySurfaceColor.copy(alpha = 0.96f),
+                                    shadowElevation = 2.dp,
+                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(22.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowUp,
+                                            contentDescription = stringResource(R.string.scroll_tray_up),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
-                            .testTag("tray_scroll_up_indicator")
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = traySurfaceColor.copy(alpha = 0.96f),
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(22.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowUp,
-                                    contentDescription = stringResource(R.string.scroll_tray_up),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                        }
+
+                        if (trayScrollState.canScrollForward) {
+                            Box(
+                                contentAlignment = Alignment.BottomCenter,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(28.dp)
+                                    .clip(RoundedCornerShape(bottomEnd = 14.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(Color.Transparent, traySurfaceColor.copy(alpha = 0.94f))
+                                        )
+                                    )
+                                    .clickable {
+                                        trayScope.launch {
+                                            trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
+                                        }
+                                    }
+                                    .testTag("tray_scroll_down_indicator")
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = traySurfaceColor.copy(alpha = 0.96f),
+                                    shadowElevation = 2.dp,
+                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .padding(bottom = 2.dp)
+                                        .size(22.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowDown,
+                                            contentDescription = stringResource(R.string.scroll_tray_down),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
+            }
 
-                if (trayScrollState.canScrollForward) {
-                    Box(
-                        contentAlignment = Alignment.BottomCenter,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(bottomEnd = 14.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, traySurfaceColor.copy(alpha = 0.94f))
-                                )
-                            )
-                            .clickable {
-                                trayScope.launch {
-                                    trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
-                                }
-                            }
-                            .testTag("tray_scroll_down_indicator")
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = traySurfaceColor.copy(alpha = 0.96f),
-                            shadowElevation = 2.dp,
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                            modifier = Modifier
-                                .padding(bottom = 2.dp)
-                                .size(22.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = stringResource(R.string.scroll_tray_down),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
+            // Landscape left-edge pull-tab handle (tap or drag horizontally to hide/unhide)
+            val leftHandleShape = RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)
+            var dragAccX by remember { mutableFloatStateOf(0f) }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .minimumInteractiveComponentSize()
+                    .pointerInput(isMainTrayExpanded) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragAccX = 0f },
+                            onDragEnd = {
+                                if (dragAccX < -24f) isMainTrayExpanded = false
+                                else if (dragAccX > 24f) isMainTrayExpanded = true
+                                dragAccX = 0f
+                            },
+                            onHorizontalDrag = { _, dragAmount -> dragAccX += dragAmount }
+                        )
                     }
+                    .clip(leftHandleShape)
+                    .clickable { isMainTrayExpanded = !isMainTrayExpanded }
+                    .testTag("viewer_main_tray_toggle")
+            ) {
+                Surface(
+                    color = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = leftHandleShape,
+                    modifier = Modifier
+                        .glassLiveBackdrop(shape = leftHandleShape, variant = GlassVariant.OVERLAY, elevationOverride = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isMainTrayExpanded) Icons.Default.ChevronLeft else Icons.Default.ChevronRight,
+                        contentDescription = stringResource(
+                            if (isMainTrayExpanded) R.string.tray_hide_main_tools else R.string.tray_show_main_tools
+                        ),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp).size(18.dp)
+                    )
                 }
             }
         }
@@ -552,121 +623,177 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
             .fillMaxWidth()
     ) {
         if (!isLandscapeLeftTray) {
-            // 1. PORTRAIT: TOP EMBEDDED TOOLS TRAY (contains all tools + scroll edge fade arrows)
-            val topTrayShape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
-            Surface(
-                color = Color.Transparent,
-                shape = topTrayShape,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                border = null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glassLiveBackdrop(shape = topTrayShape, variant = GlassVariant.OVERLAY)
-                    .testTag("viewer_top_tools_tray")
+            // 1. PORTRAIT: COLLAPSIBLE TOP EMBEDDED TOOLS SHEET
+            AnimatedVisibility(
+                visible = isMainTrayExpanded,
+                enter = expandVertically(
+                    expandFrom = Alignment.Top,
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                ) + slideInVertically(initialOffsetY = { -it / 2 }) + fadeIn(),
+                exit = shrinkVertically(
+                    shrinkTowards = Alignment.Top,
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+                ) + slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut()
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(trayScrollState)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        trayToolsContent()
-                    }
+                val topTrayShape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
+                var mainDragY by remember { mutableFloatStateOf(0f) }
+                Surface(
+                    color = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = topTrayShape,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassLiveBackdrop(shape = topTrayShape, variant = GlassVariant.OVERLAY)
+                        .testTag("viewer_top_tools_tray")
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(trayScrollState)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                trayToolsContent()
+                            }
 
-                    if (trayScrollState.canScrollBackward) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .width(36.dp)
-                                .height(54.dp)
-                                .clip(RoundedCornerShape(bottomStart = 14.dp))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(traySurfaceColor.copy(alpha = 0.95f), Color.Transparent)
-                                    )
+                            if (trayScrollState.canScrollBackward) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .width(36.dp)
+                                        .height(54.dp)
+                                        .clip(RoundedCornerShape(bottomStart = 14.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(traySurfaceColor.copy(alpha = 0.95f), Color.Transparent)
+                                            )
+                                        )
                                 )
-                        )
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(start = 2.dp)
-                                .minimumInteractiveComponentSize()
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    trayScope.launch {
-                                        trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .padding(start = 2.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            trayScope.launch {
+                                                trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
+                                            }
+                                        }
+                                        .testTag("tray_scroll_left_indicator")
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = traySurfaceColor.copy(alpha = 0.98f),
+                                        shadowElevation = 2.dp,
+                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                            Icon(
+                                                imageVector = Icons.Default.ChevronLeft,
+                                                contentDescription = stringResource(R.string.scroll_tray_left),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
-                                .testTag("tray_scroll_left_indicator")
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = traySurfaceColor.copy(alpha = 0.98f),
-                                shadowElevation = 2.dp,
-                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                                modifier = Modifier.size(22.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronLeft,
-                                        contentDescription = stringResource(R.string.scroll_tray_left),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                            }
+
+                            if (trayScrollState.canScrollForward) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .width(36.dp)
+                                        .height(54.dp)
+                                        .clip(RoundedCornerShape(bottomEnd = 14.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(Color.Transparent, traySurfaceColor.copy(alpha = 0.95f))
+                                            )
+                                        )
+                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 2.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            trayScope.launch {
+                                                trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
+                                            }
+                                        }
+                                        .testTag("tray_scroll_right_indicator")
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = traySurfaceColor.copy(alpha = 0.98f),
+                                        shadowElevation = 2.dp,
+                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                            Icon(
+                                                imageVector = Icons.Default.ChevronRight,
+                                                contentDescription = stringResource(R.string.scroll_tray_right),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if (trayScrollState.canScrollForward) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .width(36.dp)
-                                .height(54.dp)
-                                .clip(RoundedCornerShape(bottomEnd = 14.dp))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(Color.Transparent, traySurfaceColor.copy(alpha = 0.95f))
-                                    )
-                                )
-                        )
+                        // Sheet-style drag handle to collapse main tools tray
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 2.dp)
-                                .minimumInteractiveComponentSize()
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    trayScope.launch {
-                                        trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
-                                    }
-                                }
-                                .testTag("tray_scroll_right_indicator")
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = traySurfaceColor.copy(alpha = 0.98f),
-                                shadowElevation = 2.dp,
-                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                                modifier = Modifier.size(22.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronRight,
-                                        contentDescription = stringResource(R.string.scroll_tray_right),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 20.dp)
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = { mainDragY = 0f },
+                                        onDragEnd = {
+                                            if (mainDragY < -20f) isMainTrayExpanded = false
+                                            mainDragY = 0f
+                                        },
+                                        onVerticalDrag = { _, dragAmount -> mainDragY += dragAmount }
                                     )
                                 }
+                                .clickable { isMainTrayExpanded = false }
+                                .padding(vertical = 4.dp)
+                                .testTag("viewer_main_tray_collapse_handle")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(34.dp)
+                                        .height(3.5.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowUp,
+                                    contentDescription = stringResource(R.string.tray_hide_main_tools),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                    modifier = Modifier.size(14.dp)
+                                )
                             }
                         }
                     }
@@ -1094,7 +1221,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
         }
 
         if (isLandscapeLeftTray) {
-            // LANDSCAPE: Left = Status -> Dims -> Scrollable Multi-Select/Align Row, Right = Actions above fixed Gizmo
+            // LANDSCAPE: Left = Status -> Dims -> Scrollable Multi-Select/Align Row, Right = Collapsible Sub-Tools Sheet
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1119,31 +1246,270 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     }
                 }
                 if (hasActionsRow) {
-                    Box(
+                    Column(
                         modifier = Modifier.padding(start = 6.dp),
-                        contentAlignment = Alignment.TopEnd
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        actionsContent()
+                        AnimatedVisibility(
+                            visible = isSubTrayExpanded,
+                            enter = expandVertically(
+                                expandFrom = Alignment.Top,
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                            ) + fadeIn(),
+                            exit = shrinkVertically(
+                                shrinkTowards = Alignment.Top,
+                                animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+                            ) + fadeOut()
+                        ) {
+                            actionsContent()
+                        }
+                        var subDragY by remember { mutableFloatStateOf(0f) }
+                        val handleShape = RoundedCornerShape(50)
+                        Surface(
+                            color = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shape = handleShape,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .pointerInput(isSubTrayExpanded) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = { subDragY = 0f },
+                                        onDragEnd = {
+                                            if (subDragY < -18f) isSubTrayExpanded = false
+                                            else if (subDragY > 18f) isSubTrayExpanded = true
+                                            subDragY = 0f
+                                        },
+                                        onVerticalDrag = { _, dragAmount -> subDragY += dragAmount }
+                                    )
+                                }
+                                .glassLiveBackdrop(shape = handleShape, variant = GlassVariant.OVERLAY, elevationOverride = 3.dp)
+                                .clip(handleShape)
+                                .clickable { isSubTrayExpanded = !isSubTrayExpanded }
+                                .testTag("viewer_sub_tray_toggle")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (!isSubTrayExpanded) {
+                                    Text(
+                                        text = stringResource(R.string.tray_show_sub_tools),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (isSubTrayExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                    contentDescription = stringResource(
+                                        if (isSubTrayExpanded) R.string.tray_hide_sub_tools else R.string.tray_show_sub_tools
+                                    ),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
         } else {
-            // PORTRAIT: Sub-row A (Actions right-aligned) + Sub-row B (Status -> Dims -> Scrollable Multi-Select/Align Row left of fixed Gizmo)
+            // PORTRAIT: Collapsible Sub-Tools Sheet + Pull-tab Pills when collapsed + Status/Dims below
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
                     .testTag("viewer_excluded_actions_row"),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 if (hasActionsRow) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
+                    AnimatedVisibility(
+                        visible = isSubTrayExpanded,
+                        enter = expandVertically(
+                            expandFrom = Alignment.Top,
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                        ) + slideInVertically(initialOffsetY = { -it / 2 }) + fadeIn(),
+                        exit = shrinkVertically(
+                            shrinkTowards = Alignment.Top,
+                            animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+                        ) + slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut()
                     ) {
-                        actionsContent()
+                        var subDragY by remember { mutableFloatStateOf(0f) }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                actionsContent()
+                            }
+                            // Compact drag-handle bar to collapse sub tools tray
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .widthIn(min = 96.dp)
+                                    .defaultMinSize(minHeight = 20.dp)
+                                    .pointerInput(Unit) {
+                                        detectVerticalDragGestures(
+                                            onDragStart = { subDragY = 0f },
+                                            onDragEnd = {
+                                                if (subDragY < -18f) isSubTrayExpanded = false
+                                                subDragY = 0f
+                                            },
+                                            onVerticalDrag = { _, dragAmount -> subDragY += dragAmount }
+                                        )
+                                    }
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { isSubTrayExpanded = false }
+                                    .padding(horizontal = 14.dp, vertical = 2.dp)
+                                    .testTag("viewer_sub_tray_collapse_handle")
+                            ) {
+                                Surface(
+                                    color = Color.Transparent,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.glassLiveBackdrop(
+                                        shape = RoundedCornerShape(50),
+                                        variant = GlassVariant.OVERLAY,
+                                        elevationOverride = 2.dp
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 1.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(24.dp)
+                                                .height(3.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f))
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowUp,
+                                            contentDescription = stringResource(R.string.tray_hide_sub_tools),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+
+                // Centered pull-tab pills whenever Main or Sub tools tray is collapsed
+                if (!isMainTrayExpanded || (hasActionsRow && !isSubTrayExpanded)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!isMainTrayExpanded) {
+                            var mainPullDragY by remember { mutableFloatStateOf(0f) }
+                            val pillShape = RoundedCornerShape(50)
+                            Surface(
+                                color = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                shape = pillShape,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .pointerInput(Unit) {
+                                        detectVerticalDragGestures(
+                                            onDragStart = { mainPullDragY = 0f },
+                                            onDragEnd = {
+                                                if (mainPullDragY > 18f) isMainTrayExpanded = true
+                                                mainPullDragY = 0f
+                                            },
+                                            onVerticalDrag = { _, dragAmount -> mainPullDragY += dragAmount }
+                                        )
+                                    }
+                                    .glassLiveBackdrop(shape = pillShape, variant = GlassVariant.OVERLAY, elevationOverride = 4.dp)
+                                    .clip(pillShape)
+                                    .clickable { isMainTrayExpanded = true }
+                                    .testTag("viewer_main_tray_expand_pill")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(16.dp)
+                                            .height(3.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.tray_show_main_tools),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = stringResource(R.string.tray_show_main_tools),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (hasActionsRow && !isSubTrayExpanded) {
+                            var subPullDragY by remember { mutableFloatStateOf(0f) }
+                            val pillShape = RoundedCornerShape(50)
+                            Surface(
+                                color = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                shape = pillShape,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .pointerInput(Unit) {
+                                        detectVerticalDragGestures(
+                                            onDragStart = { subPullDragY = 0f },
+                                            onDragEnd = {
+                                                if (subPullDragY > 18f) isSubTrayExpanded = true
+                                                subPullDragY = 0f
+                                            },
+                                            onVerticalDrag = { _, dragAmount -> subPullDragY += dragAmount }
+                                        )
+                                    }
+                                    .glassLiveBackdrop(shape = pillShape, variant = GlassVariant.OVERLAY, elevationOverride = 4.dp)
+                                    .clip(pillShape)
+                                    .clickable { isSubTrayExpanded = true }
+                                    .testTag("viewer_sub_tray_expand_pill")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.tray_show_sub_tools),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = stringResource(R.string.tray_show_sub_tools),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -630,7 +630,8 @@ data class DesignModel(
     val completedCutKeys: Set<String> = emptySet(),
     val autoRotateCutting: Boolean = false,
     val isSavedTemplate: Boolean = false,
-    val templateCategory: ProductType? = null
+    val templateCategory: ProductType? = null,
+    val bayLayoutRoot: BayNode? = null
 ) {
     /**
      * Migrates legacy saved joinery fields into the single source of truth:

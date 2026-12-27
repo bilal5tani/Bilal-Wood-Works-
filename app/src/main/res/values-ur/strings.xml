@@ -1223,4 +1223,65 @@
     <string name="simple_done_btn">مکمل</string>
     <string name="simple_hide_trays_cd">ایڈٹ ٹرے چھپائیں</string>
     <string name="simple_exit_fullscreen">فل اسکرین بند کریں</string>
+    <string name="simple_split_auto">آٹو</string>
+    <string name="simple_split_vertical">│ کھڑا</string>
+    <string name="simple_split_horizontal">─ لیٹا</string>
+    <string name="simple_2d_hint_bsp">+ سے تقسیم · × سے حذف · کنارے کے ہینڈل کھینچ کر سائز بدلیں</string>
+
+    <!-- More Tab (Phase 1) -->
+    <string name="nav_more">مزید</string>
+    <string name="more_screen_title">مزید</string>
+    <string name="more_subtitle">ریٹس، دکان کی ترتیبات اور ترجیحات</string>
+    <string name="more_row_rates">مارکیٹ ریٹس</string>
+    <string name="more_row_rates_sub">%1$d میٹریل · %2$s</string>
+    <string name="more_row_shop_rules">دکان کا پروفائل اور اصول</string>
+    <string name="more_row_shop_rules_sub">%1$s · %2$d اصول</string>
+    <string name="more_row_ai">AI سیٹنگز</string>
+    <string name="more_row_ai_sub">پرووائیڈر، ماڈل اور جواب کا انداز</string>
+    <string name="more_row_viewer_defaults">3D ویوئر ڈیفالٹس</string>
+    <string name="more_row_viewer_defaults_sub">جوائنری موڈ، گرڈ، روشنی اور گزمو</string>
+    <string name="more_row_backup">بیک اپ اور بحالی</string>
+    <string name="more_row_backup_sub">آف لائن .json بیک اپ محفوظ یا بحال کریں</string>
+    <string name="glass_advanced_toggle">ایڈوانسڈ</string>
+
+    <!-- Clients > Quotes Tab (Phase 2) -->
+    <string name="clients_tab_clients">کلائنٹس</string>
+    <string name="clients_tab_quotes">کوٹیشنز</string>
+    <string name="client_detail_quotes_header">کوٹیشنز</string>
+
+    <!-- New Tab & Home Banner (Phase 3) -->
+    <string name="home_banner_caption">3D میں ڈیزائن اور کوٹیشن</string>
+    <string name="home_banner_sub">ٹیمپلیٹ، خالی کینوس یا تصویر AI کے لیے نیا ٹیب کھولیں</string>
+    <string name="new_subtitle">ٹیمپلیٹس، تصویر AI اور خالی کینوس</string>
+    <string name="new_blank_canvas_title">خالی کینوس</string>
+    <string name="new_blank_canvas_desc">صفر سے فری اسٹوڈیو 3D ڈیزائن بنائیں</string>
+    <string name="new_photo_ai_short_desc">فرنیچر کی تصویر سے AI ڈیزائن بنائیں</string>
+    <string name="new_templates_section_title">پروڈکٹ ٹیمپلیٹس</string>
+    <string name="new_custom_templates_badge">%1$d کسٹم</string>
+    <string name="new_no_client_option">کوئی کلائنٹ منتخب نہیں</string>
+
+    <!-- Shared Workspace Actions Bar & Unified Sheets (Phase 5) -->
+    <string name="action_bar_cost">لاگت</string>
+    <string name="action_bar_cutting">کٹنگ</string>
+    <string name="action_bar_quote_pdf">کوٹیشن</string>
+    <string name="action_bar_ar">AR</string>
+    <string name="action_bar_snapshot">تصویر</string>
+    <string name="action_bar_assembly">اسمبلی</string>
+    <string name="action_bar_client_view">کلائنٹ ویو</string>
+    <string name="share_design_title">ڈیزائن شیئر کریں</string>
+    <string name="resize_sheet_title">سمارٹ سائز تبدیل کریں</string>
+    <string name="resize_sheet_subtitle">پرزے اور جوڑ متناسب رکھنے کے لیے سمارٹ ری سائز انجن استعمال ہوتا ہے</string>
+
+    <!-- Unified Workspace Shell (Phase 6) -->
+    <string name="workspace_mode_pro_3d">پرو 3D</string>
+    <string name="workspace_mode_blank_canvas">فری اسٹوڈیو</string>
+    <string name="workspace_mode_layout">لے آؤٹ</string>
+
+    <!-- Overflow Menu & Collapsible Tool Trays -->
+    <string name="workspace_menu_modes_label">ورک اسپیس موڈ</string>
+    <string name="workspace_menu_actions_label">اعمال</string>
+    <string name="tray_show_main_tools">ٹولز</string>
+    <string name="tray_hide_main_tools">ٹولز چھپائیں</string>
+    <string name="tray_show_sub_tools">سب ٹولز</string>
+    <string name="tray_hide_sub_tools">سب ٹولز چھپائیں</string>
 </resources>

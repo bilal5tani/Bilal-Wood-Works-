@@ -1305,43 +1305,12 @@ internal fun PartJointToggleRow(
     part: WoodPart,
     onUpdatePartJoint: (String, JointType) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = stringResource(R.string.joint_type_label) + ":",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        JointCatalog.allTypes.forEach { joint ->
-            val selected = part.jointType == joint
-            FilterChip(
-                selected = selected,
-                onClick = { onUpdatePartJoint(part.id, joint) },
-                label = {
-                    Text(
-                        text = woodJointLabel(joint),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                ),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("cut_joint_${part.id}_${joint.name.lowercase()}")
-            )
-        }
-    }
+    com.bilal.woodworks.core.joinery.JointPicker(
+        currentJoint = part.jointType,
+        onSelectJoint = { joint -> onUpdatePartJoint(part.id, joint) },
+        mode = com.bilal.woodworks.core.joinery.JointPickerMode.COMPACT_STRIP,
+        testTagPrefix = "cut_joint_${part.id}"
+    )
 }
 
 @Composable

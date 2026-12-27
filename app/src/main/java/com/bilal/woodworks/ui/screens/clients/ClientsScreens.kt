@@ -31,14 +31,22 @@ import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.*
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import androidx.compose.ui.graphics.Color
+import com.bilal.woodworks.feature.clients.QuoteListItem
+import com.bilal.woodworks.feature.clients.QuotesTabContent
 import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import com.bilal.woodworks.ui.theme.glassAmbientBackground
 import com.bilal.woodworks.ui.viewmodel.MainViewModel
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+
+private enum class ClientsTab {
+    CLIENTS,
+    QUOTES
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,8 +58,25 @@ fun ClientsOrdersScreen(
     designs: List<DesignEntity> = emptyList(),
     quotations: List<QuotationEntity> = emptyList(),
     payments: List<PaymentEntity> = emptyList(),
-    currencySymbol: String = "Rs."
+    currencySymbol: String = "Rs.",
+    initialTab: String? = null,
+    onInitialTabConsumed: () -> Unit = {},
+    onOpenQuoteForDesign: (String) -> Unit = {},
+    onOpenDesign3D: (String) -> Unit = {},
+    onStartNewDesign: () -> Unit = {}
 ) {
+    var activeTab by remember {
+        mutableStateOf(
+            if (initialTab.equals("quotes", ignoreCase = true)) ClientsTab.QUOTES else ClientsTab.CLIENTS
+        )
+    }
+    LaunchedEffect(initialTab) {
+        if (initialTab != null) {
+            activeTab = if (initialTab.equals("quotes", ignoreCase = true)) ClientsTab.QUOTES else ClientsTab.CLIENTS
+            onInitialTabConsumed()
+        }
+    }
+
     var showAddClient by remember { mutableStateOf(false) }
     var pendingDeleteClient by remember { mutableStateOf<ClientEntity?>(null) }
     val glass = LocalGlassStyle.current
@@ -60,16 +85,18 @@ fun ClientsOrdersScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.statusBars,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { showAddClient = true },
-                icon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
-                text = { Text(stringResource(R.string.add_client), fontWeight = FontWeight.SemiBold) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(22.dp),
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 0.dp),
-                modifier = Modifier.testTag("add_client_fab")
-            )
+            if (activeTab == ClientsTab.CLIENTS) {
+                ExtendedFloatingActionButton(
+                    onClick = { showAddClient = true },
+                    icon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
+                    text = { Text(stringResource(R.string.add_client), fontWeight = FontWeight.SemiBold) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(22.dp),
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 0.dp),
+                    modifier = Modifier.testTag("add_client_fab")
+                )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -88,13 +115,14 @@ fun ClientsOrdersScreen(
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold
                 )
-                if (clients.isNotEmpty()) {
+                val badgeCount = if (activeTab == ClientsTab.CLIENTS) clients.size else quotations.size
+                if (badgeCount > 0) {
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            text = "${clients.size}",
+                            text = "$badgeCount",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -103,9 +131,61 @@ fun ClientsOrdersScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
-            if (clients.isEmpty()) {
+            // Clients | Quotes Segmented Tab Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    Triple(ClientsTab.CLIENTS, "${stringResource(R.string.clients_tab_clients)} (${clients.size})", "clients_tab_clients"),
+                    Triple(ClientsTab.QUOTES, "${stringResource(R.string.clients_tab_quotes)} (${quotations.size})", "clients_tab_quotes")
+                ).forEach { (tab, label, tag) ->
+                    val selected = activeTab == tab
+                    Surface(
+                        onClick = { activeTab = tab },
+                        shape = RoundedCornerShape(50),
+                        color = if (selected) MaterialTheme.colorScheme.primary else glass.subtleColor,
+                        border = if (selected) null else glass.borderStroke(1.dp, subtle = true),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(tag)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            if (activeTab == ClientsTab.QUOTES) {
+                QuotesTabContent(
+                    quotations = quotations,
+                    designs = designs,
+                    orders = orders,
+                    clients = clients,
+                    currencySymbol = currencySymbol,
+                    onOpenQuoteForDesign = onOpenQuoteForDesign,
+                    onOpenDesign3D = onOpenDesign3D,
+                    onOpenClient = onSelectClient,
+                    onStartNewDesign = onStartNewDesign,
+                    bottomPaddingDp = 96
+                )
+            } else if (clients.isEmpty()) {
                 Card(
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = glass.cardColor),
@@ -300,7 +380,8 @@ fun ClientDetailScreen(
     viewModel: MainViewModel,
     onBack: () -> Unit,
     onNewDesignForOrder: (String) -> Unit,
-    onOpenDesign: (String) -> Unit
+    onOpenDesign: (String) -> Unit,
+    onOpenQuote: (String) -> Unit = {}
 ) {
     var showAddOrder by remember { mutableStateOf(false) }
     var paymentOrderTarget by remember { mutableStateOf<OrderEntity?>(null) }
@@ -550,6 +631,42 @@ fun ClientDetailScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    // Linked Quotations using shared QuoteListItem
+                    if (orderQuotes.isNotEmpty()) {
+                        val moneyFormat = remember { NumberFormat.getIntegerInstance(Locale.US) }
+                        val quoteDateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
+                        val isApprovedOrder = order.status != OrderStatus.QUOTATION
+                        val quoteStatusText = if (isApprovedOrder) {
+                            order.status.name.replace('_', ' ')
+                        } else {
+                            stringResource(R.string.pending_quotes_status_awaiting)
+                        }
+                        Text(
+                            text = stringResource(R.string.client_detail_quotes_header),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        orderQuotes.sortedByDescending { it.createdAt }.forEach { quote ->
+                            val designExists = orderDesigns.any { it.id == quote.designId } ||
+                                designs.any { it.id == quote.designId }
+                            QuoteListItem(
+                                quote = quote,
+                                currencySymbol = cur,
+                                formattedTotal = moneyFormat.format(quote.finalTotal.roundToInt()),
+                                formattedDiscount = moneyFormat.format(quote.discountAmount.roundToInt()),
+                                dateLabel = quoteDateFormat.format(Date(quote.createdAt)),
+                                subtitle = order.title,
+                                statusLabel = quoteStatusText,
+                                isApproved = isApprovedOrder,
+                                designExists = designExists,
+                                onOpenQuote = { if (designExists) onOpenQuote(quote.designId) },
+                                onOpen3D = { if (designExists) onOpenDesign(quote.designId) },
+                                onOpenClient = null
+                            )
                         }
                     }
 

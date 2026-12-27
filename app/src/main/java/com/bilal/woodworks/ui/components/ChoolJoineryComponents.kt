@@ -65,7 +65,6 @@ fun joineryTemplateDescription(jointType: JointType?): String =
 @Composable
 fun choolJointTypeDisplayName(jointType: JointType): String = woodJointLabel(jointType)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun JoineryPresetTemplateChips(
     selectedJointType: JointType?,
@@ -73,56 +72,16 @@ fun JoineryPresetTemplateChips(
     testTagPrefix: String = "joinery_template",
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.joinery_preset_template_label),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            text = joineryTemplateDescription(selectedJointType),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        val quickChoices = remember {
-            listOf(
-                null,
-                JointType.MORTISE_TENON,
-                JointType.HALF_LAP,
-                JointType.THROUGH_DOVETAIL,
-                JointType.DADO_HOUSING,
-                JointType.DOWEL,
-                JointType.BISCUIT,
-                JointType.POCKET_HOLE,
-                JointType.CAM_LOCK
-            )
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            quickChoices.forEach { preset ->
-                val tagSuffix = preset?.name?.lowercase() ?: "auto_smart"
-                FilterChip(
-                    selected = selectedJointType == preset,
-                    onClick = { onSelectJointType(preset) },
-                    label = {
-                        Text(
-                            text = joineryTemplateDisplayName(preset),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_$tagSuffix")
-                )
-            }
-        }
-    }
+    com.bilal.woodworks.core.joinery.JointPicker(
+        currentJoint = selectedJointType ?: JointType.BUTT,
+        onSelectJoint = { joint -> onSelectJointType(joint) },
+        mode = com.bilal.woodworks.core.joinery.JointPickerMode.PRESET_CHIPS,
+        autoModeSelected = selectedJointType == null,
+        onSelectAutoMode = { onSelectJointType(null) },
+        onSelectNullableJoint = onSelectJointType,
+        testTagPrefix = testTagPrefix,
+        modifier = modifier
+    )
 }
 
 private enum class JointDirectionChoice {

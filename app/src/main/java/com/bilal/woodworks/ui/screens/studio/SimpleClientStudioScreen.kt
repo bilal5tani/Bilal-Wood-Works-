@@ -164,9 +164,7 @@ fun SimpleClientStudioScreen(
         }
     }
 
-    val isTableLike = design?.spec is ProductSpec.TableSpec ||
-        (design?.spec is ProductSpec.CustomSpec &&
-            design.parts.none { it.role == com.bilal.woodworks.domain.model.PartRole.PARTITION })
+    val isTableLike = design?.spec is ProductSpec.TableSpec
     val primaryTopPlankId = remember(design?.parts) { viewModel.findPrimaryTopPlankId(design) }
 
     // Smart default blueprint mode for the 2D Plan toggle
@@ -291,6 +289,11 @@ fun SimpleClientStudioScreen(
                     selectedCompartmentId = selectedCompId,
                     selectedPartIdForShape = primaryTopPlankId,
                     onSelectCompartment = { selectedCompId = it },
+                    onSplitBay = { leafId, axis -> viewModel.splitBayNode(leafId, axis) },
+                    onDeleteBay = { leafId -> viewModel.deleteBayNode(leafId) },
+                    onResizeBaySplitRatio = { splitNodeId, newRatio, minRatio, maxRatio ->
+                        viewModel.resizeBaySplitRatio(splitNodeId, newRatio, minRatio, maxRatio)
+                    },
                     onResizeAlmariDivider = { compId, newW -> viewModel.resizeCompartmentWidth(compId, newW) },
                     onResizeKitchenDivider = { unitId, newW -> viewModel.resizeKitchenUnitWidth(unitId, newW) },
                     onResizeRackDivider = { idx, newW -> viewModel.resizeRackColumnWidth(idx, newW) },
