@@ -42,6 +42,8 @@ import com.bilal.woodworks.ui.components.UnitSelectorRow
 import com.bilal.woodworks.ui.screens.compartment.FreePartGeometryControls
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
+import com.bilal.woodworks.ui.viewmodel.SelectionState
+import com.bilal.woodworks.ui.viewmodel.toSelectionState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -561,6 +563,32 @@ fun ScratchStudioModifyTab(
     currencySymbol: String = "Rs",
     modifier: Modifier = Modifier
 ) {
+    ScratchStudioModifyTab(
+        selectedPart = selectedPart,
+        spec = spec,
+        activeUnit = uiState.activeUnit,
+        selectionState = uiState.toSelectionState(),
+        ratesList = ratesList,
+        ratesMap = ratesMap,
+        viewModel = viewModel,
+        currencySymbol = currencySymbol,
+        modifier = modifier
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ScratchStudioModifyTab(
+    selectedPart: WoodPart?,
+    spec: ProductSpec.CustomSpec,
+    activeUnit: UnitSystem,
+    selectionState: SelectionState,
+    ratesList: List<MaterialRateEntity>,
+    ratesMap: Map<String, MaterialRateInfo>,
+    viewModel: EditorViewModel,
+    currencySymbol: String = "Rs",
+    modifier: Modifier = Modifier
+) {
     if (selectedPart == null) {
         Box(
             modifier = modifier
@@ -592,7 +620,7 @@ fun ScratchStudioModifyTab(
     ) {
         // Name + Qty + Unit selector
         UnitSelectorRow(
-            selectedUnit = uiState.activeUnit,
+            selectedUnit = activeUnit,
             onSelectUnit = { viewModel.setActiveUnit(it) }
         )
 
@@ -619,21 +647,21 @@ fun ScratchStudioModifyTab(
         UnitDimensionInput(
             label = stringResource(R.string.dim_length),
             valueMm = lengthMm,
-            unitSystem = uiState.activeUnit,
+            unitSystem = activeUnit,
             onValueMmChange = { lengthMm = it },
             testTagPrefix = "studio_len"
         )
         UnitDimensionInput(
             label = stringResource(R.string.dim_width),
             valueMm = widthMm,
-            unitSystem = uiState.activeUnit,
+            unitSystem = activeUnit,
             onValueMmChange = { widthMm = it },
             testTagPrefix = "studio_wid"
         )
         UnitDimensionInput(
             label = stringResource(R.string.dim_thickness),
             valueMm = thickMm,
-            unitSystem = uiState.activeUnit,
+            unitSystem = activeUnit,
             onValueMmChange = { thickMm = it },
             testTagPrefix = "studio_thk"
         )
@@ -743,7 +771,7 @@ fun ScratchStudioModifyTab(
         )
 
         if (supportsGrainDirection(selectedPart)) {
-            val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
+            val selectedCount = if (selectionState.selectedPartIds.isNotEmpty()) selectionState.selectedPartIds.size else 1
             GrainDirectionToggleCard(
                 currentGrain = selectedPart.grainDirection,
                 selectedPartsCount = selectedCount,
@@ -758,7 +786,7 @@ fun ScratchStudioModifyTab(
         }
 
         if (com.bilal.woodworks.ui.components.supportsWoodJointType(selectedPart)) {
-            val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
+            val selectedCount = if (selectionState.selectedPartIds.isNotEmpty()) selectionState.selectedPartIds.size else 1
             com.bilal.woodworks.ui.components.WoodJointSelectorCard(
                 currentJoint = selectedPart.jointType,
                 selectedPartsCount = selectedCount,
@@ -773,12 +801,12 @@ fun ScratchStudioModifyTab(
         }
 
         if (EdgeBandingCatalog.supportsEdgeBanding(selectedPart)) {
-            val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
+            val selectedCount = if (selectionState.selectedPartIds.isNotEmpty()) selectionState.selectedPartIds.size else 1
             EdgeBandingSelectorCard(
                 part = selectedPart,
                 ratesMap = ratesMap,
                 currencySymbol = currencySymbol,
-                unitSystem = uiState.activeUnit,
+                unitSystem = activeUnit,
                 selectedPartsCount = selectedCount,
                 onUpdateEdgeBanding = { ebSpec ->
                     viewModel.updatePartOverride(selectedPart.id, edgeBanding = ebSpec)
@@ -795,9 +823,9 @@ fun ScratchStudioModifyTab(
         FreePartGeometryControls(
             part = selectedPart,
             spec = spec,
-            unitSystem = uiState.activeUnit,
+            unitSystem = activeUnit,
             viewModel = viewModel,
-            isMovePartMode = uiState.isMovePartMode,
+            isMovePartMode = selectionState.isMovePartMode,
             onToggleMovePartMode = { viewModel.toggleMovePartMode() },
             showDimensionsEditor = false
         )

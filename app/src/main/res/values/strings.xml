@@ -5,13 +5,11 @@
     <string name="nav_home">Home</string>
     <string name="nav_new_design">New</string>
     <string name="nav_clients">Clients</string>
-    <string name="nav_settings">Rates</string>
     <string name="action_back">Back</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
     <string name="action_edit">Edit</string>
-    <string name="action_add">Add</string>
     <string name="action_copy">Save as Copy</string>
     <string name="action_duplicate">Duplicate</string>
     <string name="action_undo">Undo</string>
@@ -19,7 +17,6 @@
     <string name="action_share">Share</string>
     <string name="action_apply">Apply</string>
     <string name="action_close">Close</string>
-    <string name="coming_soon_badge">Coming Soon</string>
 
     <!-- Home Screen -->
     <string name="home_subtitle">3D Woodwork Design &amp; Costing Studio</string>
@@ -48,13 +45,8 @@
     <string name="product_rack">Shelf / Rack</string>
     <string name="product_free_design">Free Design Editor</string>
     <string name="product_free_design_desc">Custom boards, legs, snapping &amp; free 3D layout</string>
-    <string name="product_photo_design">Photo to Design (AI)</string>
-    <string name="product_photo_design_desc">Upload or capture a furniture photo to generate an editable 3D layout</string>
     <string name="ai_badge">AI</string>
     <string name="home_photo_ai_short">Photo AI</string>
-    <string name="coming_soon_phase_2">Available in Phase 2</string>
-    <string name="coming_soon_phase_3">Coming Soon in Phase 3</string>
-    <string name="coming_soon_phase_4">Coming Soon in Phase 4</string>
     <string name="design_name_label">Design Title</string>
     <string name="select_client_label">Client &amp; Order (Optional)</string>
     <string name="create_and_open_3d">Create &amp; Open 3D Editor</string>
@@ -73,7 +65,6 @@
     <string name="unit_pill_in">in</string>
     <string name="unit_pill_mm">mm</string>
     <string name="unit_pill_cm">cm</string>
-    <string name="viewer_measurement_units_label">Measurement Pill Units</string>
     <string name="dim_height">Height</string>
     <string name="dim_width">Width</string>
     <string name="dim_depth">Depth</string>
@@ -82,10 +73,6 @@
 
     <!-- 3D Editor -->
     <string name="editor_title">3D Editor</string>
-    <string name="view_3d">3D</string>
-    <string name="view_front">Front</string>
-    <string name="view_side">Side</string>
-    <string name="view_top">Top</string>
     <string name="toggle_doors_open">Open Doors</string>
     <string name="toggle_doors_close">Close Doors</string>
     <string name="toggle_drawers_open">Open Drawers</string>
@@ -97,12 +84,10 @@
     <string name="capture_snapshot">Snapshot</string>
     <string name="snapshot_saved">3D snapshot saved for quotation</string>
     <string name="compartment_edit_btn">Compartment / Section Edit</string>
-    <string name="material_cost_btn">Material &amp; Cost</string>
     <string name="cutting_layout_btn">Cutting Layout</string>
     <string name="quotation_btn">Quotation PDF</string>
     <string name="selected_part_title">Selected Part</string>
     <string name="tap_part_hint">Tap any part in 3D to edit material, thickness, or edge banding</string>
-    <string name="cost_delta_label">Change</string>
     <string name="revision_notice">Linked to saved quote: editing creates Revision %1$d</string>
     <string name="copy_created">Saved as new copy</string>
     <string name="shop_suggestion_title">Shop Rule Suggestion</string>
@@ -117,7 +102,6 @@
     <string name="door_panel_screen_title">Door &amp; Chowkhat Edit</string>
     <string name="table_parts_screen_title">Table Structure Edit</string>
     <string name="locked_label">Locked</string>
-    <string name="unlocked_label">Unlocked</string>
     <string name="lock_width">Lock Width</string>
     <string name="unlock_width">Unlock Width</string>
     <string name="add_compartment">Add Khana</string>
@@ -172,7 +156,6 @@
     <string name="generate_and_share_pdf">Generate &amp; Share PDF</string>
     <string name="advance_amount">Advance</string>
     <string name="balance_amount">Balance</string>
-    <string name="delivery_date_label">Delivery Date</string>
     <string name="terms_label">Terms &amp; Conditions</string>
 
     <!-- Clients & Orders -->
@@ -327,7 +310,6 @@
     <string name="auto_rotate_cutting">Auto-Rotate (Max Fit)</string>
     <string name="cut_progress_summary">%1$d / %2$d cut</string>
     <string name="usable_offcut_label">Largest Offcut: %1$s × %2$s</string>
-    <string name="mark_cut_desc">Mark part as cut</string>
     <string name="cut_done_badge">Cut ✓</string>
     <string name="filter_all_cuts">All</string>
     <string name="filter_sheets_only">Sheets (%1$d)</string>
@@ -346,13 +328,10 @@
 
     <!-- 3D Pan, Zoom, Wireframe & Edge Edit -->
     <string name="zoom_selected_part">Zoom Part</string>
-    <string name="reset_3d_view">Reset View</string>
     <string name="toggle_wireframe">Wireframe</string>
-    <string name="toggle_edge_edit">Resize Edges</string>
     <string name="toggle_move_part">Move 3D</string>
     <string name="gesture_hint_pan_zoom">1 finger: Orbit • 2 fingers: Move &amp; Zoom • Double-tap part: Focus</string>
     <string name="edge_edit_hint">Drag any colored edge grip like a window border to resize</string>
-    <string name="move_part_hint">Drag Red (X), Green (Y), Blue (Z) arrows or center handle to move part</string>
 
     <!-- 3ds Max Material Palette & Auto/Manual Adjust -->
     <string name="create_materials_title">3D Material &amp; Object Builder</string>
@@ -376,52 +355,19 @@
     <string name="prim_rod">SS Rod</string>
 
     <!-- In-Viewer Tool Tray, Improved Move Arrows & Viewer Settings -->
-    <string name="viewer_tools_tray">Tools</string>
-    <string name="viewer_show_tray">Show Tools</string>
-    <string name="viewer_hide_tray">Hide Tools</string>
-    <string name="tool_orbit_select">Select / Orbit</string>
-    <string name="viewer_settings_title">3D Viewer Settings</string>
     <string name="viewer_settings_btn">Settings</string>
-    <string name="viewer_grid_toggle">Show 3D Floor Grid</string>
     <string name="viewer_grid_short">Grid</string>
-    <string name="viewer_grid_spacing">Grid Cell Spacing</string>
-    <string name="viewer_axes_toggle">Show Origin Axes (X / Y / Z)</string>
-    <string name="viewer_dimensions_toggle">CAD Dimensions (AutoCAD Style)</string>
-    <string name="viewer_marking_scope_toggle">Show Part Callouts on All Items</string>
-    <string name="viewer_marking_all_desc">ON: Overall CAD lines + leader callouts on parts</string>
-    <string name="viewer_marking_selected_desc">OFF: Clean CAD dimension lines on selection / overall box</string>
-    <string name="marking_scope_all">Overall + All Parts</string>
-    <string name="marking_scope_selected">Selected / Overall Only</string>
     <string name="inspect_total_length">Total Length</string>
     <string name="inspect_chool_length">Chool Length</string>
-    <string name="inspect_chool_none">None (0)</string>
     <string name="inspect_clear_area_label">Without Chool (L × W × H)</string>
-    <string name="viewer_theme_label">Viewport Background Theme</string>
-    <string name="viewer_theme_warm">Warm Studio</string>
-    <string name="viewer_theme_light">Clean CAD</string>
-    <string name="viewer_theme_dark">Dark Studio</string>
-    <string name="viewer_lighting_label">Studio Lighting Brightness</string>
-    <string name="viewer_sensitivity_label">Orbit &amp; Pan Sensitivity</string>
-    <string name="viewer_snap_label">Magnetic Snap (Free Design)</string>
-    <string name="move_step_label">Step</string>
     <string name="move_nudge_hint">Drag 3D arrows or tap precision arrows below</string>
     <string name="active_tool_badge">Active: %1$s</string>
-    <string name="clean_view_show_tools">Show Tools</string>
-    <string name="tooltip_duplicate_select_first">Duplicate (select a part first)</string>
     <string name="tooltip_orbit_cam">Orbit Camera (1-finger rotate)</string>
     <string name="tooltip_pan">Pan Camera (Hand move)</string>
     <string name="tooltip_multi_select">Multi-Select / Box Marquee</string>
-    <string name="tooltip_universal_gizmo">All-in-One Gizmo (Move, Scale, Rotate)</string>
-    <string name="tooltip_move">Move Part (X / Y / Z arrows)</string>
-    <string name="tooltip_scale">Scale Edges (Drag box handles)</string>
-    <string name="tooltip_rotate">Rotate 3D (X / Y / Z rings)</string>
     <string name="tooltip_camera_views">Camera View Angles</string>
 
     <!-- Camera Views, In-Viewer Transform HUD, Editable Dimensions, Chool & Colors -->
-    <string name="view_perspective">Persp</string>
-    <string name="view_left">Left</string>
-    <string name="view_right">Right</string>
-    <string name="view_bottom">Bottom</string>
     <string name="tool_move">Move</string>
     <string name="tool_pan">Pan</string>
     <string name="tool_rotate">Rotate</string>
@@ -441,14 +387,12 @@
 
     <!-- Scratch Studio & Trim / PVC Gola -->
     <string name="trim_profiles_section">PVC Gola &amp; Trim Profiles (RFT)</string>
-    <string name="scratch_studio_btn">Scratch Studio</string>
     <string name="scratch_studio_title">3D Scratch Studio</string>
     <string name="prim_pvc_gola">PVC Gola</string>
     <string name="tab_create">Create</string>
     <string name="tab_modify">Modify</string>
     <string name="tab_parts">Parts</string>
     <string name="tool_orbit_cam">Orbit</string>
-    <string name="tool_rotate_part">Rotate 3D</string>
     <string name="rotate_add_item_first">Add an item first from Create tab to rotate it</string>
     <string name="rotate_part_panel_title">Rotate Part (X / Y / Z)</string>
     <string name="rotate_axis_x">X Tilt</string>
@@ -471,11 +415,6 @@
     <string name="cat_blocks_hw">Blocks &amp; HW</string>
     <string name="empty_scratch_hint">Blank Studio Canvas — tap + to pick wood, sheets, or parts</string>
     <string name="select_part_to_modify">Tap any part in 3D or switch to Create to add materials</string>
-    <string name="open_in_scratch_studio">3D Studio</string>
-    <string name="rotate_part_hint">Use 90° flips, 5°/10° steppers, or slider below while orbiting in 3D</string>
-    <string name="new_studio_dialog_title">New Scratch Studio Project</string>
-    <string name="mode_simple_carpenter">Simple</string>
-    <string name="mode_pro_3d">Pro 3D</string>
     <string name="tab_carpenter_cut">Cut &amp; Add</string>
     <string name="tab_carpenter_join">Join &amp; Move</string>
     <string name="cut_dialog_title">Cut &amp; Place Piece</string>
@@ -611,7 +550,6 @@
     <string name="modifier_open_btn">Modify</string>
     <string name="tooltip_settings">3D Viewer Settings</string>
     <string name="tooltip_fullscreen">Toggle Full Screen</string>
-    <string name="tooltip_material_library">Material &amp; Finish Library</string>
     <string name="tooltip_hardware_catalog">Hardware &amp; Joinery Catalog</string>
     <string name="tooltip_modifier_sheet">Show / Hide Tool Modifier</string>
     <string name="modifier_gizmo_tab_move">Move</string>
@@ -641,16 +579,10 @@
     <string name="joinery_mode_manual_desc">Ask which piece gets Chool and which gets Hole</string>
     <string name="joinery_auto_connect_all_btn">Apply Preset to Touching Parts</string>
     <string name="joinery_preset_template_label">Preset Joint Template</string>
-    <string name="joinery_template_auto_smart">Auto Smart</string>
-    <string name="joinery_template_mortise_tenon">Mortise &amp; Tenon</string>
     <string name="joinery_template_half_lap">Half-Lap</string>
     <string name="joinery_template_dovetail">Dovetail</string>
     <string name="joinery_template_dado">Dado Housing</string>
     <string name="joinery_template_auto_smart_desc">Auto picks Mortise &amp; Tenon for solid wood and Dado for boards</string>
-    <string name="joinery_template_mortise_tenon_desc">Stepped Chool tenon locked inside carved mortise pocket</string>
-    <string name="joinery_template_half_lap_desc">50%% stepped overlapping lap joint for flush frame corners</string>
-    <string name="joinery_template_dovetail_desc">Flared interlocking dovetail wedge resists pulling apart</string>
-    <string name="joinery_template_dado_desc">Groove &amp; tongue housing cut for sheet panels and shelves</string>
     <string name="chool_setup_dialog_title">Smart Connect Joint Setup</string>
     <string name="chool_setup_dialog_subtitle">Select preset joint template and which piece carries the male vs pocket side:</string>
     <string name="chool_option_tenon_on_to_hole_in">%1$s → Pocket in %2$s</string>
@@ -668,7 +600,6 @@
     <string name="chool_pair_not_touching">Move %1$s and %2$s together to cut a joint between them</string>
 
     <!-- ViewCube Camera HUD -->
-    <string name="view_back">Back</string>
     <string name="viewcube_face_top">TOP</string>
     <string name="viewcube_face_bottom">BOT</string>
     <string name="viewcube_face_front">FRONT</string>
@@ -678,7 +609,6 @@
     <string name="viewcube_home_desc">Reset to Home 3D View</string>
     <string name="viewcube_mode_ortho">3D Ortho</string>
     <string name="viewcube_mode_persp">Persp</string>
-    <string name="viewcube_toggle_fov_desc">Toggle Perspective or Orthographic 3D projection</string>
 
     <!-- Viewport Declutter, Up-Arrow Handle, + Wood Sheet & Tray Indicators -->
     <string name="menu_more_actions">More actions</string>
@@ -686,7 +616,6 @@
     <string name="open_modifier_handle_label">Modify</string>
     <string name="add_wood_sheet_desc">Add wood or sheet</string>
     <string name="close_wood_sheet_desc">Close wood picker</string>
-    <string name="studio_workspace_mode_label">Studio Workspace Mode</string>
     <string name="scroll_tray_left">Scroll tools left</string>
     <string name="scroll_tray_right">Scroll tools right</string>
     <string name="scroll_tray_up">Scroll tools up</string>
@@ -699,26 +628,16 @@
     <string name="tool_resizer">Item Resizer</string>
     <string name="tooltip_resizer">Item Resizer (Edge &amp; Corner Bounding Box)</string>
     <string name="smart_guides_toggle">Smart Guides (Align &amp; Equal Spacing)</string>
-    <string name="smart_guides_desc">Snap to nearby part edges, centers, and equal spacing gaps</string>
     <string name="smart_guides_short">Smart Guides</string>
     <string name="resizer_uniform_lock">Proportional Lock</string>
     <string name="group_resize_title">Group Resizer (%1$d parts)</string>
     <string name="group_resize_open_box">3D Box Resizer</string>
 
     <!-- Gizmos Settings & Tool Submenu -->
-    <string name="gizmos_settings_title">Gizmos</string>
-    <string name="gizmo_size_label">Gizmo Size</string>
-    <string name="gizmo_size_small">Small</string>
-    <string name="gizmo_size_medium">Medium</string>
-    <string name="gizmo_size_large">Large</string>
-    <string name="gizmo_tool_label">Gizmo Tool</string>
     <string name="gizmo_tool_all_in_one">All-in-One</string>
     <string name="gizmo_tool_move_only">Move Only</string>
     <string name="gizmo_tool_rotate_only">Rotate Only</string>
     <string name="gizmo_tool_scale_only">Scale Only</string>
-    <string name="gizmo_flip_sensitivity">Flipping Sensitivity</string>
-    <string name="gizmo_rotation_sensitivity">Rotation Sensitivity</string>
-    <string name="gizmo_scaling_sensitivity">Scaling Sensitivity</string>
 
     <!-- 3D Tape Measure Tool -->
     <string name="tool_tape_measure">Tape Measure</string>
@@ -788,14 +707,6 @@
     <string name="scratch_studio_numbered_title">Scratch Studio %1$d</string>
 
     <!-- Organized 3D Viewer Settings Sections -->
-    <string name="settings_section_workspace">Workspace &amp; Units</string>
-    <string name="settings_section_appearance">Appearance &amp; Lighting</string>
-    <string name="settings_section_guides">Guides &amp; Dimensions</string>
-    <string name="settings_section_gizmos">Gizmos &amp; Transform</string>
-    <string name="settings_section_joinery">Joinery &amp; Chool</string>
-    <string name="viewer_settings_subtitle">Configure viewport look, guides, gizmos &amp; joinery</string>
-    <string name="viewer_grid_spacing_short">Grid Step</string>
-    <string name="viewer_snap_spacing_short">Snap Step</string>
 
     <!-- 3ds Max Style Camera View Menu -->
     <string name="view_menu_projection">Projection</string>
@@ -910,11 +821,6 @@
     <string name="vs_mode_auto_smart">Auto smart</string>
     <string name="vs_mode_manual_ask">Manual (ask)</string>
     <string name="vs_preset_template">Preset template</string>
-    <string name="vs_tpl_auto_smart">Auto smart</string>
-    <string name="vs_tpl_mortise_tenon">Mortise and tenon</string>
-    <string name="vs_tpl_half_lap">Half-lap</string>
-    <string name="vs_tpl_dovetail">Dovetail</string>
-    <string name="vs_tpl_dado">Dado housing</string>
     <string name="vs_apply_touching">Apply to touching parts</string>
     <string name="vs_grid_50">50 mm</string>
     <string name="vs_grid_100">100 mm</string>
@@ -926,7 +832,6 @@
 
     <!-- Flat App Settings Sections -->
     <string name="as_section_preferences">Preferences</string>
-    <string name="as_section_rates">Material and hardware rates</string>
     <string name="rates_screen_title">Market Rates</string>
     <string name="rates_screen_subtitle">%1$d materials &amp; hardware</string>
     <string name="rates_stat_total">Total</string>
@@ -946,9 +851,7 @@
     <string name="rates_delete_msg">Remove \"%1$s\" from your saved market rates?</string>
     <string name="rates_wastage_label">Wastage %1$s%%</string>
     <string name="rates_unit_label">Unit</string>
-    <string name="cam_preset_hold_hint">Hold &amp; drag</string>
     <string name="as_shop_logo_btn">Shop logo</string>
-    <string name="as_rates_count">%1$d items</string>
     <string name="as_material_name_label">Material name</string>
     <string name="as_default_thickness_label">Default thickness (mm)</string>
     <string name="as_backup_json_summary">JSON</string>
@@ -964,10 +867,7 @@
     <string name="wood_teak">Teak</string>
     <string name="wood_maple">Maple</string>
     <string name="wood_mahogany">Mahogany</string>
-    <string name="cam_preset_front">Front</string>
     <string name="cam_preset_top">Top</string>
-    <string name="cam_preset_iso">Iso</string>
-    <string name="cam_preset_side">Side</string>
     <string name="cam_preset_bottom">Bottom</string>
     <string name="cam_preset_left">Left</string>
     <string name="cam_preset_right">Right</string>
@@ -976,17 +876,6 @@
     <!-- Woodworking Joint Type Specifications -->
     <string name="joint_type_label">Joint Type</string>
     <string name="joint_type_none">None</string>
-    <string name="joint_type_dowel">Dowel</string>
-    <string name="joint_type_mortise_tenon">Mortise &amp; Tenon</string>
-    <string name="joint_type_mortise_tenon_short">M&amp;T</string>
-    <string name="joint_type_biscuit">Biscuit</string>
-    <string name="joint_type_pocket_hole">Pocket Hole</string>
-    <string name="joint_type_pocket_hole_short">Pocket</string>
-    <string name="joint_spec_none">No woodworking joint specified for cut list</string>
-    <string name="joint_spec_dowel">8 mm fluted wooden dowels + wood glue</string>
-    <string name="joint_spec_mortise_tenon">Cut tenon &amp; matching mortise + wood glue</string>
-    <string name="joint_spec_biscuit">#20 beechwood biscuits + wood glue</string>
-    <string name="joint_spec_pocket_hole">15° pocket jig holes + coarse pocket screws</string>
     <string name="joint_apply_multi_btn">Apply to %1$d Selected</string>
     <string name="cut_joint_badge">Joint: %1$s</string>
     <string name="cut_joint_summary_label">Joint specs:</string>
@@ -1006,7 +895,6 @@
     <string name="ai_assist_retry">Retry</string>
     <string name="ai_assist_clear">Clear chat</string>
     <string name="ai_assist_thinking">Thinking…</string>
-    <string name="ai_assist_planning">Preparing finish &amp; joint plan…</string>
     <string name="ai_assist_recommended_finish">Recommended Finish</string>
     <string name="ai_assist_recommended_joints">Joint Upgrades (%1$d)</string>
     <string name="ai_assist_applied_toast">AI finish &amp; joint suggestions applied (Undo to revert)</string>
@@ -1090,8 +978,6 @@
     <string name="snapshot_share_btn">Share</string>
     <string name="snapshot_share_chooser">Share 3D design snapshot</string>
     <string name="snapshot_share_failed">Could not prepare image to share.</string>
-    <string name="snapshot_dims_badge">W %1$s × H %2$s × D %3$s</string>
-    <string name="snapshot_parts_badge">%1$d pcs</string>
 
     <!-- Glassmorphism / Frosted Glass UI Settings -->
     <string name="glass_settings_title">Frosted Glass UI</string>
@@ -1123,8 +1009,6 @@
     <string name="joinery_settings_title">Joinery Settings</string>
     <string name="show_joints_title">Show joints</string>
     <string name="show_joints_subtitle">Highlight joints in 3D viewer — tap any joint directly to open Setup</string>
-    <string name="show_joints_on_chip">Joints ON</string>
-    <string name="show_joints_off_chip">Joints OFF</string>
     <string name="vs_show_joints_summary_on">Joints shown</string>
 
     <!-- Pending Quotes Screen -->
@@ -1190,7 +1074,6 @@
     <string name="joint_picker_tip_label">Workshop tip:</string>
     <string name="joint_picker_tools_label">Tools:</string>
     <string name="joint_picker_best_match">Recommended:</string>
-    <string name="joint_picker_alternatives">Alternatives:</string>
     <string name="joint_picker_no_hw">No extra hardware (shop-made)</string>
     <string name="joint_picker_hw_scaled_note">Auto-adds: %1$s (scaled by joint length)</string>
     <string name="show_advanced_joints_title">Show Advanced Joints</string>
@@ -1213,7 +1096,6 @@
     <string name="joint_tolerance_title">Joint Contact Tolerance</string>
     <string name="joint_tolerance_subtitle">Max gap between parts treated as touching (default 4 mm)</string>
     <string name="joint_tolerance_value">%.1f mm</string>
-    <string name="joint_ghost_preview_label">Ghost Preview</string>
 
     <!-- AR Customer Preview (Part A) -->
     <string name="ar_view_in_ar">View in AR</string>
@@ -1241,7 +1123,6 @@
     <string name="ar_install_update_btn">Install / Update ARCore</string>
     <string name="ar_open_app_settings">Open App Settings</string>
     <string name="ar_real_size_locked">Real size 1:1 locked</string>
-    <string name="ar_scan_hint_ready_part_b">Move phone slowly toward the floor. Live AR scanning &amp; placement engine ready for Part B.</string>
 
     <!-- AR Floor Scan & Placement (Part B) -->
     <string name="ar_scan_title">Scan the Room Floor</string>
@@ -1272,8 +1153,6 @@
     <string name="ar_error_tracking_lost">Tracking lost — move phone slowly over textured area.</string>
     <string name="ar_error_low_light">Low light detected — turn on room lights for better accuracy.</string>
     <string name="ar_error_session_failed">AR session could not start. Please restart AR.</string>
-    <string name="ar_coming_part_c">AR Measure &amp; Fit Check unlocks in Part C.</string>
-    <string name="ar_coming_part_d">AR Capture &amp; Share unlocks in Part D.</string>
 
     <!-- AR Measure & Fit Check (Part C) -->
     <string name="ar_measure_hold_steady">Hold the phone steady</string>
@@ -1304,7 +1183,6 @@
     <string name="ar_capture_pick_client">Send to client (optional)</string>
     <string name="ar_capture_attach_pdf">Attach Quotation PDF</string>
     <string name="ar_capture_save_order">Save to %1$s\'s Orders</string>
-    <string name="ar_capture_share_btn">Share</string>
     <string name="ar_capture_save_gallery">Save</string>
     <string name="ar_capture_record_15s">15s Video</string>
     <string name="ar_capture_retake">Retake</string>
@@ -1346,7 +1224,6 @@
     <string name="simple_tab_layout">Layout</string>
     <string name="simple_tab_shape">Top Shape</string>
     <string name="simple_tab_finish">Finish</string>
-    <string name="simple_2d_hint_front">Drag amber divider handles to resize bays · Pinch to zoom</string>
     <string name="simple_2d_hint_top">Drag handles to resize W/D or round corners · Pinch to zoom</string>
     <string name="simple_2d_reset_view">Reset view</string>
     <string name="simple_top_shape_label">Top plank shape</string>
@@ -1417,7 +1294,6 @@
     <string name="action_bar_snapshot">Snapshot</string>
     <string name="action_bar_assembly">Assembly</string>
     <string name="action_bar_client_view">Client View</string>
-    <string name="share_design_title">Share Design</string>
     <string name="resize_sheet_title">Smart Resize</string>
     <string name="resize_sheet_subtitle">Uses SmartResizeEngine to keep joinery &amp; parts proportional</string>
 

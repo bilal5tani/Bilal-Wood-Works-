@@ -24,7 +24,9 @@ import com.bilal.woodworks.data.local.prefs.AiResponseStyle
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.JointType
+import com.bilal.woodworks.ui.viewmodel.DesignState
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import com.bilal.woodworks.ui.viewmodel.toDesignState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -38,6 +40,51 @@ fun AiEditorAssistHost(
     visible: Boolean,
     design: DesignModel,
     uiState: EditorUiState,
+    effectiveSelectedIds: Set<String>,
+    ratesMap: Map<String, MaterialRateInfo>,
+    currencySymbol: String,
+    isUrdu: Boolean,
+    responseLanguage: AiResponseLanguage = AiResponseLanguage.AUTO,
+    responseStyle: AiResponseStyle = AiResponseStyle.BALANCED,
+    modelPreference: AiModelPreference = AiModelPreference.SMART,
+    includeFinishInPlan: Boolean = true,
+    includeJointsInPlan: Boolean = true,
+    providerType: AiProviderType = AiProviderType.FIREBASE_DEFAULT,
+    customBaseUrl: String = "",
+    customModelId: String = "",
+    onApplySuggestions: (recommendedFinishId: String?, jointSuggestions: Map<String, JointType>) -> Boolean,
+    onShowToast: (String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AiEditorAssistHost(
+        visible = visible,
+        design = design,
+        designState = uiState.toDesignState(),
+        effectiveSelectedIds = effectiveSelectedIds,
+        ratesMap = ratesMap,
+        currencySymbol = currencySymbol,
+        isUrdu = isUrdu,
+        responseLanguage = responseLanguage,
+        responseStyle = responseStyle,
+        modelPreference = modelPreference,
+        includeFinishInPlan = includeFinishInPlan,
+        includeJointsInPlan = includeJointsInPlan,
+        providerType = providerType,
+        customBaseUrl = customBaseUrl,
+        customModelId = customModelId,
+        onApplySuggestions = onApplySuggestions,
+        onShowToast = onShowToast,
+        onDismiss = onDismiss,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun AiEditorAssistHost(
+    visible: Boolean,
+    design: DesignModel,
+    designState: DesignState,
     effectiveSelectedIds: Set<String>,
     ratesMap: Map<String, MaterialRateInfo>,
     currencySymbol: String,
@@ -97,9 +144,9 @@ fun AiEditorAssistHost(
         val designContext = FirebaseAiEditorAssistant.buildDesignContext(
             design = design,
             selectedParts = selectedParts,
-            activeUnit = uiState.activeUnit,
-            costBreakdown = uiState.costBreakdown,
-            cuttingResult = uiState.cuttingResult,
+            activeUnit = designState.activeUnit,
+            costBreakdown = designState.costBreakdown,
+            cuttingResult = designState.cuttingResult,
             ratesMap = ratesMap,
             currencySymbol = currencySymbol
         )
@@ -194,9 +241,9 @@ fun AiEditorAssistHost(
         val designContext = FirebaseAiEditorAssistant.buildDesignContext(
             design = design,
             selectedParts = selectedParts,
-            activeUnit = uiState.activeUnit,
-            costBreakdown = uiState.costBreakdown,
-            cuttingResult = uiState.cuttingResult,
+            activeUnit = designState.activeUnit,
+            costBreakdown = designState.costBreakdown,
+            cuttingResult = designState.cuttingResult,
             ratesMap = ratesMap,
             currencySymbol = currencySymbol
         )

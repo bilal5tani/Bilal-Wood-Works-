@@ -577,8 +577,7 @@ class EditorViewModel(
 
     /** Projected design document, cost, cutting, and linked client/order state slice. */
     val designState: StateFlow<DesignState> = _state
-        .map { it.toDesignState() }
-        .distinctUntilChanged()
+        .designSlice()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -587,8 +586,7 @@ class EditorViewModel(
 
     /** Projected joinery mode, workshop tools, and overlay preview state slice. */
     val joineryState: StateFlow<JoineryState> = _state
-        .map { it.toJoineryState() }
-        .distinctUntilChanged()
+        .joinerySlice()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -597,8 +595,7 @@ class EditorViewModel(
 
     /** Projected selection and active editing/measurement tool mode state slice. */
     val selectionState: StateFlow<SelectionState> = _state
-        .map { it.toSelectionState() }
-        .distinctUntilChanged()
+        .selectionSlice()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -607,8 +604,7 @@ class EditorViewModel(
 
     /** Projected camera, lighting, grid, gizmo, and glass styling state slice. */
     val viewerState: StateFlow<ViewerState> = _state
-        .map { it.toViewerState() }
-        .distinctUntilChanged()
+        .viewerSlice()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),

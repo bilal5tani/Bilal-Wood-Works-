@@ -17,6 +17,10 @@ import com.bilal.woodworks.ui.screens.settings.viewer.ViewerSettingsUiState
 import com.bilal.woodworks.ui.theme.ApplyGlassDialogWindowBlur
 import com.bilal.woodworks.ui.theme.GlassTintPreset
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import com.bilal.woodworks.ui.viewmodel.JoineryState
+import com.bilal.woodworks.ui.viewmodel.ViewerState
+import com.bilal.woodworks.ui.viewmodel.toJoineryState
+import com.bilal.woodworks.ui.viewmodel.toViewerState
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -64,39 +68,126 @@ fun ViewerSettingsBottomSheet(
     onAutoConnectTouchingChools: (() -> Unit)? = null,
     onSetSimpleCarpenterMode: ((Boolean) -> Unit)? = null
 ) {
+    ViewerSettingsBottomSheet(
+        activeUnit = uiState.activeUnit,
+        joineryState = uiState.toJoineryState(),
+        viewerState = uiState.toViewerState(),
+        customSpec = customSpec,
+        onDismiss = onDismiss,
+        onSelectUnit = onSelectUnit,
+        onSetShowGrid = onSetShowGrid,
+        onSetGridSpacingMm = onSetGridSpacingMm,
+        onSetShowAxes = onSetShowAxes,
+        onToggleDimensions = onToggleDimensions,
+        onSetShowAllPartsDimensions = onSetShowAllPartsDimensions,
+        onSetViewportTheme = onSetViewportTheme,
+        onSetLightingBrightness = onSetLightingBrightness,
+        onSetLightingPreset = onSetLightingPreset,
+        onSetShadowsEnabled = onSetShadowsEnabled,
+        onSetLightAzimuthDeg = onSetLightAzimuthDeg,
+        onSetLightElevationDeg = onSetLightElevationDeg,
+        onSetShadowIntensity = onSetShadowIntensity,
+        onSetCameraSensitivity = onSetCameraSensitivity,
+        onSetSmartGuidesEnabled = onSetSmartGuidesEnabled,
+        onSetGizmoSize = onSetGizmoSize,
+        onSelectGizmoToolMode = onSelectGizmoToolMode,
+        onSetGizmoFlipSensitivity = onSetGizmoFlipSensitivity,
+        onSetGizmoRotationSensitivity = onSetGizmoRotationSensitivity,
+        onSetGizmoScalingSensitivity = onSetGizmoScalingSensitivity,
+        onToggleSnapEnabled = onToggleSnapEnabled,
+        onSetSnapGridMm = onSetSnapGridMm,
+        onResetView = onResetView,
+        onSetJoineryConnectMode = onSetJoineryConnectMode,
+        onSetDefaultJointType = onSetDefaultJointType,
+        onSetJointContactToleranceMm = onSetJointContactToleranceMm,
+        onSetShowJointsInViewer = onSetShowJointsInViewer,
+        onSetGlassmorphismEnabled = onSetGlassmorphismEnabled,
+        onSetGlassOpacity = onSetGlassOpacity,
+        onSetGlassBlurRadiusDp = onSetGlassBlurRadiusDp,
+        onSetGlassTintPreset = onSetGlassTintPreset,
+        onSetGlassBorderEnabled = onSetGlassBorderEnabled,
+        onSetGlassShadowEnabled = onSetGlassShadowEnabled,
+        onAutoConnectTouchingChools = onAutoConnectTouchingChools,
+        onSetSimpleCarpenterMode = onSetSimpleCarpenterMode
+    )
+}
+
+@Composable
+fun ViewerSettingsBottomSheet(
+    activeUnit: UnitSystem,
+    joineryState: JoineryState,
+    viewerState: ViewerState,
+    customSpec: ProductSpec.CustomSpec?,
+    onDismiss: () -> Unit,
+    onSelectUnit: (UnitSystem) -> Unit = {},
+    onSetShowGrid: (Boolean) -> Unit,
+    onSetGridSpacingMm: (Int) -> Unit,
+    onSetShowAxes: (Boolean) -> Unit,
+    onToggleDimensions: () -> Unit,
+    onSetShowAllPartsDimensions: (Boolean) -> Unit,
+    onSetViewportTheme: (ViewportTheme) -> Unit,
+    onSetLightingBrightness: (Float) -> Unit,
+    onSetLightingPreset: (com.bilal.woodworks.data.local.prefs.LightingPreset) -> Unit = {},
+    onSetShadowsEnabled: (Boolean) -> Unit = {},
+    onSetLightAzimuthDeg: (Float) -> Unit = {},
+    onSetLightElevationDeg: (Float) -> Unit = {},
+    onSetShadowIntensity: (Float) -> Unit = {},
+    onSetCameraSensitivity: (Float) -> Unit,
+    onSetSmartGuidesEnabled: (Boolean) -> Unit = {},
+    onSetGizmoSize: (GizmoSize) -> Unit = {},
+    onSelectGizmoToolMode: (GizmoToolMode) -> Unit = {},
+    onSetGizmoFlipSensitivity: (Float) -> Unit = {},
+    onSetGizmoRotationSensitivity: (Float) -> Unit = {},
+    onSetGizmoScalingSensitivity: (Float) -> Unit = {},
+    onToggleSnapEnabled: (Boolean) -> Unit,
+    onSetSnapGridMm: (Double) -> Unit,
+    onResetView: () -> Unit,
+    onSetJoineryConnectMode: (JoineryConnectMode) -> Unit = {},
+    onSetDefaultJointType: (JointType?) -> Unit = {},
+    onSetJointContactToleranceMm: (Float) -> Unit = {},
+    onSetShowJointsInViewer: (Boolean) -> Unit = {},
+    onSetGlassmorphismEnabled: (Boolean) -> Unit = {},
+    onSetGlassOpacity: (Float) -> Unit = {},
+    onSetGlassBlurRadiusDp: (Float) -> Unit = {},
+    onSetGlassTintPreset: (GlassTintPreset) -> Unit = {},
+    onSetGlassBorderEnabled: (Boolean) -> Unit = {},
+    onSetGlassShadowEnabled: (Boolean) -> Unit = {},
+    onAutoConnectTouchingChools: (() -> Unit)? = null,
+    onSetSimpleCarpenterMode: ((Boolean) -> Unit)? = null
+) {
     val mappedState = ViewerSettingsUiState(
-        unit = uiState.activeUnit,
-        theme = uiState.viewerTheme,
-        brightness = uiState.viewerLightingBrightness,
-        lightingPreset = uiState.viewerLightingPreset,
-        shadowsEnabled = uiState.viewerShadowsEnabled,
-        lightAzimuthDeg = uiState.viewerLightAzimuthDeg,
-        lightElevationDeg = uiState.viewerLightElevationDeg,
-        shadowIntensity = uiState.viewerShadowIntensity,
-        orbitSpeed = uiState.viewerCameraSensitivity,
-        showGrid = uiState.viewerShowGrid,
-        gridSpacingMm = uiState.viewerGridSpacingMm,
-        showAxes = uiState.viewerShowAxes,
-        smartGuidesEnabled = uiState.viewerSmartGuidesEnabled,
-        showDimensions = uiState.showDimensions,
-        showAllPartsDimensions = uiState.showAllPartsDimensions,
+        unit = activeUnit,
+        theme = viewerState.viewerTheme,
+        brightness = viewerState.viewerLightingBrightness,
+        lightingPreset = viewerState.viewerLightingPreset,
+        shadowsEnabled = viewerState.viewerShadowsEnabled,
+        lightAzimuthDeg = viewerState.viewerLightAzimuthDeg,
+        lightElevationDeg = viewerState.viewerLightElevationDeg,
+        shadowIntensity = viewerState.viewerShadowIntensity,
+        orbitSpeed = viewerState.viewerCameraSensitivity,
+        showGrid = viewerState.viewerShowGrid,
+        gridSpacingMm = viewerState.viewerGridSpacingMm,
+        showAxes = viewerState.viewerShowAxes,
+        smartGuidesEnabled = viewerState.viewerSmartGuidesEnabled,
+        showDimensions = viewerState.showDimensions,
+        showAllPartsDimensions = viewerState.showAllPartsDimensions,
         snapEnabled = customSpec?.snapEnabled,
         snapGridMm = customSpec?.snapGridMm ?: 12.7,
-        gizmoSize = uiState.viewerGizmoSize,
-        gizmoToolMode = uiState.viewerGizmoToolMode,
-        gizmoFlipSensitivity = uiState.viewerGizmoFlipSensitivity,
-        gizmoRotationSensitivity = uiState.viewerGizmoRotationSensitivity,
-        gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
-        joineryConnectMode = uiState.joineryConnectMode,
-        defaultJointType = uiState.defaultJointType,
-        jointContactToleranceMm = uiState.jointContactToleranceMm,
-        showJointsInViewer = uiState.showJointsInViewer,
-        glassmorphismEnabled = uiState.glassmorphismEnabled,
-        glassOpacity = uiState.glassOpacity,
-        glassBlurRadiusDp = uiState.glassBlurRadiusDp,
-        glassTintPreset = uiState.glassTintPreset,
-        glassBorderEnabled = uiState.glassBorderEnabled,
-        glassShadowEnabled = uiState.glassShadowEnabled
+        gizmoSize = viewerState.viewerGizmoSize,
+        gizmoToolMode = viewerState.viewerGizmoToolMode,
+        gizmoFlipSensitivity = viewerState.viewerGizmoFlipSensitivity,
+        gizmoRotationSensitivity = viewerState.viewerGizmoRotationSensitivity,
+        gizmoScalingSensitivity = viewerState.viewerGizmoScalingSensitivity,
+        joineryConnectMode = joineryState.joineryConnectMode,
+        defaultJointType = joineryState.defaultJointType,
+        jointContactToleranceMm = joineryState.jointContactToleranceMm,
+        showJointsInViewer = joineryState.showJointsInViewer,
+        glassmorphismEnabled = viewerState.glassmorphismEnabled,
+        glassOpacity = viewerState.glassOpacity,
+        glassBlurRadiusDp = viewerState.glassBlurRadiusDp,
+        glassTintPreset = viewerState.glassTintPreset,
+        glassBorderEnabled = viewerState.glassBorderEnabled,
+        glassShadowEnabled = viewerState.glassShadowEnabled
     )
     val stateFlow = remember { MutableStateFlow(mappedState) }
     SideEffect {
@@ -128,7 +219,7 @@ fun ViewerSettingsBottomSheet(
             onSetShowAxes = onSetShowAxes,
             onSetSmartGuidesEnabled = onSetSmartGuidesEnabled,
             onSetShowDimensions = { desired ->
-                if (desired != uiState.showDimensions) {
+                if (desired != viewerState.showDimensions) {
                     onToggleDimensions()
                 }
             },

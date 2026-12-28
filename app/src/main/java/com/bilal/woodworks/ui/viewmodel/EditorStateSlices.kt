@@ -25,6 +25,9 @@ import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.theme.DEFAULT_GLASS_BLUR_DP
 import com.bilal.woodworks.ui.theme.DEFAULT_GLASS_OPACITY
 import com.bilal.woodworks.ui.theme.GlassTintPreset
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * Projected slice of [EditorUiState] holding document, pricing, cutting, and client/order data.
@@ -212,3 +215,19 @@ fun EditorUiState.toViewerState(): ViewerState = ViewerState(
     glassBorderEnabled = glassBorderEnabled,
     glassShadowEnabled = glassShadowEnabled
 )
+
+/** Emits only when [DesignState] changes. */
+fun Flow<EditorUiState>.designSlice(): Flow<DesignState> =
+    map { it.toDesignState() }.distinctUntilChanged()
+
+/** Emits only when [JoineryState] changes. */
+fun Flow<EditorUiState>.joinerySlice(): Flow<JoineryState> =
+    map { it.toJoineryState() }.distinctUntilChanged()
+
+/** Emits only when [SelectionState] changes. */
+fun Flow<EditorUiState>.selectionSlice(): Flow<SelectionState> =
+    map { it.toSelectionState() }.distinctUntilChanged()
+
+/** Emits only when [ViewerState] changes. */
+fun Flow<EditorUiState>.viewerSlice(): Flow<ViewerState> =
+    map { it.toViewerState() }.distinctUntilChanged()

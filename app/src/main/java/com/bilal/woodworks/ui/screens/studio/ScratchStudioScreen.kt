@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -95,7 +96,11 @@ fun ScratchStudioScreen(
     activeWorkspaceMode: com.bilal.woodworks.feature.workspace.WorkspaceMode? = null,
     onSwitchWorkspaceMode: ((com.bilal.woodworks.feature.workspace.WorkspaceMode) -> Unit)? = null
 ) {
-    val design = uiState.design
+    val designSlice by viewModel.designState.collectAsStateWithLifecycle()
+    val joinerySlice by viewModel.joineryState.collectAsStateWithLifecycle()
+    val selectionSlice by viewModel.selectionState.collectAsStateWithLifecycle()
+    val viewerSlice by viewModel.viewerState.collectAsStateWithLifecycle()
+    val design = designSlice.design
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -215,7 +220,7 @@ fun ScratchStudioScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val costStr = uiState.costBreakdown?.let {
+                        val costStr = designSlice.costBreakdown?.let {
                             "${settings.currencySymbol} ${it.finalTotal.roundToInt()}"
                         } ?: "${settings.currencySymbol} 0"
                         Text(
@@ -229,7 +234,7 @@ fun ScratchStudioScreen(
                     ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_undo)) {
                         IconButton(
                             onClick = { viewModel.undo() },
-                            enabled = uiState.canUndo,
+                            enabled = designSlice.canUndo,
                             colors = topIconColors,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -242,7 +247,7 @@ fun ScratchStudioScreen(
                     ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_redo)) {
                         IconButton(
                             onClick = { viewModel.redo() },
-                            enabled = uiState.canRedo,
+                            enabled = designSlice.canRedo,
                             colors = topIconColors,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -341,7 +346,7 @@ fun ScratchStudioScreen(
             }
             }
 
-            if (uiState.isLoading || design == null) {
+            if (designSlice.isLoading || design == null) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -359,9 +364,9 @@ fun ScratchStudioScreen(
                         primaryThicknessMm = design.spec.primaryThicknessMm,
                         isScratchStudio = true
                     )
-                val selectedPart = design.parts.firstOrNull { it.id == uiState.selectedPartId }
-                val effectiveSelectedIds = remember(uiState.selectedPartIds, uiState.selectedPartId) {
-                    if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds else setOfNotNull(uiState.selectedPartId)
+                val selectedPart = design.parts.firstOrNull { it.id == selectionSlice.selectedPartId }
+                val effectiveSelectedIds = remember(selectionSlice.selectedPartIds, selectionSlice.selectedPartId) {
+                    if (selectionSlice.selectedPartIds.isNotEmpty()) selectionSlice.selectedPartIds else setOfNotNull(selectionSlice.selectedPartId)
                 }
                 val hasDoors = remember(design) {
                     design.parts.any {
@@ -418,22 +423,22 @@ fun ScratchStudioScreen(
                         design = design,
                         engine = engine,
                         rates = ratesMap,
-                        selectedPartId = uiState.selectedPartId,
+                        selectedPartId = selectionSlice.selectedPartId,
                         selectedPartIds = effectiveSelectedIds,
-                        selectedCompartmentId = uiState.selectedCompartmentId,
-                        doorsOpen = uiState.doorsOpen,
-                        explodedFactor = uiState.explodedFactor,
+                        selectedCompartmentId = selectionSlice.selectedCompartmentId,
+                        doorsOpen = viewerSlice.doorsOpen,
+                        explodedFactor = viewerSlice.explodedFactor,
                         assemblyVisiblePartIds = assemblyVisibleIds,
                         assemblyHighlightPartIds = assemblyHighlightIds,
-                        showDimensions = uiState.showDimensions,
-                        showAllPartsDimensions = uiState.showAllPartsDimensions,
-                        cameraPreset = uiState.cameraPreset,
-                        unitSystem = uiState.activeUnit,
+                        showDimensions = viewerSlice.showDimensions,
+                        showAllPartsDimensions = viewerSlice.showAllPartsDimensions,
+                        cameraPreset = viewerSlice.cameraPreset,
+                        unitSystem = designSlice.activeUnit,
                         onPartTapped = { partId ->
                             viewModel.selectPart(partId)
                         },
                         onEmptySpaceTapped = {
-                            if (uiState.isMultiSelectMode) {
+                            if (selectionSlice.isMultiSelectMode) {
                                 viewModel.deactivateMultiSelectAndRestoreTool()
                             } else {
                                 viewModel.clearSelectionKeepTool()
@@ -456,49 +461,49 @@ fun ScratchStudioScreen(
                             pendingSnapshotBitmap = bmp
                         },
                         isFullScreen = isFullScreen,
-                        isWireframeMode = uiState.isWireframeMode,
-                        isTransformGizmoMode = uiState.isTransformGizmoMode,
-                        isEdgeEditMode = uiState.isEdgeEditMode,
-                        isMovePartMode = uiState.isMovePartMode,
-                        isRotatePartMode = uiState.isRotatePartMode,
-                        isScalePartMode = uiState.isScalePartMode,
-                        isPanMode = uiState.isPanMode,
-                        isMultiSelectMode = uiState.isMultiSelectMode,
+                        isWireframeMode = viewerSlice.isWireframeMode,
+                        isTransformGizmoMode = selectionSlice.isTransformGizmoMode,
+                        isEdgeEditMode = selectionSlice.isEdgeEditMode,
+                        isMovePartMode = selectionSlice.isMovePartMode,
+                        isRotatePartMode = selectionSlice.isRotatePartMode,
+                        isScalePartMode = selectionSlice.isScalePartMode,
+                        isPanMode = selectionSlice.isPanMode,
+                        isMultiSelectMode = selectionSlice.isMultiSelectMode,
                         isAdditiveMarquee = isAdditiveMarquee,
-                        isTapeMeasureMode = uiState.isTapeMeasureMode,
-                        tapeMeasureAnchorA = uiState.tapeMeasureAnchorA,
-                        tapeMeasureActive = uiState.tapeMeasureActive,
-                        pinnedTapeMeasurements = uiState.pinnedTapeMeasurements,
+                        isTapeMeasureMode = selectionSlice.isTapeMeasureMode,
+                        tapeMeasureAnchorA = selectionSlice.tapeMeasureAnchorA,
+                        tapeMeasureActive = selectionSlice.tapeMeasureActive,
+                        pinnedTapeMeasurements = selectionSlice.pinnedTapeMeasurements,
                         onTapeMeasurePartTapped = { id, name, boundsMm, hitWorldMm ->
                             viewModel.recordTapeMeasureTap(id, name, boundsMm, hitWorldMm)
                         },
-                        showGrid = uiState.viewerShowGrid,
-                        gridSpacingMm = uiState.viewerGridSpacingMm,
-                        showAxes = uiState.viewerShowAxes,
-                        viewportTheme = uiState.viewerTheme,
-                        lightingBrightness = uiState.viewerLightingBrightness,
-                        lightingPreset = uiState.viewerLightingPreset,
-                        shadowsEnabled = uiState.viewerShadowsEnabled,
-                        lightAzimuthDeg = uiState.viewerLightAzimuthDeg,
-                        lightElevationDeg = uiState.viewerLightElevationDeg,
-                        shadowIntensity = uiState.viewerShadowIntensity,
-                        cameraSensitivity = uiState.viewerCameraSensitivity,
-                        smartGuidesEnabled = uiState.viewerSmartGuidesEnabled,
-                        gizmoSize = uiState.viewerGizmoSize,
-                        gizmoFlipSensitivity = uiState.viewerGizmoFlipSensitivity,
-                        gizmoRotationSensitivity = uiState.viewerGizmoRotationSensitivity,
-                        gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
-                        joineryConnectMode = uiState.joineryConnectMode,
-                        defaultJointType = uiState.defaultJointType,
-                        jointContactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
-                        previewGhostJoint = uiState.previewGhostJoint,
-                        showJointsInViewer = uiState.showJointsInViewer,
+                        showGrid = viewerSlice.viewerShowGrid,
+                        gridSpacingMm = viewerSlice.viewerGridSpacingMm,
+                        showAxes = viewerSlice.viewerShowAxes,
+                        viewportTheme = viewerSlice.viewerTheme,
+                        lightingBrightness = viewerSlice.viewerLightingBrightness,
+                        lightingPreset = viewerSlice.viewerLightingPreset,
+                        shadowsEnabled = viewerSlice.viewerShadowsEnabled,
+                        lightAzimuthDeg = viewerSlice.viewerLightAzimuthDeg,
+                        lightElevationDeg = viewerSlice.viewerLightElevationDeg,
+                        shadowIntensity = viewerSlice.viewerShadowIntensity,
+                        cameraSensitivity = viewerSlice.viewerCameraSensitivity,
+                        smartGuidesEnabled = viewerSlice.viewerSmartGuidesEnabled,
+                        gizmoSize = viewerSlice.viewerGizmoSize,
+                        gizmoFlipSensitivity = viewerSlice.viewerGizmoFlipSensitivity,
+                        gizmoRotationSensitivity = viewerSlice.viewerGizmoRotationSensitivity,
+                        gizmoScalingSensitivity = viewerSlice.viewerGizmoScalingSensitivity,
+                        joineryConnectMode = joinerySlice.joineryConnectMode,
+                        defaultJointType = joinerySlice.defaultJointType,
+                        jointContactToleranceMm = joinerySlice.jointContactToleranceMm.toDouble(),
+                        previewGhostJoint = joinerySlice.previewGhostJoint,
+                        showJointsInViewer = joinerySlice.showJointsInViewer,
                         onJointClick = { joint -> viewModel.openChoolSetupForJoint(joint) },
                         liveReadoutBottomOffset = effectiveReadoutBottomOffset,
                         viewCubeTopPadding = dynamicViewCubeTopPadding,
-                        focusPartTrigger = uiState.focusPartTrigger,
-                        resetCameraTrigger = uiState.resetCameraTrigger,
-                        cameraPresetTrigger = uiState.cameraPresetTrigger,
+                        focusPartTrigger = viewerSlice.focusPartTrigger,
+                        resetCameraTrigger = viewerSlice.resetCameraTrigger,
+                        cameraPresetTrigger = viewerSlice.cameraPresetTrigger,
                         onMarqueeSelected = { ids, additive ->
                             viewModel.selectPartsMarquee(ids, additive)
                         },
@@ -535,7 +540,12 @@ fun ScratchStudioScreen(
                         val addItemFirstMsg = stringResource(R.string.rotate_add_item_first)
                         TopEmbeddedToolsTrayAndActions(
                             design = design,
-                            uiState = uiState,
+                            activeUnit = designSlice.activeUnit,
+                            canUndo = designSlice.canUndo,
+                            canRedo = designSlice.canRedo,
+                            joineryState = joinerySlice,
+                            selectionState = selectionSlice,
+                            viewerState = viewerSlice,
                             selectedPart = selectedPart,
                             hasDoors = hasDoors,
                             hasDrawers = hasDrawers,
@@ -582,10 +592,10 @@ fun ScratchStudioScreen(
                                 }
                             },
                             onToggleTapeMeasureMode = { viewModel.toggleTapeMeasureMode() },
-                            onToggleSmartGuides = { viewModel.setViewerSmartGuidesEnabled(!uiState.viewerSmartGuidesEnabled) },
+                            onToggleSmartGuides = { viewModel.setViewerSmartGuidesEnabled(!viewerSlice.viewerSmartGuidesEnabled) },
                             onToggleWireframeMode = { viewModel.toggleWireframeMode() },
                             onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
-                            onToggleGrid = { viewModel.setViewerShowGrid(!uiState.viewerShowGrid) },
+                            onToggleGrid = { viewModel.setViewerShowGrid(!viewerSlice.viewerShowGrid) },
                             onToggleDimensions = { viewModel.toggleDimensions() },
                             isMaterialDrawerOpen = showMaterialLibraryDrawer,
                             onToggleMaterialDrawer = {
@@ -715,7 +725,7 @@ fun ScratchStudioScreen(
                             }
                         )
 
-                        if (design.parts.isEmpty() && !showWoodCreateSheet && !showToolModifierSheet && !showWoodTexturePanel && !showLightingPanel && !showAiAssistPanel && !uiState.isTapeMeasureMode) {
+                        if (design.parts.isEmpty() && !showWoodCreateSheet && !showToolModifierSheet && !showWoodTexturePanel && !showLightingPanel && !showAiAssistPanel && !selectionSlice.isTapeMeasureMode) {
                             val hintShape = RoundedCornerShape(50)
                             Surface(
                                 color = androidx.compose.ui.graphics.Color.Transparent,
@@ -740,12 +750,12 @@ fun ScratchStudioScreen(
                             }
                         }
 
-                        if (uiState.isTapeMeasureMode) {
+                        if (selectionSlice.isTapeMeasureMode) {
                             TapeMeasureHudCard(
-                                anchorA = uiState.tapeMeasureAnchorA,
-                                activeMeasurement = uiState.tapeMeasureActive,
-                                pinnedCount = uiState.pinnedTapeMeasurements.size,
-                                unitSystem = uiState.activeUnit,
+                                anchorA = selectionSlice.tapeMeasureAnchorA,
+                                activeMeasurement = selectionSlice.tapeMeasureActive,
+                                pinnedCount = selectionSlice.pinnedTapeMeasurements.size,
+                                unitSystem = designSlice.activeUnit,
                                 onSelectPointMode = { viewModel.setTapeMeasurePointMode(it) },
                                 onPinMeasurement = { viewModel.pinActiveTapeMeasurement() },
                                 onCopyMeasurement = { text ->
@@ -767,7 +777,7 @@ fun ScratchStudioScreen(
                             )
                         }
 
-                        if (hasAnySelection && !showToolModifierSheet && !showWoodCreateSheet && !uiState.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
+                        if (hasAnySelection && !showToolModifierSheet && !showWoodCreateSheet && !selectionSlice.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
                             SelectionModifierUpArrowPill(
                                 selectedCount = effectiveSelectedIds.size,
                                 partName = selectedPart?.name,
@@ -810,12 +820,12 @@ fun ScratchStudioScreen(
 
                         com.bilal.woodworks.ui.components.LightingShadowFloatingPanel(
                             visible = showLightingPanel,
-                            preset = uiState.viewerLightingPreset,
-                            brightness = uiState.viewerLightingBrightness,
-                            shadowsEnabled = uiState.viewerShadowsEnabled,
-                            azimuthDeg = uiState.viewerLightAzimuthDeg,
-                            elevationDeg = uiState.viewerLightElevationDeg,
-                            shadowIntensity = uiState.viewerShadowIntensity,
+                            preset = viewerSlice.viewerLightingPreset,
+                            brightness = viewerSlice.viewerLightingBrightness,
+                            shadowsEnabled = viewerSlice.viewerShadowsEnabled,
+                            azimuthDeg = viewerSlice.viewerLightAzimuthDeg,
+                            elevationDeg = viewerSlice.viewerLightElevationDeg,
+                            shadowIntensity = viewerSlice.viewerShadowIntensity,
                             onSelectPreset = { viewModel.setViewerLightingPreset(it) },
                             onSetBrightness = { viewModel.setViewerLightingBrightness(it) },
                             onSetShadowsEnabled = { viewModel.setViewerShadowsEnabled(it) },
@@ -840,7 +850,7 @@ fun ScratchStudioScreen(
                         com.bilal.woodworks.ui.components.AiEditorAssistHost(
                             visible = showAiAssistPanel,
                             design = design,
-                            uiState = uiState,
+                            designState = designSlice,
                             effectiveSelectedIds = effectiveSelectedIds,
                             ratesMap = ratesMap,
                             currencySymbol = settings.currencySymbol,
@@ -877,7 +887,7 @@ fun ScratchStudioScreen(
                             currentStepIndex = assemblyStepIndex,
                             displayMode = assemblyDisplayMode,
                             isAutoPlaying = isAssemblyAutoPlaying,
-                            explodedFactor = uiState.explodedFactor,
+                            explodedFactor = viewerSlice.explodedFactor,
                             isUrdu = settings.isUrdu,
                             onStepChange = { assemblyStepIndex = it },
                             onDisplayModeChange = { assemblyDisplayMode = it },
@@ -901,11 +911,11 @@ fun ScratchStudioScreen(
                             com.bilal.woodworks.ui.components.SnapshotShareDialog(
                                 rawBitmap = rawBmp,
                                 design = design,
-                                activeUnit = uiState.activeUnit,
+                                activeUnit = designSlice.activeUnit,
                                 shopName = settings.shopName,
                                 shopPhone = settings.shopPhone,
                                 currencySymbol = settings.currencySymbol,
-                                estimatedTotal = uiState.costBreakdown?.finalTotal,
+                                estimatedTotal = designSlice.costBreakdown?.finalTotal,
                                 onSave = { composed ->
                                     scope.launch {
                                         viewModel.savePreviewBitmap(context, composed)
@@ -919,9 +929,9 @@ fun ScratchStudioScreen(
                             )
                         }
 
-                        if (!showWoodCreateSheet && !showToolModifierSheet && !uiState.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
+                        if (!showWoodCreateSheet && !showToolModifierSheet && !selectionSlice.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
                             com.bilal.woodworks.ui.components.CameraPresetChipBar(
-                                activePreset = uiState.cameraPreset,
+                                activePreset = viewerSlice.cameraPreset,
                                 onSelectPreset = { preset -> viewModel.setCameraPreset(preset) },
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
@@ -972,11 +982,11 @@ fun ScratchStudioScreen(
                             }
                     ) {
                         // Blocked reason banner if any action was rejected (e.g. locked part)
-                        uiState.blockedReason?.let { reason ->
+                        designSlice.blockedReason?.let { reason ->
                             Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                                 com.bilal.woodworks.ui.components.BlockedReasonBanner(
                                     reason = reason,
-                                    unitSystem = uiState.activeUnit,
+                                    unitSystem = designSlice.activeUnit,
                                     onDismiss = { viewModel.clearBlockedReason() }
                                 )
                             }
@@ -985,7 +995,10 @@ fun ScratchStudioScreen(
                         if (showToolModifierSheet) {
                             ViewerModifierBottomSheet(
                                 design = design,
-                                uiState = uiState,
+                                activeUnit = designSlice.activeUnit,
+                                selectionState = selectionSlice,
+                                joineryState = joinerySlice,
+                                isChoolPeekActive = viewerSlice.explodedFactor > 0.05f,
                                 selectedPart = selectedPart,
                                 effectiveSelectedIds = effectiveSelectedIds,
                                 ratesMap = ratesMap,
@@ -1018,7 +1031,7 @@ fun ScratchStudioScreen(
                                     viewModel.resizeOverall(wMm, hMm, dMm, tMm)
                                 },
                                 onOpenBoxResizer = {
-                                    if (!uiState.isEdgeEditMode) viewModel.toggleEdgeEditMode()
+                                    if (!selectionSlice.isEdgeEditMode) viewModel.toggleEdgeEditMode()
                                     showToolModifierSheet = false
                                 },
                                 onStepRotatePart = { partId, axis, delta ->
@@ -1113,7 +1126,7 @@ fun ScratchStudioScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             val coachText = when {
-                                                !uiState.isSimpleCarpenterMode -> stringResource(R.string.create_materials_title)
+                                                !viewerSlice.isSimpleCarpenterMode -> stringResource(R.string.create_materials_title)
                                                 design.parts.isEmpty() -> stringResource(R.string.carpenter_hint_empty)
                                                 selectedPart != null -> stringResource(R.string.carpenter_hint_selected, selectedPart.name)
                                                 else -> stringResource(R.string.carpenter_hint_has_parts)
@@ -1121,8 +1134,8 @@ fun ScratchStudioScreen(
                                             Text(
                                                 text = coachText,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (uiState.isSimpleCarpenterMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontWeight = if (uiState.isSimpleCarpenterMode) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (viewerSlice.isSimpleCarpenterMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = if (viewerSlice.isSimpleCarpenterMode) FontWeight.SemiBold else FontWeight.Normal,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f)
@@ -1147,10 +1160,10 @@ fun ScratchStudioScreen(
                                             StudioDockTab.entries.forEach { tab ->
                                                 val label = when (tab) {
                                                     StudioDockTab.CREATE -> stringResource(
-                                                        if (uiState.isSimpleCarpenterMode) R.string.tab_carpenter_cut else R.string.tab_create
+                                                        if (viewerSlice.isSimpleCarpenterMode) R.string.tab_carpenter_cut else R.string.tab_create
                                                     )
                                                     StudioDockTab.MODIFY -> stringResource(
-                                                        if (uiState.isSimpleCarpenterMode) R.string.tab_carpenter_join else R.string.tab_modify
+                                                        if (viewerSlice.isSimpleCarpenterMode) R.string.tab_carpenter_join else R.string.tab_modify
                                                     )
                                                     StudioDockTab.PARTS -> "${stringResource(tab.labelRes)} (${design.parts.size})"
                                                 }
@@ -1177,7 +1190,7 @@ fun ScratchStudioScreen(
                                         ) {
                                             when (activeTab) {
                                             StudioDockTab.CREATE -> {
-                                                if (uiState.isSimpleCarpenterMode) {
+                                                if (viewerSlice.isSimpleCarpenterMode) {
                                                     SimpleCarpenterCreateTab(
                                                         hasParts = design.parts.isNotEmpty(),
                                                         onOpenCutDialog = { prim -> pendingCutPrimitive = prim },
@@ -1197,11 +1210,16 @@ fun ScratchStudioScreen(
                                                 }
                                             }
                                             StudioDockTab.MODIFY -> {
-                                                if (uiState.isSimpleCarpenterMode) {
+                                                if (viewerSlice.isSimpleCarpenterMode) {
                                                     SimpleCarpenterJoinTab(
                                                         selectedPart = selectedPart,
                                                         allParts = design.parts,
-                                                        uiState = uiState,
+                                                        design = design,
+                                                        activeUnit = designSlice.activeUnit,
+                                                        joineryState = joinerySlice,
+                                                        selectionState = selectionSlice,
+                                                        tapeStepMm = viewerSlice.tapeStepMm,
+                                                        isPeekActive = viewerSlice.explodedFactor > 0.05f,
                                                         ratesList = ratesList,
                                                         ratesMap = ratesMap,
                                                         viewModel = viewModel,
@@ -1211,7 +1229,8 @@ fun ScratchStudioScreen(
                                                     ScratchStudioModifyTab(
                                                         selectedPart = selectedPart,
                                                         spec = customSpec,
-                                                        uiState = uiState,
+                                                        activeUnit = designSlice.activeUnit,
+                                                        selectionState = selectionSlice,
                                                         ratesList = ratesList,
                                                         ratesMap = ratesMap,
                                                         viewModel = viewModel,
@@ -1221,13 +1240,13 @@ fun ScratchStudioScreen(
                                             }
                                             StudioDockTab.PARTS -> ScratchStudioPartsTab(
                                                 parts = design.parts,
-                                                selectedPartId = uiState.selectedPartId,
+                                                selectedPartId = selectionSlice.selectedPartId,
                                                 selectedPartIds = effectiveSelectedIds,
-                                                unitSystem = uiState.activeUnit,
+                                                unitSystem = designSlice.activeUnit,
                                                 ratesMap = ratesMap,
                                                 onSelectPart = { id ->
                                                     viewModel.selectPart(id)
-                                                    if (!uiState.isMultiSelectMode && effectiveSelectedIds.size <= 1) {
+                                                    if (!selectionSlice.isMultiSelectMode && effectiveSelectedIds.size <= 1) {
                                                         activeTab = StudioDockTab.MODIFY
                                                     }
                                                 },
@@ -1317,8 +1336,8 @@ fun ScratchStudioScreen(
         CarpenterCutPlaceDialog(
             primitive = prim,
             existingParts = design.parts,
-            selectedAnchorPartId = uiState.selectedPartId,
-            activeUnit = uiState.activeUnit,
+            selectedAnchorPartId = selectionSlice.selectedPartId,
+            activeUnit = designSlice.activeUnit,
             onSelectUnit = { viewModel.setActiveUnit(it) },
             onDismiss = { pendingCutPrimitive = null },
             onConfirmCutAndPlace = { len, wid, thk, ori, joinSide, anchorId ->
@@ -1338,7 +1357,9 @@ fun ScratchStudioScreen(
 
     if (showViewerSettingsSheet && design != null) {
         ViewerSettingsBottomSheet(
-            uiState = uiState,
+            activeUnit = designSlice.activeUnit,
+            joineryState = joinerySlice,
+            viewerState = viewerSlice,
             customSpec = design.spec as? ProductSpec.CustomSpec,
             onDismiss = { showViewerSettingsSheet = false },
             onSelectUnit = { viewModel.setActiveUnit(it) },
@@ -1379,12 +1400,12 @@ fun ScratchStudioScreen(
         )
     }
 
-    uiState.pendingChoolAttachPair?.let { candidate ->
+    joinerySlice.pendingChoolAttachPair?.let { candidate ->
         ChoolJoinAssignmentDialog(
             candidate = candidate,
-            defaultJointType = uiState.defaultJointType,
-            activeUnit = uiState.activeUnit,
-            contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
+            defaultJointType = joinerySlice.defaultJointType,
+            activeUnit = designSlice.activeUnit,
+            contactToleranceMm = joinerySlice.jointContactToleranceMm.toDouble(),
             onAssignTenonMortise = { tenonId, mortiseId, jointType, depthMm, widthMm, thkMm ->
                 viewModel.assignChoolJoint(
                     tenonPartId = tenonId,

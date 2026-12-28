@@ -67,10 +67,17 @@ import com.bilal.woodworks.domain.calc.PartDistributeAxis
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
+import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.theme.GlassVariant
 import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import com.bilal.woodworks.ui.theme.glassSurface
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import com.bilal.woodworks.ui.viewmodel.JoineryState
+import com.bilal.woodworks.ui.viewmodel.SelectionState
+import com.bilal.woodworks.ui.viewmodel.ViewerState
+import com.bilal.woodworks.ui.viewmodel.toJoineryState
+import com.bilal.woodworks.ui.viewmodel.toSelectionState
+import com.bilal.woodworks.ui.viewmodel.toViewerState
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -251,23 +258,23 @@ internal fun ViewerTooltipIconButton(
 
 @Composable
 internal fun ActiveToolStatusPill(
-    uiState: EditorUiState,
+    selectionState: SelectionState,
     modifier: Modifier = Modifier
 ) {
     val (toolIcon, toolLabel) = when {
-        uiState.isTransformGizmoMode -> Icons.Default.Transform to stringResource(R.string.tool_universal_gizmo)
-        uiState.isMovePartMode -> Icons.Default.ControlCamera to stringResource(R.string.tool_move)
-        uiState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_resizer)
-        uiState.isRotatePartMode -> Icons.Default.RotateRight to stringResource(R.string.tool_rotate)
-        uiState.isScalePartMode -> Icons.Default.AspectRatio to stringResource(R.string.tool_scale)
-        uiState.isMultiSelectMode -> Icons.Default.SelectAll to stringResource(R.string.tool_multi_select)
-        uiState.isTapeMeasureMode -> Icons.Default.SquareFoot to stringResource(R.string.tool_tape_measure)
-        uiState.isPanMode -> Icons.Default.PanTool to stringResource(R.string.tool_pan)
+        selectionState.isTransformGizmoMode -> Icons.Default.Transform to stringResource(R.string.tool_universal_gizmo)
+        selectionState.isMovePartMode -> Icons.Default.ControlCamera to stringResource(R.string.tool_move)
+        selectionState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_resizer)
+        selectionState.isRotatePartMode -> Icons.Default.RotateRight to stringResource(R.string.tool_rotate)
+        selectionState.isScalePartMode -> Icons.Default.AspectRatio to stringResource(R.string.tool_scale)
+        selectionState.isMultiSelectMode -> Icons.Default.SelectAll to stringResource(R.string.tool_multi_select)
+        selectionState.isTapeMeasureMode -> Icons.Default.SquareFoot to stringResource(R.string.tool_tape_measure)
+        selectionState.isPanMode -> Icons.Default.PanTool to stringResource(R.string.tool_pan)
         else -> Icons.Default.Cached to stringResource(R.string.tool_orbit_cam)
     }
-    val isEditToolActive = uiState.isTransformGizmoMode || uiState.isMovePartMode ||
-        uiState.isEdgeEditMode || uiState.isRotatePartMode || uiState.isScalePartMode ||
-        uiState.isMultiSelectMode || uiState.isTapeMeasureMode || uiState.isPanMode
+    val isEditToolActive = selectionState.isTransformGizmoMode || selectionState.isMovePartMode ||
+        selectionState.isEdgeEditMode || selectionState.isRotatePartMode || selectionState.isScalePartMode ||
+        selectionState.isMultiSelectMode || selectionState.isTapeMeasureMode || selectionState.isPanMode
 
     val pillShape = RoundedCornerShape(50)
     val accent = if (isEditToolActive) MaterialTheme.colorScheme.primary else null
@@ -371,8 +378,129 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     onDistributeSelectedParts: (PartDistributeAxis, Boolean) -> Unit = { _, _ -> },
     isLandscapeLeftTray: Boolean = false
 ) {
-    val effectiveSelectedIds = remember(uiState.selectedPartIds, uiState.selectedPartId) {
-        if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds else setOfNotNull(uiState.selectedPartId)
+    TopEmbeddedToolsTrayAndActions(
+        design = design,
+        activeUnit = uiState.activeUnit,
+        canUndo = uiState.canUndo,
+        canRedo = uiState.canRedo,
+        joineryState = uiState.toJoineryState(),
+        selectionState = uiState.toSelectionState(),
+        viewerState = uiState.toViewerState(),
+        selectedPart = selectedPart,
+        hasDoors = hasDoors,
+        hasDrawers = hasDrawers,
+        isFullScreen = isFullScreen,
+        showFullScreenToggle = showFullScreenToggle,
+        showFullscreenUndoRedo = showFullscreenUndoRedo,
+        showSettingsButton = showSettingsButton,
+        isModifierSheetOpen = isModifierSheetOpen,
+        onToggleModifierSheet = onToggleModifierSheet,
+        onSelectOrbitTool = onSelectOrbitTool,
+        onTogglePanMode = onTogglePanMode,
+        onToggleMultiSelectMode = onToggleMultiSelectMode,
+        onToggleTransformGizmoMode = onToggleTransformGizmoMode,
+        onSelectGizmoToolMode = onSelectGizmoToolMode,
+        onToggleEdgeEditMode = onToggleEdgeEditMode,
+        onToggleTapeMeasureMode = onToggleTapeMeasureMode,
+        onToggleSmartGuides = onToggleSmartGuides,
+        onToggleWireframeMode = onToggleWireframeMode,
+        onToggleDoorsOpen = onToggleDoorsOpen,
+        onToggleGrid = onToggleGrid,
+        onToggleDimensions = onToggleDimensions,
+        isMaterialDrawerOpen = isMaterialDrawerOpen,
+        onToggleMaterialDrawer = onToggleMaterialDrawer,
+        isHardwareDrawerOpen = isHardwareDrawerOpen,
+        onToggleHardwareDrawer = onToggleHardwareDrawer,
+        onZoomSelectedPart = onZoomSelectedPart,
+        onCaptureSnapshot = onCaptureSnapshot,
+        onOpenArView = onOpenArView,
+        onExplodedChange = onExplodedChange,
+        onDuplicateSelection = onDuplicateSelection,
+        onDeleteSelection = onDeleteSelection,
+        onToggleFullScreen = onToggleFullScreen,
+        onOpenViewerSettings = onOpenViewerSettings,
+        isLightingPanelOpen = isLightingPanelOpen,
+        onToggleLightingPanel = onToggleLightingPanel,
+        isWoodTexturePanelOpen = isWoodTexturePanelOpen,
+        onToggleWoodTexturePanel = onToggleWoodTexturePanel,
+        isAiAssistOpen = isAiAssistOpen,
+        onToggleAiAssist = onToggleAiAssist,
+        isAssemblyGuideOpen = isAssemblyGuideOpen,
+        onToggleAssemblyGuide = onToggleAssemblyGuide,
+        onUndo = onUndo,
+        onRedo = onRedo,
+        isAdditiveMarquee = isAdditiveMarquee,
+        onToggleAdditiveMarquee = onToggleAdditiveMarquee,
+        onSelectAllParts = onSelectAllParts,
+        onClearSelection = onClearSelection,
+        onAlignSelectedParts = onAlignSelectedParts,
+        onDistributeSelectedParts = onDistributeSelectedParts,
+        isLandscapeLeftTray = isLandscapeLeftTray
+    )
+}
+
+@Composable
+fun BoxScope.TopEmbeddedToolsTrayAndActions(
+    design: DesignModel,
+    activeUnit: UnitSystem,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    joineryState: JoineryState,
+    selectionState: SelectionState,
+    viewerState: ViewerState,
+    selectedPart: WoodPart?,
+    hasDoors: Boolean,
+    hasDrawers: Boolean,
+    isFullScreen: Boolean,
+    showFullScreenToggle: Boolean,
+    showFullscreenUndoRedo: Boolean,
+    showSettingsButton: Boolean = true,
+    isModifierSheetOpen: Boolean,
+    onToggleModifierSheet: () -> Unit,
+    onSelectOrbitTool: () -> Unit,
+    onTogglePanMode: () -> Unit,
+    onToggleMultiSelectMode: () -> Unit,
+    onToggleTransformGizmoMode: () -> Unit,
+    onSelectGizmoToolMode: (GizmoToolMode) -> Unit = {},
+    onToggleEdgeEditMode: () -> Unit = {},
+    onToggleTapeMeasureMode: () -> Unit = {},
+    onToggleSmartGuides: () -> Unit = {},
+    onToggleWireframeMode: () -> Unit,
+    onToggleDoorsOpen: () -> Unit,
+    onToggleGrid: () -> Unit,
+    onToggleDimensions: () -> Unit,
+    isMaterialDrawerOpen: Boolean,
+    onToggleMaterialDrawer: () -> Unit,
+    isHardwareDrawerOpen: Boolean,
+    onToggleHardwareDrawer: () -> Unit,
+    onZoomSelectedPart: () -> Unit,
+    onCaptureSnapshot: () -> Unit,
+    onOpenArView: (() -> Unit)? = null,
+    onExplodedChange: (Float) -> Unit,
+    onDuplicateSelection: () -> Unit,
+    onDeleteSelection: () -> Unit,
+    onToggleFullScreen: () -> Unit,
+    onOpenViewerSettings: () -> Unit,
+    isLightingPanelOpen: Boolean = false,
+    onToggleLightingPanel: (() -> Unit)? = null,
+    isWoodTexturePanelOpen: Boolean = false,
+    onToggleWoodTexturePanel: (() -> Unit)? = null,
+    isAiAssistOpen: Boolean = false,
+    onToggleAiAssist: (() -> Unit)? = null,
+    isAssemblyGuideOpen: Boolean = false,
+    onToggleAssemblyGuide: (() -> Unit)? = null,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    isAdditiveMarquee: Boolean,
+    onToggleAdditiveMarquee: () -> Unit,
+    onSelectAllParts: () -> Unit,
+    onClearSelection: () -> Unit,
+    onAlignSelectedParts: (PartAlignAction) -> Unit = {},
+    onDistributeSelectedParts: (PartDistributeAxis, Boolean) -> Unit = { _, _ -> },
+    isLandscapeLeftTray: Boolean = false
+) {
+    val effectiveSelectedIds = remember(selectionState.selectedPartIds, selectionState.selectedPartId) {
+        if (selectionState.selectedPartIds.isNotEmpty()) selectionState.selectedPartIds else setOfNotNull(selectionState.selectedPartId)
     }
     val hasSelection = effectiveSelectedIds.isNotEmpty()
     val isGroupMulti = effectiveSelectedIds.size > 1
@@ -385,26 +513,26 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     val glass = LocalGlassStyle.current
     val traySurfaceColor = glass.overlayColor
 
-    val isOrbitActive = !uiState.isTransformGizmoMode &&
-        !uiState.isMovePartMode &&
-        !uiState.isEdgeEditMode &&
-        !uiState.isRotatePartMode &&
-        !uiState.isScalePartMode &&
-        !uiState.isPanMode &&
-        !uiState.isMultiSelectMode &&
-        !uiState.isTapeMeasureMode
+    val isOrbitActive = !selectionState.isTransformGizmoMode &&
+        !selectionState.isMovePartMode &&
+        !selectionState.isEdgeEditMode &&
+        !selectionState.isRotatePartMode &&
+        !selectionState.isScalePartMode &&
+        !selectionState.isPanMode &&
+        !selectionState.isMultiSelectMode &&
+        !selectionState.isTapeMeasureMode
 
-    val isAnyGizmoToolActive = uiState.isTransformGizmoMode ||
-        uiState.isMovePartMode ||
-        uiState.isRotatePartMode ||
-        uiState.isScalePartMode
-    val activeGizmoIcon = when (uiState.viewerGizmoToolMode) {
+    val isAnyGizmoToolActive = selectionState.isTransformGizmoMode ||
+        selectionState.isMovePartMode ||
+        selectionState.isRotatePartMode ||
+        selectionState.isScalePartMode
+    val activeGizmoIcon = when (viewerState.viewerGizmoToolMode) {
         GizmoToolMode.ALL_IN_ONE -> Icons.Default.Transform
         GizmoToolMode.MOVE_ONLY -> Icons.Default.ControlCamera
         GizmoToolMode.ROTATE_ONLY -> Icons.Default.RotateRight
         GizmoToolMode.SCALE_ONLY -> Icons.Default.AspectRatio
     }
-    val activeGizmoLabel = when (uiState.viewerGizmoToolMode) {
+    val activeGizmoLabel = when (viewerState.viewerGizmoToolMode) {
         GizmoToolMode.ALL_IN_ONE -> stringResource(R.string.gizmo_tool_all_in_one)
         GizmoToolMode.MOVE_ONLY -> stringResource(R.string.gizmo_tool_move_only)
         GizmoToolMode.ROTATE_ONLY -> stringResource(R.string.gizmo_tool_rotate_only)
@@ -413,7 +541,8 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
 
     val trayToolsContent: @Composable () -> Unit = {
         ViewerTrayToolItems(
-            uiState = uiState,
+            selectionState = selectionState,
+            viewerState = viewerState,
             isOrbitActive = isOrbitActive,
             isAnyGizmoToolActive = isAnyGizmoToolActive,
             activeGizmoIcon = activeGizmoIcon,
@@ -829,7 +958,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                                 onClick = onUndo,
                                 icon = Icons.AutoMirrored.Filled.Undo,
                                 contentDescription = stringResource(R.string.action_undo),
-                                enabled = uiState.canUndo,
+                                enabled = canUndo,
                                 size = 32.dp,
                                 iconSize = 16.dp,
                                 testTagName = "fullscreen_undo_btn"
@@ -838,7 +967,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                                 onClick = onRedo,
                                 icon = Icons.AutoMirrored.Filled.Redo,
                                 contentDescription = stringResource(R.string.action_redo),
-                                enabled = uiState.canRedo,
+                                enabled = canRedo,
                                 size = 32.dp,
                                 iconSize = 16.dp,
                                 testTagName = "fullscreen_redo_btn"
@@ -982,7 +1111,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
             }
         }
 
-        val showDimChip = isGroupMulti || selectedPart != null || uiState.showDimensions
+        val showDimChip = isGroupMulti || selectedPart != null || viewerState.showDimensions
         val dimensionChipContent: @Composable () -> Unit = {
             if (showDimChip) {
                 val dimText = if (isGroupMulti) {
@@ -994,22 +1123,22 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     }
                     if (gb != null) {
                         val (_, dims) = gb
-                        val wStr = UnitConverter.format(dims.widthX, uiState.activeUnit)
-                        val hStr = UnitConverter.format(dims.heightY, uiState.activeUnit)
-                        val dStr = UnitConverter.format(dims.depthZ, uiState.activeUnit)
+                        val wStr = UnitConverter.format(dims.widthX, activeUnit)
+                        val hStr = UnitConverter.format(dims.heightY, activeUnit)
+                        val dStr = UnitConverter.format(dims.depthZ, activeUnit)
                         "$wStr × $hStr × $dStr"
                     } else {
                         stringResource(R.string.multi_selected_count, effectiveSelectedIds.size)
                     }
                 } else if (selectedPart != null) {
-                    val lStr = UnitConverter.format(selectedPart.lengthMm, uiState.activeUnit)
-                    val wStr = UnitConverter.format(selectedPart.widthMm, uiState.activeUnit)
-                    val tStr = UnitConverter.format(selectedPart.thicknessMm, uiState.activeUnit)
+                    val lStr = UnitConverter.format(selectedPart.lengthMm, activeUnit)
+                    val wStr = UnitConverter.format(selectedPart.widthMm, activeUnit)
+                    val tStr = UnitConverter.format(selectedPart.thicknessMm, activeUnit)
                     "$lStr × $wStr × $tStr"
                 } else {
-                    val wLabel = UnitConverter.format(design.spec.overallWidthMm, uiState.activeUnit)
-                    val hLabel = UnitConverter.format(design.spec.overallHeightMm, uiState.activeUnit)
-                    val dLabel = UnitConverter.format(design.spec.overallDepthMm, uiState.activeUnit)
+                    val wLabel = UnitConverter.format(design.spec.overallWidthMm, activeUnit)
+                    val hLabel = UnitConverter.format(design.spec.overallHeightMm, activeUnit)
+                    val dLabel = UnitConverter.format(design.spec.overallDepthMm, activeUnit)
                     "$wLabel × $hLabel × $dLabel"
                 }
                 val context = LocalContext.current
@@ -1078,7 +1207,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
         }
 
         val extraStatusChipsContent: @Composable () -> Unit = {
-            if (uiState.isMultiSelectMode || isGroupMulti) {
+            if (selectionState.isMultiSelectMode || isGroupMulti) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1124,7 +1253,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                                 maxLines = 1,
                                 softWrap = false
                             )
-                            if (uiState.isMultiSelectMode) {
+                            if (selectionState.isMultiSelectMode) {
                                 FilterChip(
                                     selected = isAdditiveMarquee,
                                     onClick = onToggleAdditiveMarquee,
@@ -1171,22 +1300,22 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     design.choolJointAssignments,
                     isCustomSpec,
                     selectedPart.id,
-                    uiState.joineryConnectMode,
-                    uiState.defaultJointType,
-                    uiState.jointContactToleranceMm
+                    joineryState.joineryConnectMode,
+                    joineryState.defaultJointType,
+                    joineryState.jointContactToleranceMm
                 ) {
                     FrameJoineryEngine.computePartBreakdown(
                         part = selectedPart,
                         joints = FrameJoineryEngine.extractFrameJoints(
                             design,
-                            uiState.joineryConnectMode,
-                            uiState.defaultJointType,
-                            uiState.jointContactToleranceMm.toDouble()
+                            joineryState.joineryConnectMode,
+                            joineryState.defaultJointType,
+                            joineryState.jointContactToleranceMm.toDouble()
                         )
                     )
                 }
                 if (breakdown.totalChoolLengthMm > 0.5) {
-                    val unit = uiState.activeUnit
+                    val unit = activeUnit
                     val choolStr = UnitConverter.format(breakdown.totalChoolLengthMm, unit)
                     val clearStr = "${UnitConverter.format(breakdown.clearLengthMm, unit)} × ${UnitConverter.format(breakdown.clearWidthMm, unit)}"
                     val inspectShape = RoundedCornerShape(50)
@@ -1235,7 +1364,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
-                    ActiveToolStatusPill(uiState = uiState)
+                    ActiveToolStatusPill(selectionState = selectionState)
                     dimensionChipContent()
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1517,7 +1646,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
-                    ActiveToolStatusPill(uiState = uiState)
+                    ActiveToolStatusPill(selectionState = selectionState)
                     dimensionChipContent()
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1559,7 +1688,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                 ) {
                     Text(stringResource(R.string.exploded_view), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                     Spacer(Modifier.width(8.dp))
-                    Slider(value = uiState.explodedFactor, onValueChange = onExplodedChange, modifier = Modifier.weight(1f))
+                    Slider(value = viewerState.explodedFactor, onValueChange = onExplodedChange, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -1568,7 +1697,8 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
 
 @Composable
 private fun ViewerTrayToolItems(
-    uiState: EditorUiState,
+    selectionState: SelectionState,
+    viewerState: ViewerState,
     isOrbitActive: Boolean,
     isAnyGizmoToolActive: Boolean,
     activeGizmoIcon: ImageVector,
@@ -1608,7 +1738,7 @@ private fun ViewerTrayToolItems(
         testTagName = "tray_orbit_btn"
     )
     ViewerTooltipIconToggleButton(
-        checked = uiState.isPanMode,
+        checked = selectionState.isPanMode,
         onCheckedChange = { onTogglePanMode() },
         icon = Icons.Default.PanTool,
         contentDescription = stringResource(R.string.tool_pan),
@@ -1616,7 +1746,7 @@ private fun ViewerTrayToolItems(
         testTagName = "top_pan_btn"
     )
     ViewerTooltipIconToggleButton(
-        checked = uiState.isMultiSelectMode,
+        checked = selectionState.isMultiSelectMode,
         onCheckedChange = { onToggleMultiSelectMode() },
         icon = Icons.Default.SelectAll,
         contentDescription = stringResource(R.string.tool_multi_select),
@@ -1653,7 +1783,7 @@ private fun ViewerTrayToolItems(
                 Triple(GizmoToolMode.ROTATE_ONLY, Icons.Default.RotateRight, R.string.gizmo_tool_rotate_only),
                 Triple(GizmoToolMode.SCALE_ONLY, Icons.Default.AspectRatio, R.string.gizmo_tool_scale_only)
             ).forEach { (mode, icon, labelRes) ->
-                val isSelectedMode = uiState.viewerGizmoToolMode == mode
+                val isSelectedMode = viewerState.viewerGizmoToolMode == mode
                 val testTag = when (mode) {
                     GizmoToolMode.ALL_IN_ONE -> "gizmo_submenu_all_in_one"
                     GizmoToolMode.MOVE_ONLY -> "gizmo_submenu_move_only"
@@ -1694,7 +1824,7 @@ private fun ViewerTrayToolItems(
         }
     }
     ViewerTooltipIconToggleButton(
-        checked = uiState.isEdgeEditMode,
+        checked = selectionState.isEdgeEditMode,
         onCheckedChange = { onToggleEdgeEditMode() },
         icon = Icons.Default.OpenInFull,
         contentDescription = stringResource(R.string.tool_resizer),
@@ -1702,7 +1832,7 @@ private fun ViewerTrayToolItems(
         testTagName = "tray_resizer_btn"
     )
     ViewerTooltipIconToggleButton(
-        checked = uiState.isTapeMeasureMode,
+        checked = selectionState.isTapeMeasureMode,
         onCheckedChange = { onToggleTapeMeasureMode() },
         icon = Icons.Default.SquareFoot,
         contentDescription = stringResource(R.string.tool_tape_measure),
@@ -1717,7 +1847,7 @@ private fun ViewerTrayToolItems(
     }
 
     ViewerTooltipIconToggleButton(
-        checked = uiState.isWireframeMode,
+        checked = viewerState.isWireframeMode,
         onCheckedChange = { onToggleWireframeMode() },
         icon = Icons.Default.ViewInAr,
         contentDescription = stringResource(R.string.toggle_wireframe),
@@ -1725,13 +1855,13 @@ private fun ViewerTrayToolItems(
     )
     if (hasDoors || hasDrawers) {
         val doorDesc = stringResource(
-            if (hasDoors && uiState.doorsOpen) R.string.toggle_doors_close
+            if (hasDoors && viewerState.doorsOpen) R.string.toggle_doors_close
             else if (hasDoors) R.string.toggle_doors_open
-            else if (uiState.doorsOpen) R.string.toggle_drawers_close
+            else if (viewerState.doorsOpen) R.string.toggle_drawers_close
             else R.string.toggle_drawers_open
         )
         ViewerTooltipIconToggleButton(
-            checked = uiState.doorsOpen,
+            checked = viewerState.doorsOpen,
             onCheckedChange = { onToggleDoorsOpen() },
             icon = Icons.Default.MeetingRoom,
             contentDescription = doorDesc,
@@ -1739,14 +1869,14 @@ private fun ViewerTrayToolItems(
         )
     }
     ViewerTooltipIconToggleButton(
-        checked = uiState.viewerShowGrid,
+        checked = viewerState.viewerShowGrid,
         onCheckedChange = { onToggleGrid() },
         icon = Icons.Default.GridOn,
         contentDescription = stringResource(R.string.viewer_grid_short),
         testTagName = "tray_grid_toggle_btn"
     )
     ViewerTooltipIconToggleButton(
-        checked = uiState.viewerSmartGuidesEnabled,
+        checked = viewerState.viewerSmartGuidesEnabled,
         onCheckedChange = { onToggleSmartGuides() },
         icon = Icons.Default.AlignHorizontalCenter,
         contentDescription = stringResource(R.string.smart_guides_short),
@@ -1754,7 +1884,7 @@ private fun ViewerTrayToolItems(
         testTagName = "tray_smart_guides_btn"
     )
     ViewerTooltipIconToggleButton(
-        checked = uiState.showDimensions,
+        checked = viewerState.showDimensions,
         onCheckedChange = { onToggleDimensions() },
         icon = Icons.Default.Straighten,
         contentDescription = stringResource(R.string.toggle_dimensions),
@@ -1794,7 +1924,7 @@ private fun ViewerTrayToolItems(
         )
     }
     ViewerTooltipIconToggleButton(
-        checked = isExplodedSliderExpanded || uiState.explodedFactor > 0.01f,
+        checked = isExplodedSliderExpanded || viewerState.explodedFactor > 0.01f,
         onCheckedChange = { onExplodedSliderExpandedChange(!isExplodedSliderExpanded) },
         icon = Icons.Default.Layers,
         contentDescription = stringResource(R.string.exploded_view),

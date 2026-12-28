@@ -38,6 +38,10 @@ import com.bilal.woodworks.ui.components.UnitDimensionInput
 import com.bilal.woodworks.ui.components.UnitSelectorRow
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
+import com.bilal.woodworks.ui.viewmodel.JoineryState
+import com.bilal.woodworks.ui.viewmodel.SelectionState
+import com.bilal.woodworks.ui.viewmodel.toJoineryState
+import com.bilal.woodworks.ui.viewmodel.toSelectionState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -201,6 +205,40 @@ fun SimpleCarpenterJoinTab(
     currencySymbol: String = "Rs",
     modifier: Modifier = Modifier
 ) {
+    SimpleCarpenterJoinTab(
+        selectedPart = selectedPart,
+        allParts = allParts,
+        design = uiState.design,
+        activeUnit = uiState.activeUnit,
+        joineryState = uiState.toJoineryState(),
+        selectionState = uiState.toSelectionState(),
+        tapeStepMm = uiState.tapeStepMm,
+        isPeekActive = uiState.explodedFactor > 0.05f,
+        ratesList = ratesList,
+        ratesMap = ratesMap,
+        viewModel = viewModel,
+        currencySymbol = currencySymbol,
+        modifier = modifier
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SimpleCarpenterJoinTab(
+    selectedPart: WoodPart?,
+    allParts: List<WoodPart>,
+    design: DesignModel?,
+    activeUnit: UnitSystem,
+    joineryState: JoineryState,
+    selectionState: SelectionState,
+    tapeStepMm: Double,
+    isPeekActive: Boolean,
+    ratesList: List<MaterialRateEntity>,
+    ratesMap: Map<String, MaterialRateInfo>,
+    viewModel: EditorViewModel,
+    currencySymbol: String = "Rs",
+    modifier: Modifier = Modifier
+) {
     if (selectedPart == null) {
         Box(
             modifier = modifier
@@ -309,14 +347,14 @@ fun SimpleCarpenterJoinTab(
             }
         }
 
-        uiState.design?.let { currentDesign ->
+        design?.let { currentDesign ->
             SelectedPartChoolJoineryCard(
                 design = currentDesign,
                 selectedPart = selectedPart,
-                joineryConnectMode = uiState.joineryConnectMode,
-                defaultJointType = uiState.defaultJointType,
-                contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
-                isPeekActive = uiState.explodedFactor > 0.05f,
+                joineryConnectMode = joineryState.joineryConnectMode,
+                defaultJointType = joineryState.defaultJointType,
+                contactToleranceMm = joineryState.jointContactToleranceMm.toDouble(),
+                isPeekActive = isPeekActive,
                 onTogglePeek = { viewModel.toggleChoolPeek() },
                 onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
                 onSetPlainButt = { idA, idB -> viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT) },
@@ -346,14 +384,14 @@ fun SimpleCarpenterJoinTab(
                 152.4 to "6\""
             ).forEach { (step, label) ->
                 FilterChip(
-                    selected = abs(uiState.tapeStepMm - step) < 0.5,
+                    selected = abs(tapeStepMm - step) < 0.5,
                     onClick = { viewModel.setTapeStepMm(step) },
                     label = { Text(label, maxLines = 1, softWrap = false) },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 )
             }
         }
-        val step = uiState.tapeStepMm
+        val step = tapeStepMm
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -457,27 +495,27 @@ fun SimpleCarpenterJoinTab(
 
         // 4. Cut Size Edit (L x W x T) + Material & Color
         UnitSelectorRow(
-            selectedUnit = uiState.activeUnit,
+            selectedUnit = activeUnit,
             onSelectUnit = { viewModel.setActiveUnit(it) }
         )
         UnitDimensionInput(
             label = stringResource(R.string.dim_length),
             valueMm = lengthMm,
-            unitSystem = uiState.activeUnit,
+            unitSystem = activeUnit,
             onValueMmChange = { lengthMm = it },
             testTagPrefix = "carpenter_edit_len"
         )
         UnitDimensionInput(
             label = stringResource(R.string.dim_width),
             valueMm = widthMm,
-            unitSystem = uiState.activeUnit,
+            unitSystem = activeUnit,
             onValueMmChange = { widthMm = it },
             testTagPrefix = "carpenter_edit_wid"
         )
         UnitDimensionInput(
             label = stringResource(R.string.dim_thickness),
             valueMm = thickMm,
-            unitSystem = uiState.activeUnit,
+            unitSystem = activeUnit,
             onValueMmChange = { thickMm = it },
             testTagPrefix = "carpenter_edit_thk"
         )
@@ -555,7 +593,7 @@ fun SimpleCarpenterJoinTab(
         )
 
         if (supportsGrainDirection(selectedPart)) {
-            val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
+            val selectedCount = if (selectionState.selectedPartIds.isNotEmpty()) selectionState.selectedPartIds.size else 1
             GrainDirectionToggleCard(
                 currentGrain = selectedPart.grainDirection,
                 selectedPartsCount = selectedCount,
@@ -570,7 +608,7 @@ fun SimpleCarpenterJoinTab(
         }
 
         if (com.bilal.woodworks.ui.components.supportsWoodJointType(selectedPart)) {
-            val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
+            val selectedCount = if (selectionState.selectedPartIds.isNotEmpty()) selectionState.selectedPartIds.size else 1
             com.bilal.woodworks.ui.components.WoodJointSelectorCard(
                 currentJoint = selectedPart.jointType,
                 selectedPartsCount = selectedCount,
@@ -585,12 +623,12 @@ fun SimpleCarpenterJoinTab(
         }
 
         if (EdgeBandingCatalog.supportsEdgeBanding(selectedPart)) {
-            val selectedCount = if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds.size else 1
+            val selectedCount = if (selectionState.selectedPartIds.isNotEmpty()) selectionState.selectedPartIds.size else 1
             EdgeBandingSelectorCard(
                 part = selectedPart,
                 ratesMap = ratesMap,
                 currencySymbol = currencySymbol,
-                unitSystem = uiState.activeUnit,
+                unitSystem = activeUnit,
                 selectedPartsCount = selectedCount,
                 onUpdateEdgeBanding = { ebSpec ->
                     viewModel.updatePartOverride(selectedPart.id, edgeBanding = ebSpec)

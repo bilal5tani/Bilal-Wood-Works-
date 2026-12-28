@@ -33,6 +33,10 @@ import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import com.bilal.woodworks.ui.viewmodel.JoineryState
+import com.bilal.woodworks.ui.viewmodel.SelectionState
+import com.bilal.woodworks.ui.viewmodel.toJoineryState
+import com.bilal.woodworks.ui.viewmodel.toSelectionState
 
 @Composable
 fun ViewerModifierBottomSheet(
@@ -81,14 +85,115 @@ fun ViewerModifierBottomSheet(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    ViewerModifierBottomSheet(
+        design = design,
+        activeUnit = uiState.activeUnit,
+        selectionState = uiState.toSelectionState(),
+        joineryState = uiState.toJoineryState(),
+        isChoolPeekActive = uiState.explodedFactor > 0.05f,
+        selectedPart = selectedPart,
+        effectiveSelectedIds = effectiveSelectedIds,
+        ratesMap = ratesMap,
+        currencySymbol = currencySymbol,
+        isAdditiveMarquee = isAdditiveMarquee,
+        onSelectUnit = onSelectUnit,
+        onNudgeMove = onNudgeMove,
+        onMovePartTo = onMovePartTo,
+        onSnapPart = onSnapPart,
+        onAutoAdjustPart = onAutoAdjustPart,
+        onApplyPartDimensions = onApplyPartDimensions,
+        onApplyGroupDimensions = onApplyGroupDimensions,
+        onApplyOverallDimensions = onApplyOverallDimensions,
+        onOpenBoxResizer = onOpenBoxResizer,
+        onStepRotatePart = onStepRotatePart,
+        onRotatePartAbsolute = onRotatePartAbsolute,
+        onResetPartTilt = onResetPartTilt,
+        onStepRotateGroup = onStepRotateGroup,
+        onSelectPartColor = onSelectPartColor,
+        onResetPartColor = onResetPartColor,
+        onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
+        onUpdateEdgeBanding = onUpdateEdgeBanding,
+        onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
+        onSetGrainDirection = onSetGrainDirection,
+        onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
+        onSetJointType = onSetJointType,
+        onApplyJointTypeSelection = onApplyJointTypeSelection,
+        onMirrorPartX = onMirrorPartX,
+        onToggleLockPart = onToggleLockPart,
+        onToggleAdditiveMarquee = onToggleAdditiveMarquee,
+        onSelectAllParts = onSelectAllParts,
+        onClearSelection = onClearSelection,
+        onDuplicateSelection = onDuplicateSelection,
+        onDeleteSelection = onDeleteSelection,
+        onOpenMaterialLibrary = onOpenMaterialLibrary,
+        onOpenHardwareCatalog = onOpenHardwareCatalog,
+        onToggleChoolPeek = onToggleChoolPeek,
+        onSwapChoolJoint = onSwapChoolJoint,
+        onSetPlainButtChool = onSetPlainButtChool,
+        onOpenChoolSetupDialog = onOpenChoolSetupDialog,
+        onClose = onClose,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun ViewerModifierBottomSheet(
+    design: DesignModel,
+    activeUnit: UnitSystem,
+    selectionState: SelectionState,
+    joineryState: JoineryState,
+    isChoolPeekActive: Boolean,
+    selectedPart: WoodPart?,
+    effectiveSelectedIds: Set<String>,
+    ratesMap: Map<String, MaterialRateInfo>,
+    currencySymbol: String,
+    isAdditiveMarquee: Boolean,
+    onSelectUnit: (UnitSystem) -> Unit,
+    onNudgeMove: (dxMm: Double, dyMm: Double, dzMm: Double) -> Unit,
+    onMovePartTo: (partId: String, xMm: Double, yMm: Double, zMm: Double) -> Unit,
+    onSnapPart: (partId: String, target: SnapTarget) -> Unit,
+    onAutoAdjustPart: (partId: String) -> Unit,
+    onApplyPartDimensions: (partId: String, lMm: Double, wMm: Double, tMm: Double, qty: Int) -> Unit,
+    onApplyGroupDimensions: (newWidthXMm: Double, newHeightYMm: Double, newDepthZMm: Double) -> Unit = { _, _, _ -> },
+    onApplyOverallDimensions: (wMm: Double, hMm: Double, dMm: Double, tMm: Double) -> Unit,
+    onOpenBoxResizer: () -> Unit = {},
+    onStepRotatePart: (partId: String, axis: StudioArrayAxis, deltaDeg: Double) -> Unit,
+    onRotatePartAbsolute: (partId: String, rx: Double?, ry: Double?, rz: Double?) -> Unit,
+    onResetPartTilt: (partId: String) -> Unit,
+    onStepRotateGroup: (axis: StudioArrayAxis, deltaDeg: Double) -> Unit,
+    onSelectPartColor: (partId: String, colorHex: Long) -> Unit,
+    onResetPartColor: (partId: String) -> Unit,
+    onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
+    onUpdateEdgeBanding: (partId: String, spec: EdgeBandingSpec) -> Unit,
+    onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
+    onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
+    onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
+    onSetJointType: (partId: String, joint: JointType) -> Unit = { _, _ -> },
+    onApplyJointTypeSelection: (joint: JointType) -> Unit = {},
+    onMirrorPartX: (partId: String) -> Unit,
+    onToggleLockPart: (partId: String) -> Unit,
+    onToggleAdditiveMarquee: () -> Unit,
+    onSelectAllParts: () -> Unit,
+    onClearSelection: () -> Unit,
+    onDuplicateSelection: () -> Unit,
+    onDeleteSelection: () -> Unit,
+    onOpenMaterialLibrary: () -> Unit,
+    onOpenHardwareCatalog: () -> Unit,
+    onToggleChoolPeek: () -> Unit = {},
+    onSwapChoolJoint: (tenonPartId: String, mortisePartId: String) -> Unit = { _, _ -> },
+    onSetPlainButtChool: (partIdA: String, partIdB: String) -> Unit = { _, _ -> },
+    onOpenChoolSetupDialog: (TouchJoinCandidate) -> Unit = {},
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val isGroupMulti = effectiveSelectedIds.size > 1
     val (toolIcon, toolLabel) = when {
-        uiState.isTransformGizmoMode -> Icons.Default.Transform to stringResource(R.string.tool_universal_gizmo)
-        uiState.isMovePartMode -> Icons.Default.ControlCamera to stringResource(R.string.tool_move)
-        uiState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_resizer)
-        uiState.isRotatePartMode -> Icons.Default.RotateRight to stringResource(R.string.tool_rotate)
-        uiState.isMultiSelectMode -> Icons.Default.SelectAll to stringResource(R.string.tool_multi_select)
-        uiState.isPanMode -> Icons.Default.PanTool to stringResource(R.string.tool_pan)
+        selectionState.isTransformGizmoMode -> Icons.Default.Transform to stringResource(R.string.tool_universal_gizmo)
+        selectionState.isMovePartMode -> Icons.Default.ControlCamera to stringResource(R.string.tool_move)
+        selectionState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_resizer)
+        selectionState.isRotatePartMode -> Icons.Default.RotateRight to stringResource(R.string.tool_rotate)
+        selectionState.isMultiSelectMode -> Icons.Default.SelectAll to stringResource(R.string.tool_multi_select)
+        selectionState.isPanMode -> Icons.Default.PanTool to stringResource(R.string.tool_pan)
         else -> Icons.Default.Cached to stringResource(R.string.tool_orbit_cam)
     }
 
@@ -176,7 +281,7 @@ fun ViewerModifierBottomSheet(
 
                 // Instant ft / in / mm / cm pill selector synced across all CAD pills & inputs
                 UnitSelectorRow(
-                    selectedUnit = uiState.activeUnit,
+                    selectedUnit = activeUnit,
                     onSelectUnit = onSelectUnit,
                     compactPills = true
                 )
@@ -193,21 +298,21 @@ fun ViewerModifierBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 when {
-                    uiState.isMovePartMode -> MoveModifierContent(
+                    selectionState.isMovePartMode -> MoveModifierContent(
                         selectedPart = selectedPart,
                         isGroupMulti = isGroupMulti,
                         hasSelection = effectiveSelectedIds.isNotEmpty(),
-                        unitSystem = uiState.activeUnit,
+                        unitSystem = activeUnit,
                         onNudgeMove = onNudgeMove,
                         onMovePartTo = onMovePartTo,
                         onSnapPart = onSnapPart,
                         onAutoAdjustPart = onAutoAdjustPart
                     )
-                    uiState.isEdgeEditMode -> ScaleModifierContent(
+                    selectionState.isEdgeEditMode -> ScaleModifierContent(
                         design = design,
                         selectedPart = selectedPart,
                         effectiveSelectedIds = effectiveSelectedIds,
-                        unitSystem = uiState.activeUnit,
+                        unitSystem = activeUnit,
                         ratesMap = ratesMap,
                         currencySymbol = currencySymbol,
                         onApplyPartDimensions = onApplyPartDimensions,
@@ -224,16 +329,16 @@ fun ViewerModifierBottomSheet(
                         onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
                         onSetJointType = onSetJointType,
                         onApplyJointTypeSelection = onApplyJointTypeSelection,
-                        joineryConnectMode = uiState.joineryConnectMode,
-                        defaultJointType = uiState.defaultJointType,
-                        contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
-                        isChoolPeekActive = uiState.explodedFactor > 0.05f,
+                        joineryConnectMode = joineryState.joineryConnectMode,
+                        defaultJointType = joineryState.defaultJointType,
+                        contactToleranceMm = joineryState.jointContactToleranceMm.toDouble(),
+                        isChoolPeekActive = isChoolPeekActive,
                         onToggleChoolPeek = onToggleChoolPeek,
                         onSwapChoolJoint = onSwapChoolJoint,
                         onSetPlainButtChool = onSetPlainButtChool,
                         onOpenChoolSetupDialog = onOpenChoolSetupDialog
                     )
-                    uiState.isRotatePartMode -> RotateModifierContent(
+                    selectionState.isRotatePartMode -> RotateModifierContent(
                         selectedPart = selectedPart,
                         effectiveSelectedIds = effectiveSelectedIds,
                         onStepRotatePart = onStepRotatePart,
@@ -241,11 +346,11 @@ fun ViewerModifierBottomSheet(
                         onResetPartTilt = onResetPartTilt,
                         onStepRotateGroup = onStepRotateGroup
                     )
-                    uiState.isTransformGizmoMode -> UniversalGizmoModifierContent(
+                    selectionState.isTransformGizmoMode -> UniversalGizmoModifierContent(
                         design = design,
                         selectedPart = selectedPart,
                         effectiveSelectedIds = effectiveSelectedIds,
-                        unitSystem = uiState.activeUnit,
+                        unitSystem = activeUnit,
                         ratesMap = ratesMap,
                         currencySymbol = currencySymbol,
                         onNudgeMove = onNudgeMove,
@@ -271,16 +376,16 @@ fun ViewerModifierBottomSheet(
                         onApplyJointTypeSelection = onApplyJointTypeSelection,
                         onMirrorPartX = onMirrorPartX,
                         onToggleLockPart = onToggleLockPart,
-                        joineryConnectMode = uiState.joineryConnectMode,
-                        defaultJointType = uiState.defaultJointType,
-                        contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
-                        isChoolPeekActive = uiState.explodedFactor > 0.05f,
+                        joineryConnectMode = joineryState.joineryConnectMode,
+                        defaultJointType = joineryState.defaultJointType,
+                        contactToleranceMm = joineryState.jointContactToleranceMm.toDouble(),
+                        isChoolPeekActive = isChoolPeekActive,
                         onToggleChoolPeek = onToggleChoolPeek,
                         onSwapChoolJoint = onSwapChoolJoint,
                         onSetPlainButtChool = onSetPlainButtChool,
                         onOpenChoolSetupDialog = onOpenChoolSetupDialog
                     )
-                    uiState.isMultiSelectMode -> MultiSelectModifierContent(
+                    selectionState.isMultiSelectMode -> MultiSelectModifierContent(
                         partsCount = design.parts.size,
                         selectedCount = effectiveSelectedIds.size,
                         isAdditiveMarquee = isAdditiveMarquee,
@@ -294,12 +399,15 @@ fun ViewerModifierBottomSheet(
                         onOpenBoxResizer = onOpenBoxResizer,
                         design = design,
                         effectiveSelectedIds = effectiveSelectedIds,
-                        unitSystem = uiState.activeUnit,
+                        unitSystem = activeUnit,
                         onApplyGroupDimensions = onApplyGroupDimensions
                     )
                     else -> InspectCameraModifierContent(
                         design = design,
-                        uiState = uiState,
+                        activeUnit = activeUnit,
+                        selectionState = selectionState,
+                        joineryState = joineryState,
+                        isChoolPeekActive = isChoolPeekActive,
                         selectedPart = selectedPart,
                         effectiveSelectedIds = effectiveSelectedIds,
                         ratesMap = ratesMap,
@@ -339,10 +447,10 @@ fun ViewerModifierBottomSheet(
                             design = design,
                             partA = pairParts[0],
                             partB = pairParts[1],
-                            joineryConnectMode = uiState.joineryConnectMode,
-                            defaultJointType = uiState.defaultJointType,
-                            contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
-                            isPeekActive = uiState.explodedFactor > 0.05f,
+                            joineryConnectMode = joineryState.joineryConnectMode,
+                            defaultJointType = joineryState.defaultJointType,
+                            contactToleranceMm = joineryState.jointContactToleranceMm.toDouble(),
+                            isPeekActive = isChoolPeekActive,
                             onTogglePeek = onToggleChoolPeek,
                             onSwapJoint = onSwapChoolJoint,
                             onSetPlainButt = onSetPlainButtChool,
@@ -354,10 +462,10 @@ fun ViewerModifierBottomSheet(
                     SelectedPartChoolJoineryCard(
                         design = design,
                         selectedPart = selectedPart,
-                        joineryConnectMode = uiState.joineryConnectMode,
-                        defaultJointType = uiState.defaultJointType,
-                        contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
-                        isPeekActive = uiState.explodedFactor > 0.05f,
+                        joineryConnectMode = joineryState.joineryConnectMode,
+                        defaultJointType = joineryState.defaultJointType,
+                        contactToleranceMm = joineryState.jointContactToleranceMm.toDouble(),
+                        isPeekActive = isChoolPeekActive,
                         onTogglePeek = onToggleChoolPeek,
                         onSwapJoint = onSwapChoolJoint,
                         onSetPlainButt = onSetPlainButtChool,

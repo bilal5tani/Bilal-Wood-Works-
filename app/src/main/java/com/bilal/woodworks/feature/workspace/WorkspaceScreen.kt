@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bilal.woodworks.R
 import com.bilal.woodworks.core.ui.WorkspaceOverflowMenu
 import com.bilal.woodworks.data.local.db.MaterialRateEntity
@@ -153,6 +154,7 @@ fun WorkspaceScreen(
         }
 
         WorkspaceMode.LAYOUT -> {
+            val designSlice by viewModel.designState.collectAsStateWithLifecycle()
             val context = LocalContext.current
             var showLayoutMenu by remember { mutableStateOf(false) }
             var arAvailability by remember { mutableStateOf(ArAvailabilityStatus.CHECKING) }
@@ -199,7 +201,7 @@ fun WorkspaceScreen(
                     actions = {
                         IconButton(
                             onClick = { viewModel.undo() },
-                            enabled = uiState.canUndo,
+                            enabled = designSlice.canUndo,
                             colors = topIconColors,
                             modifier = Modifier.testTag("layout_undo_btn")
                         ) {
@@ -210,7 +212,7 @@ fun WorkspaceScreen(
                         }
                         IconButton(
                             onClick = { viewModel.redo() },
-                            enabled = uiState.canRedo,
+                            enabled = designSlice.canRedo,
                             colors = topIconColors,
                             modifier = Modifier.testTag("layout_redo_btn")
                         ) {

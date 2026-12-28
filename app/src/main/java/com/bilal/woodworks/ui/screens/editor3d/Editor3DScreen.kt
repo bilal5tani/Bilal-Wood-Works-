@@ -58,8 +58,12 @@ import com.bilal.woodworks.ui.screens.compartment.AddFreePartPresetDialog
 import com.bilal.woodworks.ui.screens.compartment.FreeMaterialPaletteCard
 import com.bilal.woodworks.ui.screens.compartment.FreePartGeometryControls
 import com.bilal.woodworks.ui.viewmodel.CameraPreset
+import com.bilal.woodworks.ui.viewmodel.DesignState
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
+import com.bilal.woodworks.ui.viewmodel.JoineryState
+import com.bilal.woodworks.ui.viewmodel.SelectionState
+import com.bilal.woodworks.ui.viewmodel.ViewerState
 import com.google.android.filament.Engine
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -86,7 +90,11 @@ fun Editor3DScreen(
     activeWorkspaceMode: com.bilal.woodworks.feature.workspace.WorkspaceMode? = null,
     onSwitchWorkspaceMode: ((com.bilal.woodworks.feature.workspace.WorkspaceMode) -> Unit)? = null
 ) {
-    val design = uiState.design
+    val designSlice by viewModel.designState.collectAsStateWithLifecycle()
+    val joinerySlice by viewModel.joineryState.collectAsStateWithLifecycle()
+    val selectionSlice by viewModel.selectionState.collectAsStateWithLifecycle()
+    val viewerSlice by viewModel.viewerState.collectAsStateWithLifecycle()
+    val design = designSlice.design
     val joineryResult by viewModel.joineryResult.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -138,8 +146,8 @@ fun Editor3DScreen(
 
     com.bilal.woodworks.ui.components.FullscreenSystemBarsEffect(isFullScreen = isFullScreen)
 
-    LaunchedEffect(uiState.focusJointRequest) {
-        if (uiState.focusJointRequest != null) {
+    LaunchedEffect(joinerySlice.focusJointRequest) {
+        if (joinerySlice.focusJointRequest != null) {
             viewModel.requestZoomToSelectedPart()
             viewModel.consumeFocusJointRequest()
         }
@@ -213,8 +221,8 @@ fun Editor3DScreen(
                                     )
                                 }
                             }
-                            uiState.costBreakdown?.let { cost ->
-                                val delta = uiState.costDelta
+                            designSlice.costBreakdown?.let { cost ->
+                                val delta = designSlice.costDelta
                                 val deltaStr = when {
                                     abs(delta) < 1.0 -> ""
                                     delta > 0 -> " (+${settings.currencySymbol} ${delta.roundToInt()})"
@@ -237,7 +245,7 @@ fun Editor3DScreen(
                         ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_undo)) {
                             IconButton(
                                 onClick = { viewModel.undo() },
-                                enabled = uiState.canUndo,
+                                enabled = designSlice.canUndo,
                                 colors = topIconColors,
                                 modifier = Modifier.testTag("editor_undo_btn")
                             ) {
@@ -247,7 +255,7 @@ fun Editor3DScreen(
                         ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_redo)) {
                             IconButton(
                                 onClick = { viewModel.redo() },
-                                enabled = uiState.canRedo,
+                                enabled = designSlice.canRedo,
                                 colors = topIconColors,
                                 modifier = Modifier.testTag("editor_redo_btn")
                             ) {
@@ -332,7 +340,7 @@ fun Editor3DScreen(
                 )
             }
 
-            if (uiState.isLoading || design == null) {
+            if (designSlice.isLoading || design == null) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -343,9 +351,9 @@ fun Editor3DScreen(
                     ExpressiveLoadingIndicator(size = 56.dp, contained = true)
                 }
             } else {
-                val selectedPart = design.parts.firstOrNull { it.id == uiState.selectedPartId }
-                val effectiveSelectedIds = remember(uiState.selectedPartIds, uiState.selectedPartId) {
-                    if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds else setOfNotNull(uiState.selectedPartId)
+                val selectedPart = design.parts.firstOrNull { it.id == selectionSlice.selectedPartId }
+                val effectiveSelectedIds = remember(selectionSlice.selectedPartIds, selectionSlice.selectedPartId) {
+                    if (selectionSlice.selectedPartIds.isNotEmpty()) selectionSlice.selectedPartIds else setOfNotNull(selectionSlice.selectedPartId)
                 }
 
                 val liveGlassBackdrop = remember { LiveGlassBackdropState() }
@@ -382,7 +390,10 @@ fun Editor3DScreen(
                                 ) {
                                     EditorControlsPane(
                                         design = design,
-                                        uiState = uiState,
+                                        designSlice = designSlice,
+                                        joinerySlice = joinerySlice,
+                                        selectionSlice = selectionSlice,
+                                        viewerSlice = viewerSlice,
                                         ratesList = ratesList,
                                         ratesMap = ratesMap,
                                         currencySymbol = settings.currencySymbol,
@@ -437,7 +448,10 @@ fun Editor3DScreen(
                                 ) {
                                     EditorControlsPane(
                                         design = design,
-                                        uiState = uiState,
+                                        designSlice = designSlice,
+                                        joinerySlice = joinerySlice,
+                                        selectionSlice = selectionSlice,
+                                        viewerSlice = viewerSlice,
                                         ratesList = ratesList,
                                         ratesMap = ratesMap,
                                         currencySymbol = settings.currencySymbol,
@@ -535,22 +549,22 @@ fun Editor3DScreen(
                         design = design,
                         engine = engine,
                         rates = ratesMap,
-                        selectedPartId = uiState.selectedPartId,
+                        selectedPartId = selectionSlice.selectedPartId,
                         selectedPartIds = effectiveSelectedIds,
-                        selectedCompartmentId = uiState.selectedCompartmentId,
-                        doorsOpen = uiState.doorsOpen,
-                        explodedFactor = uiState.explodedFactor,
+                        selectedCompartmentId = selectionSlice.selectedCompartmentId,
+                        doorsOpen = viewerSlice.doorsOpen,
+                        explodedFactor = viewerSlice.explodedFactor,
                         assemblyVisiblePartIds = assemblyVisibleIds,
                         assemblyHighlightPartIds = assemblyHighlightIds,
-                        showDimensions = uiState.showDimensions,
-                        showAllPartsDimensions = uiState.showAllPartsDimensions,
-                        cameraPreset = uiState.cameraPreset,
-                        unitSystem = uiState.activeUnit,
+                        showDimensions = viewerSlice.showDimensions,
+                        showAllPartsDimensions = viewerSlice.showAllPartsDimensions,
+                        cameraPreset = viewerSlice.cameraPreset,
+                        unitSystem = designSlice.activeUnit,
                         onPartTapped = { partId ->
                             viewModel.selectPart(partId)
                         },
                         onEmptySpaceTapped = {
-                            if (uiState.isMultiSelectMode) {
+                            if (selectionSlice.isMultiSelectMode) {
                                 viewModel.deactivateMultiSelectAndRestoreTool()
                             } else {
                                 viewModel.clearSelectionKeepTool()
@@ -574,49 +588,49 @@ fun Editor3DScreen(
                         },
                         isFullScreen = isFullScreen,
                         onToggleFullScreen = { isFullScreen = !isFullScreen },
-                        isWireframeMode = uiState.isWireframeMode,
-                        isTransformGizmoMode = uiState.isTransformGizmoMode,
-                        isEdgeEditMode = uiState.isEdgeEditMode,
-                        isMovePartMode = uiState.isMovePartMode,
-                        isRotatePartMode = uiState.isRotatePartMode,
-                        isScalePartMode = uiState.isScalePartMode,
-                        isPanMode = uiState.isPanMode,
-                        isMultiSelectMode = uiState.isMultiSelectMode,
+                        isWireframeMode = viewerSlice.isWireframeMode,
+                        isTransformGizmoMode = selectionSlice.isTransformGizmoMode,
+                        isEdgeEditMode = selectionSlice.isEdgeEditMode,
+                        isMovePartMode = selectionSlice.isMovePartMode,
+                        isRotatePartMode = selectionSlice.isRotatePartMode,
+                        isScalePartMode = selectionSlice.isScalePartMode,
+                        isPanMode = selectionSlice.isPanMode,
+                        isMultiSelectMode = selectionSlice.isMultiSelectMode,
                         isAdditiveMarquee = isAdditiveMarquee,
-                        isTapeMeasureMode = uiState.isTapeMeasureMode,
-                        tapeMeasureAnchorA = uiState.tapeMeasureAnchorA,
-                        tapeMeasureActive = uiState.tapeMeasureActive,
-                        pinnedTapeMeasurements = uiState.pinnedTapeMeasurements,
+                        isTapeMeasureMode = selectionSlice.isTapeMeasureMode,
+                        tapeMeasureAnchorA = selectionSlice.tapeMeasureAnchorA,
+                        tapeMeasureActive = selectionSlice.tapeMeasureActive,
+                        pinnedTapeMeasurements = selectionSlice.pinnedTapeMeasurements,
                         onTapeMeasurePartTapped = { id, name, boundsMm, hitWorldMm ->
                             viewModel.recordTapeMeasureTap(id, name, boundsMm, hitWorldMm)
                         },
-                        showGrid = uiState.viewerShowGrid,
-                        gridSpacingMm = uiState.viewerGridSpacingMm,
-                        showAxes = uiState.viewerShowAxes,
-                        viewportTheme = uiState.viewerTheme,
-                        lightingBrightness = uiState.viewerLightingBrightness,
-                        lightingPreset = uiState.viewerLightingPreset,
-                        shadowsEnabled = uiState.viewerShadowsEnabled,
-                        lightAzimuthDeg = uiState.viewerLightAzimuthDeg,
-                        lightElevationDeg = uiState.viewerLightElevationDeg,
-                        shadowIntensity = uiState.viewerShadowIntensity,
-                        cameraSensitivity = uiState.viewerCameraSensitivity,
-                        smartGuidesEnabled = uiState.viewerSmartGuidesEnabled,
-                        gizmoSize = uiState.viewerGizmoSize,
-                        gizmoFlipSensitivity = uiState.viewerGizmoFlipSensitivity,
-                        gizmoRotationSensitivity = uiState.viewerGizmoRotationSensitivity,
-                        gizmoScalingSensitivity = uiState.viewerGizmoScalingSensitivity,
-                        joineryConnectMode = uiState.joineryConnectMode,
-                        defaultJointType = uiState.defaultJointType,
-                        jointContactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
-                        previewGhostJoint = uiState.previewGhostJoint,
-                        showJointsInViewer = uiState.showJointsInViewer,
+                        showGrid = viewerSlice.viewerShowGrid,
+                        gridSpacingMm = viewerSlice.viewerGridSpacingMm,
+                        showAxes = viewerSlice.viewerShowAxes,
+                        viewportTheme = viewerSlice.viewerTheme,
+                        lightingBrightness = viewerSlice.viewerLightingBrightness,
+                        lightingPreset = viewerSlice.viewerLightingPreset,
+                        shadowsEnabled = viewerSlice.viewerShadowsEnabled,
+                        lightAzimuthDeg = viewerSlice.viewerLightAzimuthDeg,
+                        lightElevationDeg = viewerSlice.viewerLightElevationDeg,
+                        shadowIntensity = viewerSlice.viewerShadowIntensity,
+                        cameraSensitivity = viewerSlice.viewerCameraSensitivity,
+                        smartGuidesEnabled = viewerSlice.viewerSmartGuidesEnabled,
+                        gizmoSize = viewerSlice.viewerGizmoSize,
+                        gizmoFlipSensitivity = viewerSlice.viewerGizmoFlipSensitivity,
+                        gizmoRotationSensitivity = viewerSlice.viewerGizmoRotationSensitivity,
+                        gizmoScalingSensitivity = viewerSlice.viewerGizmoScalingSensitivity,
+                        joineryConnectMode = joinerySlice.joineryConnectMode,
+                        defaultJointType = joinerySlice.defaultJointType,
+                        jointContactToleranceMm = joinerySlice.jointContactToleranceMm.toDouble(),
+                        previewGhostJoint = joinerySlice.previewGhostJoint,
+                        showJointsInViewer = joinerySlice.showJointsInViewer,
                         onJointClick = { joint -> viewModel.openChoolSetupForJoint(joint) },
                         liveReadoutBottomOffset = readoutBottomOffset,
                         viewCubeTopPadding = dynamicViewCubeTopPadding,
-                        focusPartTrigger = uiState.focusPartTrigger,
-                        resetCameraTrigger = uiState.resetCameraTrigger,
-                        cameraPresetTrigger = uiState.cameraPresetTrigger,
+                        focusPartTrigger = viewerSlice.focusPartTrigger,
+                        resetCameraTrigger = viewerSlice.resetCameraTrigger,
+                        cameraPresetTrigger = viewerSlice.cameraPresetTrigger,
                         onMarqueeSelected = { ids, additive ->
                             viewModel.selectPartsMarquee(ids, additive)
                         },
@@ -652,7 +666,12 @@ fun Editor3DScreen(
                     ) {
                         TopEmbeddedToolsTrayAndActions(
                             design = design,
-                            uiState = uiState,
+                            activeUnit = designSlice.activeUnit,
+                            canUndo = designSlice.canUndo,
+                            canRedo = designSlice.canRedo,
+                            joineryState = joinerySlice,
+                            selectionState = selectionSlice,
+                            viewerState = viewerSlice,
                             selectedPart = selectedPart,
                             hasDoors = hasDoors,
                             hasDrawers = hasDrawers,
@@ -669,10 +688,10 @@ fun Editor3DScreen(
                             onSelectGizmoToolMode = { viewModel.selectGizmoToolMode(it) },
                             onToggleEdgeEditMode = { viewModel.toggleEdgeEditMode() },
                             onToggleTapeMeasureMode = { viewModel.toggleTapeMeasureMode() },
-                            onToggleSmartGuides = { viewModel.setViewerSmartGuidesEnabled(!uiState.viewerSmartGuidesEnabled) },
+                            onToggleSmartGuides = { viewModel.setViewerSmartGuidesEnabled(!viewerSlice.viewerSmartGuidesEnabled) },
                             onToggleWireframeMode = { viewModel.toggleWireframeMode() },
                             onToggleDoorsOpen = { viewModel.toggleDoorsOpen() },
-                            onToggleGrid = { viewModel.setViewerShowGrid(!uiState.viewerShowGrid) },
+                            onToggleGrid = { viewModel.setViewerShowGrid(!viewerSlice.viewerShowGrid) },
                             onToggleDimensions = { viewModel.toggleDimensions() },
                             isMaterialDrawerOpen = showMaterialLibraryDrawer,
                             onToggleMaterialDrawer = {
@@ -801,12 +820,12 @@ fun Editor3DScreen(
                             }
                         )
 
-                        if (uiState.isTapeMeasureMode) {
+                        if (selectionSlice.isTapeMeasureMode) {
                             TapeMeasureHudCard(
-                                anchorA = uiState.tapeMeasureAnchorA,
-                                activeMeasurement = uiState.tapeMeasureActive,
-                                pinnedCount = uiState.pinnedTapeMeasurements.size,
-                                unitSystem = uiState.activeUnit,
+                                anchorA = selectionSlice.tapeMeasureAnchorA,
+                                activeMeasurement = selectionSlice.tapeMeasureActive,
+                                pinnedCount = selectionSlice.pinnedTapeMeasurements.size,
+                                unitSystem = designSlice.activeUnit,
                                 onSelectPointMode = { viewModel.setTapeMeasurePointMode(it) },
                                 onPinMeasurement = { viewModel.pinActiveTapeMeasurement() },
                                 onCopyMeasurement = { text ->
@@ -823,7 +842,7 @@ fun Editor3DScreen(
                             )
                         }
 
-                        if (hasAnySelection && !showToolModifierSheet && !uiState.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
+                        if (hasAnySelection && !showToolModifierSheet && !selectionSlice.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
                             SelectionModifierUpArrowPill(
                                 selectedCount = effectiveSelectedIds.size,
                                 partName = selectedPart?.name,
@@ -908,12 +927,12 @@ fun Editor3DScreen(
 
                     com.bilal.woodworks.ui.components.LightingShadowFloatingPanel(
                         visible = showLightingPanel,
-                        preset = uiState.viewerLightingPreset,
-                        brightness = uiState.viewerLightingBrightness,
-                        shadowsEnabled = uiState.viewerShadowsEnabled,
-                        azimuthDeg = uiState.viewerLightAzimuthDeg,
-                        elevationDeg = uiState.viewerLightElevationDeg,
-                        shadowIntensity = uiState.viewerShadowIntensity,
+                        preset = viewerSlice.viewerLightingPreset,
+                        brightness = viewerSlice.viewerLightingBrightness,
+                        shadowsEnabled = viewerSlice.viewerShadowsEnabled,
+                        azimuthDeg = viewerSlice.viewerLightAzimuthDeg,
+                        elevationDeg = viewerSlice.viewerLightElevationDeg,
+                        shadowIntensity = viewerSlice.viewerShadowIntensity,
                         onSelectPreset = { viewModel.setViewerLightingPreset(it) },
                         onSetBrightness = { viewModel.setViewerLightingBrightness(it) },
                         onSetShadowsEnabled = { viewModel.setViewerShadowsEnabled(it) },
@@ -933,7 +952,7 @@ fun Editor3DScreen(
                     com.bilal.woodworks.ui.components.AiEditorAssistHost(
                         visible = showAiAssistPanel,
                         design = design,
-                        uiState = uiState,
+                        designState = designSlice,
                         effectiveSelectedIds = effectiveSelectedIds,
                         ratesMap = ratesMap,
                         currencySymbol = settings.currencySymbol,
@@ -965,7 +984,7 @@ fun Editor3DScreen(
                         currentStepIndex = assemblyStepIndex,
                         displayMode = assemblyDisplayMode,
                         isAutoPlaying = isAssemblyAutoPlaying,
-                        explodedFactor = uiState.explodedFactor,
+                        explodedFactor = viewerSlice.explodedFactor,
                         isUrdu = settings.isUrdu,
                         onStepChange = { assemblyStepIndex = it },
                         onDisplayModeChange = { assemblyDisplayMode = it },
@@ -984,11 +1003,11 @@ fun Editor3DScreen(
                         com.bilal.woodworks.ui.components.SnapshotShareDialog(
                             rawBitmap = rawBmp,
                             design = design,
-                            activeUnit = uiState.activeUnit,
+                            activeUnit = designSlice.activeUnit,
                             shopName = settings.shopName,
                             shopPhone = settings.shopPhone,
                             currencySymbol = settings.currencySymbol,
-                            estimatedTotal = uiState.costBreakdown?.finalTotal,
+                            estimatedTotal = designSlice.costBreakdown?.finalTotal,
                             onSave = { composed ->
                                 scope.launch {
                                     viewModel.savePreviewBitmap(context, composed)
@@ -1025,7 +1044,10 @@ fun Editor3DScreen(
                     ) {
                         ViewerModifierBottomSheet(
                             design = design,
-                            uiState = uiState,
+                            activeUnit = designSlice.activeUnit,
+                            selectionState = selectionSlice,
+                            joineryState = joinerySlice,
+                            isChoolPeekActive = viewerSlice.explodedFactor > 0.05f,
                             selectedPart = selectedPart,
                             effectiveSelectedIds = effectiveSelectedIds,
                             ratesMap = ratesMap,
@@ -1058,7 +1080,7 @@ fun Editor3DScreen(
                                 viewModel.resizeOverall(wMm, hMm, dMm, tMm)
                             },
                             onOpenBoxResizer = {
-                                if (!uiState.isEdgeEditMode) viewModel.toggleEdgeEditMode()
+                                if (!selectionSlice.isEdgeEditMode) viewModel.toggleEdgeEditMode()
                                 showToolModifierSheet = false
                             },
                             onStepRotatePart = { partId, axis, delta ->
@@ -1144,7 +1166,7 @@ fun Editor3DScreen(
         com.bilal.woodworks.core.ui.ResizeSheet(
             design = design,
             selectedPart = null,
-            activeUnit = uiState.activeUnit,
+            activeUnit = designSlice.activeUnit,
             ratesMap = ratesMap,
             onUnitChange = { viewModel.setActiveUnit(it) },
             onApplyOverallDimensions = { wMm, hMm, dMm, tMm ->
@@ -1265,7 +1287,9 @@ fun Editor3DScreen(
     }
     if (showViewerSettingsSheet && design != null) {
         ViewerSettingsBottomSheet(
-            uiState = uiState,
+            activeUnit = designSlice.activeUnit,
+            joineryState = joinerySlice,
+            viewerState = viewerSlice,
             customSpec = design.spec as? ProductSpec.CustomSpec,
             onDismiss = { showViewerSettingsSheet = false },
             onSelectUnit = { viewModel.setActiveUnit(it) },
@@ -1306,11 +1330,11 @@ fun Editor3DScreen(
     }
 
     if (showEditDimensionsSheet && design != null) {
-        val currentSelectedPart = design.parts.firstOrNull { it.id == uiState.selectedPartId }
+        val currentSelectedPart = design.parts.firstOrNull { it.id == selectionSlice.selectedPartId }
         EditDimensionsBottomSheet(
             design = design,
             selectedPart = currentSelectedPart,
-            activeUnit = uiState.activeUnit,
+            activeUnit = designSlice.activeUnit,
             ratesMap = ratesMap,
             onUnitChange = { viewModel.setActiveUnit(it) },
             onApplyPartDimensions = { partId, lMm, wMm, tMm, qty ->
@@ -1338,19 +1362,19 @@ fun Editor3DScreen(
             onUpdateJointType = { partId, joint ->
                 viewModel.updatePartOverride(partId = partId, jointType = joint)
             },
-            joineryConnectMode = uiState.joineryConnectMode,
-            defaultJointType = uiState.defaultJointType,
-            contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
+            joineryConnectMode = joinerySlice.joineryConnectMode,
+            defaultJointType = joinerySlice.defaultJointType,
+            contactToleranceMm = joinerySlice.jointContactToleranceMm.toDouble(),
             onDismiss = { showEditDimensionsSheet = false }
         )
     }
 
-    uiState.pendingChoolAttachPair?.let { candidate ->
+    joinerySlice.pendingChoolAttachPair?.let { candidate ->
         ChoolJoinAssignmentDialog(
             candidate = candidate,
-            defaultJointType = uiState.defaultJointType,
-            activeUnit = uiState.activeUnit,
-            contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
+            defaultJointType = joinerySlice.defaultJointType,
+            activeUnit = designSlice.activeUnit,
+            contactToleranceMm = joinerySlice.jointContactToleranceMm.toDouble(),
             onAssignTenonMortise = { tenonId, mortiseId, jointType, depthMm, widthMm, thkMm ->
                 viewModel.assignChoolJoint(
                     tenonPartId = tenonId,
@@ -1369,10 +1393,10 @@ fun Editor3DScreen(
         )
     }
 
-    if (uiState.showJointListSheet && design != null) {
+    if (joinerySlice.showJointListSheet && design != null) {
         JointListBottomSheet(
             result = joineryResult,
-            unitSystem = uiState.activeUnit,
+            unitSystem = designSlice.activeUnit,
             onDismiss = { viewModel.setShowJointListSheet(false) },
             onFocusJoint = { joint -> viewModel.requestFocusJoint(joint) },
             onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
@@ -1385,7 +1409,10 @@ fun Editor3DScreen(
 @Composable
 private fun ColumnScope.EditorControlsPane(
     design: DesignModel,
-    uiState: EditorUiState,
+    designSlice: DesignState,
+    joinerySlice: JoineryState,
+    selectionSlice: SelectionState,
+    viewerSlice: ViewerState,
     ratesList: List<MaterialRateEntity>,
     ratesMap: Map<String, MaterialRateInfo>,
     currencySymbol: String,
@@ -1435,7 +1462,7 @@ private fun ColumnScope.EditorControlsPane(
         }
     }
 
-    uiState.revisionNoticeNumber?.let { rev ->
+    designSlice.revisionNoticeNumber?.let { rev ->
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
             shape = MaterialTheme.shapes.small,
@@ -1449,18 +1476,18 @@ private fun ColumnScope.EditorControlsPane(
         }
     }
 
-    uiState.blockedReason?.let { reason ->
+    designSlice.blockedReason?.let { reason ->
         BlockedReasonBanner(
             reason = reason,
-            unitSystem = uiState.activeUnit,
+            unitSystem = designSlice.activeUnit,
             onDismiss = { viewModel.clearBlockedReason() }
         )
     }
 
-    uiState.suggestions.forEach { suggestion ->
+    designSlice.suggestions.forEach { suggestion ->
         ShopSuggestionBanner(
             suggestion = suggestion,
-            unitSystem = uiState.activeUnit,
+            unitSystem = designSlice.activeUnit,
             onAccept = { viewModel.acceptSuggestion(suggestion) },
             onDismiss = { viewModel.dismissSuggestion(suggestion) }
         )
@@ -1469,16 +1496,16 @@ private fun ColumnScope.EditorControlsPane(
     Text(
         text = stringResource(
             when {
-                uiState.isTapeMeasureMode -> R.string.tape_measure_hint
-                uiState.isTransformGizmoMode && (uiState.selectedPartId != null || uiState.selectedPartIds.isNotEmpty()) -> R.string.universal_gizmo_hint
-                uiState.isMovePartMode -> R.string.move_nudge_hint
-                uiState.isEdgeEditMode -> R.string.edge_edit_hint
-                uiState.isPanMode -> R.string.pan_mode_hint
+                selectionSlice.isTapeMeasureMode -> R.string.tape_measure_hint
+                selectionSlice.isTransformGizmoMode && (selectionSlice.selectedPartId != null || selectionSlice.selectedPartIds.isNotEmpty()) -> R.string.universal_gizmo_hint
+                selectionSlice.isMovePartMode -> R.string.move_nudge_hint
+                selectionSlice.isEdgeEditMode -> R.string.edge_edit_hint
+                selectionSlice.isPanMode -> R.string.pan_mode_hint
                 else -> R.string.gesture_hint_pan_zoom
             }
         ),
         style = MaterialTheme.typography.labelSmall,
-        color = if (uiState.isTapeMeasureMode || uiState.isTransformGizmoMode || uiState.isEdgeEditMode || uiState.isMovePartMode || uiState.isPanMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        color = if (selectionSlice.isTapeMeasureMode || selectionSlice.isTransformGizmoMode || selectionSlice.isEdgeEditMode || selectionSlice.isMovePartMode || selectionSlice.isPanMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     )
 
     // Exploded View Slider
@@ -1492,7 +1519,7 @@ private fun ColumnScope.EditorControlsPane(
             Text(stringResource(R.string.exploded_view), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(12.dp))
             Slider(
-                value = uiState.explodedFactor,
+                value = viewerSlice.explodedFactor,
                 onValueChange = { viewModel.setExplodedFactor(it) },
                 modifier = Modifier.weight(1f)
             )
@@ -1605,7 +1632,7 @@ private fun ColumnScope.EditorControlsPane(
     }
 
     // Selected Part Inspector (tap any part in 3D!)
-    val selectedPart = design.parts.firstOrNull { it.id == uiState.selectedPartId }
+    val selectedPart = design.parts.firstOrNull { it.id == selectionSlice.selectedPartId }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth()
@@ -1689,8 +1716,8 @@ private fun ColumnScope.EditorControlsPane(
 
                 // Wood Grain Direction (Horizontal / Vertical / Auto) for accurate cut list optimization
                 if (supportsGrainDirection(selectedPart)) {
-                    val effectiveSelectedCount = if (uiState.selectedPartIds.isNotEmpty()) {
-                        uiState.selectedPartIds.size
+                    val effectiveSelectedCount = if (selectionSlice.selectedPartIds.isNotEmpty()) {
+                        selectionSlice.selectedPartIds.size
                     } else 1
                     GrainDirectionToggleCard(
                         currentGrain = selectedPart.grainDirection,
@@ -1779,20 +1806,20 @@ private fun ColumnScope.EditorControlsPane(
 
                 // Unified 33-Type Woodworking Joint Picker (Chool / Saal)
                 if (supportsWoodJointType(selectedPart)) {
-                    val effectiveSelectedCount = if (uiState.selectedPartIds.isNotEmpty()) {
-                        uiState.selectedPartIds.size
+                    val effectiveSelectedCount = if (selectionSlice.selectedPartIds.isNotEmpty()) {
+                        selectionSlice.selectedPartIds.size
                     } else 1
-                    val smartSuggestion = remember(relatedJoint, selectedPart, uiState.myWorkshopTools, uiState.showAdvancedJoints) {
+                    val smartSuggestion = remember(relatedJoint, selectedPart, joinerySlice.myWorkshopTools, joinerySlice.showAdvancedJoints) {
                         val partnerId = relatedJoint?.let { j ->
                             if (j.tenonPartId == selectedPart.id) j.mortisePartId else j.tenonPartId
                         } ?: return@remember null
-                        val partner = uiState.design?.parts?.firstOrNull { it.id == partnerId } ?: return@remember null
+                        val partner = designSlice.design?.parts?.firstOrNull { it.id == partnerId } ?: return@remember null
                         com.bilal.woodworks.domain.calc.JointRuleEngine.suggestJoint(
                             partA = selectedPart,
                             partB = partner,
                             contactKind = relatedJoint.contactKind,
-                            myTools = uiState.myWorkshopTools,
-                            showAdvanced = uiState.showAdvancedJoints
+                            myTools = joinerySlice.myWorkshopTools,
+                            showAdvanced = joinerySlice.showAdvancedJoints
                         )
                     }
                     WoodJointSelectorCard(
@@ -1809,18 +1836,18 @@ private fun ColumnScope.EditorControlsPane(
                             { viewModel.swapChoolJoint(j.tenonPartId, j.mortisePartId) }
                         },
                         cutListImpactLine = partImpactLine,
-                        isPreviewing = uiState.previewGhostJoint != null &&
-                            uiState.previewGhostJoint.id == relatedJoint?.id,
+                        isPreviewing = joinerySlice.previewGhostJoint != null &&
+                            joinerySlice.previewGhostJoint?.id == relatedJoint?.id,
                         onTogglePreview = relatedJoint?.let { j ->
                             {
-                                if (uiState.previewGhostJoint?.id == j.id) {
+                                if (joinerySlice.previewGhostJoint?.id == j.id) {
                                     viewModel.clearPreviewGhostJoint()
                                 } else {
                                     viewModel.setPreviewGhostJoint(j)
                                 }
                             }
                         },
-                        showAdvancedJoints = uiState.showAdvancedJoints,
+                        showAdvancedJoints = joinerySlice.showAdvancedJoints,
                         onToggleAdvancedJoints = { viewModel.setShowAdvancedJoints(it) },
                         suggestion = smartSuggestion,
                         computedSpecText = relatedJoint?.computedParams?.summarySpecText,
@@ -1830,14 +1857,14 @@ private fun ColumnScope.EditorControlsPane(
 
                 // Edge Banding (PVC / Wood Veneer Strip & Sides Selector)
                 if (EdgeBandingCatalog.supportsEdgeBanding(selectedPart)) {
-                    val effectiveSelectedCount = if (uiState.selectedPartIds.isNotEmpty()) {
-                        uiState.selectedPartIds.size
+                    val effectiveSelectedCount = if (selectionSlice.selectedPartIds.isNotEmpty()) {
+                        selectionSlice.selectedPartIds.size
                     } else 1
                     EdgeBandingSelectorCard(
                         part = selectedPart,
                         ratesMap = ratesMap,
                         currencySymbol = currencySymbol,
-                        unitSystem = uiState.activeUnit,
+                        unitSystem = designSlice.activeUnit,
                         selectedPartsCount = effectiveSelectedCount,
                         onUpdateEdgeBanding = { ebSpec ->
                             viewModel.updatePartOverride(selectedPart.id, edgeBanding = ebSpec)
@@ -1897,10 +1924,10 @@ private fun ColumnScope.EditorControlsPane(
                 SelectedPartChoolJoineryCard(
                     design = design,
                     selectedPart = selectedPart,
-                    joineryConnectMode = uiState.joineryConnectMode,
-                    defaultJointType = uiState.defaultJointType,
-                    contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
-                    isPeekActive = uiState.explodedFactor > 0.05f,
+                    joineryConnectMode = joinerySlice.joineryConnectMode,
+                    defaultJointType = joinerySlice.defaultJointType,
+                    contactToleranceMm = joinerySlice.jointContactToleranceMm.toDouble(),
+                    isPeekActive = viewerSlice.explodedFactor > 0.05f,
                     onTogglePeek = { viewModel.toggleChoolPeek() },
                     onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
                     onSetPlainButt = { idA, idB -> viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT) },
@@ -1914,9 +1941,9 @@ private fun ColumnScope.EditorControlsPane(
                     FreePartGeometryControls(
                         part = selectedPart,
                         spec = customSpec,
-                        unitSystem = uiState.activeUnit,
+                        unitSystem = designSlice.activeUnit,
                         viewModel = viewModel,
-                        isMovePartMode = uiState.isMovePartMode,
+                        isMovePartMode = selectionSlice.isMovePartMode,
                         onToggleMovePartMode = { viewModel.toggleMovePartMode() },
                         showDimensionsEditor = true
                     )

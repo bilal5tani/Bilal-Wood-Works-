@@ -33,6 +33,10 @@ import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.screens.studio.StudioRotateControlsPanel
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
+import com.bilal.woodworks.ui.viewmodel.JoineryState
+import com.bilal.woodworks.ui.viewmodel.SelectionState
+import com.bilal.woodworks.ui.viewmodel.toJoineryState
+import com.bilal.woodworks.ui.viewmodel.toSelectionState
 import kotlin.math.roundToInt
 
 private enum class GizmoModifierTab(val labelRes: Int) {
@@ -845,6 +849,73 @@ internal fun InspectCameraModifierContent(
     onSetPlainButtChool: (partIdA: String, partIdB: String) -> Unit = { _, _ -> },
     onOpenChoolSetupDialog: (TouchJoinCandidate) -> Unit = {}
 ) {
+    InspectCameraModifierContent(
+        design = design,
+        activeUnit = uiState.activeUnit,
+        selectionState = uiState.toSelectionState(),
+        joineryState = uiState.toJoineryState(),
+        isChoolPeekActive = uiState.explodedFactor > 0.05f,
+        selectedPart = selectedPart,
+        effectiveSelectedIds = effectiveSelectedIds,
+        ratesMap = ratesMap,
+        currencySymbol = currencySymbol,
+        onApplyPartDimensions = onApplyPartDimensions,
+        onApplyGroupDimensions = onApplyGroupDimensions,
+        onApplyOverallDimensions = onApplyOverallDimensions,
+        onOpenBoxResizer = onOpenBoxResizer,
+        onSelectPartColor = onSelectPartColor,
+        onResetPartColor = onResetPartColor,
+        onApplyMaterialDefaultColor = onApplyMaterialDefaultColor,
+        onUpdateEdgeBanding = onUpdateEdgeBanding,
+        onApplyEdgeBandingSelection = onApplyEdgeBandingSelection,
+        onSetGrainDirection = onSetGrainDirection,
+        onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
+        onSetJointType = onSetJointType,
+        onApplyJointTypeSelection = onApplyJointTypeSelection,
+        onMirrorPartX = onMirrorPartX,
+        onToggleLockPart = onToggleLockPart,
+        onOpenMaterialLibrary = onOpenMaterialLibrary,
+        onOpenHardwareCatalog = onOpenHardwareCatalog,
+        onToggleChoolPeek = onToggleChoolPeek,
+        onSwapChoolJoint = onSwapChoolJoint,
+        onSetPlainButtChool = onSetPlainButtChool,
+        onOpenChoolSetupDialog = onOpenChoolSetupDialog
+    )
+}
+
+@Composable
+internal fun InspectCameraModifierContent(
+    design: DesignModel,
+    activeUnit: UnitSystem,
+    selectionState: SelectionState,
+    joineryState: JoineryState,
+    isChoolPeekActive: Boolean,
+    selectedPart: WoodPart?,
+    effectiveSelectedIds: Set<String>,
+    ratesMap: Map<String, MaterialRateInfo>,
+    currencySymbol: String,
+    onApplyPartDimensions: (partId: String, lMm: Double, wMm: Double, tMm: Double, qty: Int) -> Unit,
+    onApplyGroupDimensions: (newWidthXMm: Double, newHeightYMm: Double, newDepthZMm: Double) -> Unit = { _, _, _ -> },
+    onApplyOverallDimensions: (wMm: Double, hMm: Double, dMm: Double, tMm: Double) -> Unit,
+    onOpenBoxResizer: () -> Unit = {},
+    onSelectPartColor: (partId: String, colorHex: Long) -> Unit,
+    onResetPartColor: (partId: String) -> Unit,
+    onApplyMaterialDefaultColor: (materialId: String, colorHex: Long) -> Unit,
+    onUpdateEdgeBanding: (partId: String, spec: EdgeBandingSpec) -> Unit,
+    onApplyEdgeBandingSelection: (spec: EdgeBandingSpec) -> Unit,
+    onSetGrainDirection: (partId: String, grain: GrainDirection) -> Unit = { _, _ -> },
+    onApplyGrainDirectionSelection: (grain: GrainDirection) -> Unit = {},
+    onSetJointType: (partId: String, joint: JointType) -> Unit = { _, _ -> },
+    onApplyJointTypeSelection: (joint: JointType) -> Unit = {},
+    onMirrorPartX: (partId: String) -> Unit,
+    onToggleLockPart: (partId: String) -> Unit,
+    onOpenMaterialLibrary: () -> Unit,
+    onOpenHardwareCatalog: () -> Unit,
+    onToggleChoolPeek: () -> Unit = {},
+    onSwapChoolJoint: (tenonPartId: String, mortisePartId: String) -> Unit = { _, _ -> },
+    onSetPlainButtChool: (partIdA: String, partIdB: String) -> Unit = { _, _ -> },
+    onOpenChoolSetupDialog: (TouchJoinCandidate) -> Unit = {}
+) {
 
     Row(
         modifier = Modifier
@@ -886,13 +957,13 @@ internal fun InspectCameraModifierContent(
         design = design,
         selectedPart = selectedPart,
         effectiveSelectedIds = effectiveSelectedIds,
-        unitSystem = uiState.activeUnit,
+        unitSystem = activeUnit,
         ratesMap = ratesMap,
         currencySymbol = currencySymbol,
         onApplyPartDimensions = onApplyPartDimensions,
         onApplyGroupDimensions = onApplyGroupDimensions,
         onApplyOverallDimensions = onApplyOverallDimensions,
-        isEdgeEditModeActive = uiState.isEdgeEditMode,
+        isEdgeEditModeActive = selectionState.isEdgeEditMode,
         onOpenBoxResizer = onOpenBoxResizer,
         onSelectPartColor = onSelectPartColor,
         onResetPartColor = onResetPartColor,
@@ -903,10 +974,10 @@ internal fun InspectCameraModifierContent(
         onApplyGrainDirectionSelection = onApplyGrainDirectionSelection,
         onSetJointType = onSetJointType,
         onApplyJointTypeSelection = onApplyJointTypeSelection,
-        joineryConnectMode = uiState.joineryConnectMode,
-        defaultJointType = uiState.defaultJointType,
-        contactToleranceMm = uiState.jointContactToleranceMm.toDouble(),
-        isChoolPeekActive = uiState.explodedFactor > 0.05f,
+        joineryConnectMode = joineryState.joineryConnectMode,
+        defaultJointType = joineryState.defaultJointType,
+        contactToleranceMm = joineryState.jointContactToleranceMm.toDouble(),
+        isChoolPeekActive = isChoolPeekActive,
         onToggleChoolPeek = onToggleChoolPeek,
         onSwapChoolJoint = onSwapChoolJoint,
         onSetPlainButtChool = onSetPlainButtChool,

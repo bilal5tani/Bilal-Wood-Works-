@@ -5,13 +5,11 @@
     <string name="nav_home">ہوم</string>
     <string name="nav_new_design">نیا ڈیزائن</string>
     <string name="nav_clients">کلائنٹس</string>
-    <string name="nav_settings">ریٹس</string>
     <string name="action_back">واپس</string>
     <string name="action_save">محفوظ کریں</string>
     <string name="action_cancel">منسوخ</string>
     <string name="action_delete">حذف کریں</string>
     <string name="action_edit">ترمیم</string>
-    <string name="action_add">شامل کریں</string>
     <string name="action_copy">کاپی محفوظ کریں</string>
     <string name="action_duplicate">نقل بنائیں</string>
     <string name="action_undo">ان ڈو</string>
@@ -19,7 +17,6 @@
     <string name="action_share">شیئر کریں</string>
     <string name="action_apply">لاگو کریں</string>
     <string name="action_close">بند کریں</string>
-    <string name="coming_soon_badge">جلد آرہا ہے</string>
 
     <!-- Home Screen -->
     <string name="home_subtitle">تھری ڈی فرنیچر ڈیزائن اور لاگت اسٹوڈیو</string>
@@ -48,13 +45,8 @@
     <string name="product_rack">شیلف / ریک</string>
     <string name="product_free_design">فری ڈیزائن ایڈیٹر</string>
     <string name="product_free_design_desc">اپنی مرضی کے تختے، پائے، سنیپنگ اور مکمل 3D لے آؤٹ</string>
-    <string name="product_photo_design">تصویر سے ڈیزائن (AI)</string>
-    <string name="product_photo_design_desc">فرنیچر کی تصویر سے قابلِ ترمیم 3D لے آؤٹ بنائیں</string>
     <string name="ai_badge">AI</string>
     <string name="home_photo_ai_short">تصویر AI</string>
-    <string name="coming_soon_phase_2">فیز 2 میں دستیاب ہوگا</string>
-    <string name="coming_soon_phase_3">فیز 3 میں جلد آرہا ہے</string>
-    <string name="coming_soon_phase_4">فیز 4 میں جلد آرہا ہے</string>
     <string name="design_name_label">ڈیزائن کا نام</string>
     <string name="select_client_label">کلائنٹ اور آرڈر (اختیاری)</string>
     <string name="create_and_open_3d">بنائیں اور 3D ایڈیٹر کھولیں</string>
@@ -73,7 +65,6 @@
     <string name="unit_pill_in">in</string>
     <string name="unit_pill_mm">mm</string>
     <string name="unit_pill_cm">cm</string>
-    <string name="viewer_measurement_units_label">پیمائش پِل یونٹس</string>
     <string name="dim_height">اونچائی</string>
     <string name="dim_width">چوڑائی</string>
     <string name="dim_depth">گہرائی</string>
@@ -82,10 +73,6 @@
 
     <!-- 3D Editor -->
     <string name="editor_title">3D ایڈیٹر</string>
-    <string name="view_3d">3D</string>
-    <string name="view_front">سامنے</string>
-    <string name="view_side">سائیڈ</string>
-    <string name="view_top">اوپر</string>
     <string name="toggle_doors_open">دروازے کھولیں</string>
     <string name="toggle_doors_close">دروازے بند کریں</string>
     <string name="toggle_drawers_open">دراز کھولیں</string>
@@ -97,12 +84,10 @@
     <string name="capture_snapshot">تصویر لیں</string>
     <string name="snapshot_saved">کوٹیشن کے لیے 3D تصویر محفوظ ہوگئی</string>
     <string name="compartment_edit_btn">خانے / حصے کی ترمیم</string>
-    <string name="material_cost_btn">میٹریل اور لاگت</string>
     <string name="cutting_layout_btn">کٹنگ لے آؤٹ</string>
     <string name="quotation_btn">کوٹیشن PDF</string>
     <string name="selected_part_title">منتخب حصہ</string>
     <string name="tap_part_hint">میٹریل، موٹائی یا ایج بینڈنگ بدلنے کے لیے 3D میں کسی حصے کو ٹچ کریں</string>
-    <string name="cost_delta_label">فرق</string>
     <string name="revision_notice">محفوظ کوٹیشن سے منسلک: تبدیلی سے نیا ریویژن %1$d بنے گا</string>
     <string name="copy_created">نئی کاپی محفوظ ہوگئی</string>
     <string name="shop_suggestion_title">شاپ رول تجویز</string>
@@ -117,7 +102,6 @@
     <string name="door_panel_screen_title">دروازہ اور چوکھٹ ترمیم</string>
     <string name="table_parts_screen_title">میز کی ساخت کی ترمیم</string>
     <string name="locked_label">لاک</string>
-    <string name="unlocked_label">ان لاک</string>
     <string name="lock_width">چوڑائی لاک کریں</string>
     <string name="unlock_width">چوڑائی ان لاک کریں</string>
     <string name="add_compartment">نیا خانہ</string>
@@ -172,7 +156,6 @@
     <string name="generate_and_share_pdf">PDF بنائیں اور شیئر کریں</string>
     <string name="advance_amount">ایڈوانس</string>
     <string name="balance_amount">بقایا</string>
-    <string name="delivery_date_label">ڈیلیوری کی تاریخ</string>
     <string name="terms_label">شرائط و ضوابط</string>
 
     <!-- Clients & Orders -->
@@ -327,7 +310,6 @@
     <string name="auto_rotate_cutting">آٹو روٹیٹ (کم ضیاع)</string>
     <string name="cut_progress_summary">%1$d / %2$d کٹ مکمل</string>
     <string name="usable_offcut_label">بچا ہوا ٹکڑا: %1$s × %2$s</string>
-    <string name="mark_cut_desc">کٹ مکمل نشان لگائیں</string>
     <string name="cut_done_badge">کٹ مکمل ✓</string>
     <string name="filter_all_cuts">سب</string>
     <string name="filter_sheets_only">شیٹس (%1$d)</string>
@@ -346,13 +328,10 @@
 
     <!-- 3D Pan, Zoom, Wireframe & Edge Edit -->
     <string name="zoom_selected_part">حصہ زوم</string>
-    <string name="reset_3d_view">مکمل ماڈل</string>
     <string name="toggle_wireframe">وائر فریم</string>
-    <string name="toggle_edge_edit">کنارے سے سائز بدلیں</string>
     <string name="toggle_move_part">3D حرکت</string>
     <string name="gesture_hint_pan_zoom">1 انگلی: گھمائیں • 2 انگلیاں: ماڈل ہلائیں اور زوم • ڈبل ٹیپ: زوم</string>
     <string name="edge_edit_hint">ونڈو کے کنارے کی طرح کسی بھی ہینڈل کو کھینچ کر سائز بدلیں</string>
-    <string name="move_part_hint">حصے کو ہلانے کے لیے سرخ (X)، سبز (Y)، نیلا (Z) تیر یا درمیانی ہینڈل کھینچیں</string>
 
     <!-- 3ds Max Material Palette & Auto/Manual Adjust -->
     <string name="create_materials_title">3D میٹریل اور آبجیکٹ بلڈر</string>
@@ -376,41 +355,14 @@
     <string name="prim_rod">اسٹیل راڈ</string>
 
     <!-- In-Viewer Tool Tray, Improved Move Arrows & Viewer Settings -->
-    <string name="viewer_tools_tray">ٹولز</string>
-    <string name="viewer_show_tray">ٹولز دکھائیں</string>
-    <string name="viewer_hide_tray">ٹولز چھپائیں</string>
-    <string name="tool_orbit_select">منتخب / گھمائیں</string>
-    <string name="viewer_settings_title">3D ویوئر سیٹنگز</string>
     <string name="viewer_settings_btn">سیٹنگز</string>
-    <string name="viewer_grid_toggle">3D فرش کی گرڈ دکھائیں</string>
     <string name="viewer_grid_short">گرڈ</string>
-    <string name="viewer_grid_spacing">گرڈ کا فاصلہ</string>
-    <string name="viewer_axes_toggle">محور (X / Y / Z) دکھائیں</string>
-    <string name="viewer_dimensions_toggle">لکڑی پر پیمائش کی مارکنگ (آن / آف)</string>
-    <string name="viewer_marking_scope_toggle">تمام حصوں کی پیمائش دکھائیں</string>
-    <string name="viewer_marking_all_desc">آن: تمام حصوں پر پیمائش دکھائیں</string>
-    <string name="viewer_marking_selected_desc">آف: صرف منتخب حصے کی پیمائش دکھائیں</string>
-    <string name="marking_scope_all">تمام حصے</string>
-    <string name="marking_scope_selected">صرف منتخب</string>
     <string name="inspect_total_length">مکمل لمبائی</string>
     <string name="inspect_chool_length">چول کی لمبائی</string>
-    <string name="inspect_chool_none">کوئی نہیں (0)</string>
     <string name="inspect_clear_area_label">چول کے بغیر (لمبائی × چوڑائی × موٹائی/اونچائی)</string>
-    <string name="viewer_theme_label">ویوئر بیک گراؤنڈ تھیم</string>
-    <string name="viewer_theme_warm">وارم اسٹوڈیو</string>
-    <string name="viewer_theme_light">صاف CAD</string>
-    <string name="viewer_theme_dark">ڈارک اسٹوڈیو</string>
-    <string name="viewer_lighting_label">روشنی کی تیزی</string>
-    <string name="viewer_sensitivity_label">گھمانے کی رفتار</string>
-    <string name="viewer_snap_label">مقناطیسی سنیپ (فری ڈیزائن)</string>
-    <string name="move_step_label">قدم</string>
     <string name="move_nudge_hint">3D تیر کھینچیں یا نیچے تیروں سے سیٹ کریں</string>
 
     <!-- Camera Views, In-Viewer Transform HUD, Editable Dimensions, Chool & Colors -->
-    <string name="view_perspective">پرسپیکٹو</string>
-    <string name="view_left">بائیں</string>
-    <string name="view_right">دائیں</string>
-    <string name="view_bottom">نیچے</string>
     <string name="tool_move">حرکت</string>
     <string name="tool_pan">پین (ہلائیں)</string>
     <string name="tool_rotate">گھمائیں</string>
@@ -430,14 +382,12 @@
 
     <!-- Scratch Studio & Trim / PVC Gola -->
     <string name="trim_profiles_section">PVC گولا اور ٹرم پٹیاں (رننگ فٹ)</string>
-    <string name="scratch_studio_btn">اسکریچ اسٹوڈیو</string>
     <string name="scratch_studio_title">3D اسکریچ اسٹوڈیو</string>
     <string name="prim_pvc_gola">PVC گولا</string>
     <string name="tab_create">تخلیق (Create)</string>
     <string name="tab_modify">ترمیم (Modify)</string>
     <string name="tab_parts">حصے</string>
     <string name="tool_orbit_cam">کیمرہ گھمائیں</string>
-    <string name="tool_rotate_part">آبجیکٹ گھمائیں</string>
     <string name="rotate_add_item_first">گھمانے کے لیے پہلے Create سے کوئی آئٹم شامل کریں</string>
     <string name="rotate_part_panel_title">حصہ گھمائیں (X / Y / Z)</string>
     <string name="rotate_axis_x">X جھکاؤ</string>
@@ -460,11 +410,6 @@
     <string name="cat_blocks_hw">بلاکس اور راڈ</string>
     <string name="empty_scratch_hint">خالی اسٹوڈیو کینوس — لکڑی، شیٹ یا نیا حصہ شامل کرنے کے لیے + دبائیں</string>
     <string name="select_part_to_modify">ترمیم کے لیے 3D میں کسی حصے کو ٹچ کریں یا Create سے نیا حصہ شامل کریں</string>
-    <string name="open_in_scratch_studio">3D اسٹوڈیو</string>
-    <string name="rotate_part_hint">نیچے 90° پلٹنے، 5°/10° اسٹیپر یا سلائیڈر سے حصہ کسی بھی زاویے پر گھمائیں</string>
-    <string name="new_studio_dialog_title">نیا اسکریچ اسٹوڈیو پروجیکٹ</string>
-    <string name="mode_simple_carpenter">آسان (Carpenter)</string>
-    <string name="mode_pro_3d">پرو 3D</string>
     <string name="tab_carpenter_cut">کاٹیں / شامل کریں</string>
     <string name="tab_carpenter_join">جوڑیں / حرکت</string>
     <string name="cut_dialog_title">ٹکڑا کاٹیں اور رکھیں</string>
@@ -506,15 +451,9 @@
     <string name="carpenter_hint_has_parts">کسی بھی لکڑی پر ٹچ کریں تاکہ اسے جوڑیں، سرکائیں یا سائز بدلیں</string>
     <string name="carpenter_select_piece_tip">جوڑنے، کھڑا/لیٹا کرنے یا انچی ٹیپ سے سرکانے کے لیے 3D میں کسی ٹکڑے پر ٹچ کریں</string>
     <string name="active_tool_badge">فعال: %1$s</string>
-    <string name="clean_view_show_tools">ٹولز دکھائیں</string>
-    <string name="tooltip_duplicate_select_first">نقل (پہلے کوئی حصہ منتخب کریں)</string>
     <string name="tooltip_orbit_cam">کیمرہ گھمائیں (1 انگلی)</string>
     <string name="tooltip_pan">کیمرہ ہلائیں (پین)</string>
     <string name="tooltip_multi_select">ملٹی سلیکٹ / باکس مارکی</string>
-    <string name="tooltip_universal_gizmo">آل ان ون گزمو (حرکت، سائز، گھماؤ)</string>
-    <string name="tooltip_move">حصہ سرکائیں (X / Y / Z تیر)</string>
-    <string name="tooltip_scale">سائز بدلیں (کنارے کھینچیں)</string>
-    <string name="tooltip_rotate">3D گھمائیں (X / Y / Z رنگ)</string>
     <string name="tooltip_camera_views">کیمرہ اینگلز</string>
     <string name="tool_universal_gizmo">آل ان ون گزمو</string>
     <string name="tool_multi_select">ملٹی سلیکٹ</string>
@@ -537,7 +476,6 @@
     <string name="modifier_open_btn">ترمیم</string>
     <string name="tooltip_settings">3D ویوئر سیٹنگز</string>
     <string name="tooltip_fullscreen">فل اسکرین</string>
-    <string name="tooltip_material_library">میٹریل اور فنش لائبریری</string>
     <string name="tooltip_hardware_catalog">ہارڈویئر اور جوائنری کیٹلاگ</string>
     <string name="tooltip_modifier_sheet">ٹول موڈیفائر دکھائیں / چھپائیں</string>
     <string name="modifier_gizmo_tab_move">حرکت</string>
@@ -565,16 +503,10 @@
     <string name="joinery_mode_manual_desc">جوڑتے وقت خود چنیں کس پر چول اور کس میں سوراخ بنے</string>
     <string name="joinery_auto_connect_all_btn">جڑے ہوئے ٹکڑوں پر ٹیمپلیٹ لاگو کریں</string>
     <string name="joinery_preset_template_label">پری سیٹ جوائنٹ ٹیمپلیٹ</string>
-    <string name="joinery_template_auto_smart">آٹو اسمارٹ</string>
-    <string name="joinery_template_mortise_tenon">چول اور سال</string>
     <string name="joinery_template_half_lap">ہاف لیپ</string>
     <string name="joinery_template_dovetail">ڈو ٹیل</string>
     <string name="joinery_template_dado">ڈاڈو گروو</string>
     <string name="joinery_template_auto_smart_desc">ٹھوس لکڑی پر چول سال اور شیٹ پر ڈاڈو خودکار منتخب کرتا ہے</string>
-    <string name="joinery_template_mortise_tenon_desc">لکڑی کے اندر مضبوط چول اور سوراخ (سال) جوڑ</string>
-    <string name="joinery_template_half_lap_desc">فریم کونوں کے لیے آدھی موٹائی کا برابر لیپ جوڑ</string>
-    <string name="joinery_template_dovetail_desc">مضبوط انٹر لاکنگ ڈو ٹیل جوڑ جو کھلنے سے روکتا ہے</string>
-    <string name="joinery_template_dado_desc">شیٹ پینلز اور شیلف کے لیے گروو جوائنٹ</string>
     <string name="chool_setup_dialog_title">اسمارٹ جوائنٹ سیٹ اپ</string>
     <string name="chool_setup_dialog_subtitle">جوائنٹ ٹیمپلیٹ منتخب کریں اور طے کریں کس ٹکڑے پر چول اور کس میں سوراخ ہوگا:</string>
     <string name="chool_option_tenon_on_to_hole_in">%1$s  ←  %2$s میں سوراخ</string>
@@ -588,7 +520,6 @@
     <string name="chool_pair_butt_badge">سادہ جوڑ: %1$s + %2$s</string>
     <string name="chool_pair_unassigned_badge">%1$s سے ملا ہوا (جوائنٹ سیٹ نہیں)</string>
     <string name="chool_no_touching_hint">جوائنٹ بنانے کے لیے اس لکڑی کو دوسری لکڑی کے ساتھ جوڑیں</string>
-    <string name="view_back">پیچھے</string>
     <string name="viewcube_face_top">TOP</string>
     <string name="viewcube_face_bottom">BOT</string>
     <string name="viewcube_face_front">FRONT</string>
@@ -598,13 +529,11 @@
     <string name="viewcube_home_desc">ہوم 3D ویو پر واپس جائیں</string>
     <string name="viewcube_mode_ortho">3D آرتھو</string>
     <string name="viewcube_mode_persp">پرسپیکٹیو</string>
-    <string name="viewcube_toggle_fov_desc">پرسپیکٹیو یا آرتھو 3D ویو تبدیل کریں</string>
     <string name="menu_more_actions">مزید اختیارات</string>
     <string name="open_modifier_sheet_desc">موڈیفائر شیٹ کھولیں</string>
     <string name="open_modifier_handle_label">ترمیم</string>
     <string name="add_wood_sheet_desc">لکڑی یا شیٹ شامل کریں</string>
     <string name="close_wood_sheet_desc">لکڑی پینل بند کریں</string>
-    <string name="studio_workspace_mode_label">اسٹوڈیو ورک اسپیس موڈ</string>
     <string name="scroll_tray_left">بائیں ٹولز دیکھیں</string>
     <string name="scroll_tray_right">دائیں ٹولز دیکھیں</string>
     <string name="dim_step_increase">%1$s بڑھائیں</string>
@@ -615,26 +544,16 @@
     <string name="tool_resizer">آئٹم ری سائزر</string>
     <string name="tooltip_resizer">آئٹم ری سائزر (کونے اور کنارے باکس)</string>
     <string name="smart_guides_toggle">اسمارٹ گائیڈز (الائن اور برابر فاصلہ)</string>
-    <string name="smart_guides_desc">قریبی حصوں کے کناروں، مرکز اور برابر فاصلے پر اسنیپ کریں</string>
     <string name="smart_guides_short">اسمارٹ گائیڈز</string>
     <string name="resizer_uniform_lock">متناسب لاک</string>
     <string name="group_resize_title">گروپ ری سائزر (%1$d حصے)</string>
     <string name="group_resize_open_box">3D باکس ری سائزر</string>
 
     <!-- Gizmos Settings & Tool Submenu -->
-    <string name="gizmos_settings_title">گزمو سیٹنگز</string>
-    <string name="gizmo_size_label">گزمو سائز</string>
-    <string name="gizmo_size_small">چھوٹا</string>
-    <string name="gizmo_size_medium">درمیانہ</string>
-    <string name="gizmo_size_large">بڑا</string>
-    <string name="gizmo_tool_label">گزمو ٹول</string>
     <string name="gizmo_tool_all_in_one">آل اِن ون</string>
     <string name="gizmo_tool_move_only">صرف موو</string>
     <string name="gizmo_tool_rotate_only">صرف روٹیٹ</string>
     <string name="gizmo_tool_scale_only">صرف اسکیل</string>
-    <string name="gizmo_flip_sensitivity">فلپنگ حساسیت</string>
-    <string name="gizmo_rotation_sensitivity">روٹیشن حساسیت</string>
-    <string name="gizmo_scaling_sensitivity">اسکیلنگ حساسیت</string>
 
     <!-- Delete & Restore Confirmations -->
     <string name="action_rename">نام تبدیل کریں</string>
@@ -659,14 +578,6 @@
     <string name="scratch_studio_numbered_title">اسکریچ اسٹوڈیو %1$d</string>
 
     <!-- Organized 3D Viewer Settings Sections -->
-    <string name="settings_section_workspace">ورک اسپیس اور یونٹس</string>
-    <string name="settings_section_appearance">ظاہری شکل اور روشنی</string>
-    <string name="settings_section_guides">گائیڈز اور پیمائش</string>
-    <string name="settings_section_gizmos">گزمو اور حرکت</string>
-    <string name="settings_section_joinery">جوائنری اور چول</string>
-    <string name="viewer_settings_subtitle">ویو پورٹ تھیم، گائیڈز، گزمو اور جوائنری کی ترتیبات</string>
-    <string name="viewer_grid_spacing_short">گرڈ سائز</string>
-    <string name="viewer_snap_spacing_short">سنیپ سائز</string>
 
     <!-- 3ds Max Style Camera View Menu -->
     <string name="view_menu_projection">پروجیکشن</string>
@@ -781,11 +692,6 @@
     <string name="vs_mode_auto_smart">آٹو اسمارٹ</string>
     <string name="vs_mode_manual_ask">دستی (پوچھیں)</string>
     <string name="vs_preset_template">پری سیٹ ٹیمپلیٹ</string>
-    <string name="vs_tpl_auto_smart">آٹو اسمارٹ</string>
-    <string name="vs_tpl_mortise_tenon">چول اور سال</string>
-    <string name="vs_tpl_half_lap">ہاف لیپ</string>
-    <string name="vs_tpl_dovetail">ڈوو ٹیل</string>
-    <string name="vs_tpl_dado">ڈیڈو ہاؤسنگ</string>
     <string name="vs_apply_touching">جڑے ہوئے حصوں پر لاگو کریں</string>
     <string name="vs_grid_50">50 mm</string>
     <string name="vs_grid_100">100 mm</string>
@@ -797,9 +703,7 @@
 
     <!-- Flat App Settings Sections -->
     <string name="as_section_preferences">ترجیحات</string>
-    <string name="as_section_rates">میٹریل اور ہارڈویئر ریٹس</string>
     <string name="as_shop_logo_btn">دکان کا لوگو</string>
-    <string name="as_rates_count">%1$d اشیاء</string>
     <string name="as_material_name_label">میٹریل کا نام</string>
     <string name="as_default_thickness_label">ڈیفالٹ موٹائی (mm)</string>
     <string name="as_backup_json_summary">JSON</string>
@@ -815,10 +719,7 @@
     <string name="wood_teak">ٹیک</string>
     <string name="wood_maple">میپل</string>
     <string name="wood_mahogany">مہوگنی</string>
-    <string name="cam_preset_front">سامنے</string>
     <string name="cam_preset_top">اوپر</string>
-    <string name="cam_preset_iso">آئسو</string>
-    <string name="cam_preset_side">سائیڈ</string>
     <string name="cam_preset_bottom">نیچے</string>
     <string name="cam_preset_left">بائیں</string>
     <string name="cam_preset_right">دائیں</string>
@@ -827,17 +728,6 @@
     <!-- Woodworking Joint Type Specifications -->
     <string name="joint_type_label">جوڑ کی قسم</string>
     <string name="joint_type_none">کوئی نہیں</string>
-    <string name="joint_type_dowel">ڈول</string>
-    <string name="joint_type_mortise_tenon">چول اور سال</string>
-    <string name="joint_type_mortise_tenon_short">چول</string>
-    <string name="joint_type_biscuit">بسکٹ</string>
-    <string name="joint_type_pocket_hole">پاکٹ ہول</string>
-    <string name="joint_type_pocket_hole_short">پاکٹ</string>
-    <string name="joint_spec_none">کٹ لسٹ کے لیے کوئی جوڑ منتخب نہیں</string>
-    <string name="joint_spec_dowel">8 mm لکڑی کے ڈول اور گلو</string>
-    <string name="joint_spec_mortise_tenon">چول اور سال کاٹ کر گلو کے ساتھ</string>
-    <string name="joint_spec_biscuit">#20 لکڑی کے بسکٹ اور گلو</string>
-    <string name="joint_spec_pocket_hole">15° پاکٹ جگ سوراخ اور اسکریو</string>
     <string name="joint_apply_multi_btn">%1$d منتخب پر لاگو</string>
     <string name="cut_joint_badge">جوڑ: %1$s</string>
     <string name="cut_joint_summary_label">جوڑوں کی تفصیل:</string>
@@ -857,7 +747,6 @@
     <string name="ai_assist_retry">دوبارہ کوشش کریں</string>
     <string name="ai_assist_clear">چیٹ صاف کریں</string>
     <string name="ai_assist_thinking">سوچ رہا ہے…</string>
-    <string name="ai_assist_planning">فنش اور جوڑوں کا پلان تیار ہو رہا ہے…</string>
     <string name="ai_assist_recommended_finish">تجویز کردہ فنش</string>
     <string name="ai_assist_recommended_joints">جوڑوں کی اپگریڈ (%1$d)</string>
     <string name="ai_assist_applied_toast">AI فنش اور جوڑ لاگو ہوگئے (واپس کرنے کے لیے ان ڈو دبائیں)</string>
@@ -941,8 +830,6 @@
     <string name="snapshot_share_btn">شیئر کریں</string>
     <string name="snapshot_share_chooser">3D ڈیزائن تصویر شیئر کریں</string>
     <string name="snapshot_share_failed">شیئر کرنے کے لیے تصویر تیار نہیں ہو سکی۔</string>
-    <string name="snapshot_dims_badge">چوڑائی %1$s × اونچائی %2$s × گہرائی %3$s</string>
-    <string name="snapshot_parts_badge">%1$d پرزے</string>
 
     <!-- Glassmorphism / Frosted Glass UI Settings -->
     <string name="glass_settings_title">فروسٹڈ گلاس UI</string>
@@ -974,8 +861,6 @@
     <string name="joinery_settings_title">جوائنری سیٹنگز</string>
     <string name="show_joints_title">جوائنٹس دکھائیں</string>
     <string name="show_joints_subtitle">3D ویوئر میں جوائنٹس نمایاں کریں — کسی بھی جوائنٹ پر سیدھا ٹیپ کر کے Setup کھولیں</string>
-    <string name="show_joints_on_chip">جوائنٹس آن</string>
-    <string name="show_joints_off_chip">جوائنٹس آف</string>
     <string name="vs_show_joints_summary_on">جوائنٹس آن</string>
 
     <!-- Pending Quotes Screen -->
@@ -1041,7 +926,6 @@
     <string name="joint_picker_tip_label">مستری مشورہ:</string>
     <string name="joint_picker_tools_label">اوزار:</string>
     <string name="joint_picker_best_match">بہترین مشورہ:</string>
-    <string name="joint_picker_alternatives">متبادل:</string>
     <string name="joint_picker_no_hw">کوئی اضافی ہارڈویئر نہیں</string>
     <string name="joint_picker_hw_scaled_note">خودکار سامان: %1$s (لمبائی کے حساب سے)</string>
     <string name="show_advanced_joints_title">ایڈوانسڈ جوڑ دکھائیں</string>
@@ -1064,7 +948,6 @@
     <string name="joint_tolerance_title">جوڑ رابطہ فاصلہ (Tolerance)</string>
     <string name="joint_tolerance_subtitle">جوڑ پکڑنے کا زیادہ سے زیادہ گیپ (ڈیفالٹ 4 mm)</string>
     <string name="joint_tolerance_value">%.1f mm</string>
-    <string name="joint_ghost_preview_label">گھوسٹ پری ویو</string>
 
     <!-- AR Customer Preview (Part A - Urdu / Roman-Urdu hints) -->
     <string name="ar_view_in_ar">AR میں دیکھیں</string>
@@ -1092,7 +975,6 @@
     <string name="ar_install_update_btn">ARCore انسٹال / اپ ڈیٹ کریں</string>
     <string name="ar_open_app_settings">ایپ سیٹنگز کھولیں</string>
     <string name="ar_real_size_locked">اصلی سائز 1:1 لاک</string>
-    <string name="ar_scan_hint_ready_part_b">Phone ko floor ki taraf dheere hilao. Live AR scanner Part B mein chalega.</string>
 
     <!-- AR Floor Scan & Placement (Part B - Urdu / Roman-Urdu hints) -->
     <string name="ar_scan_title">Farsh Scan Karein</string>
@@ -1123,8 +1005,6 @@
     <string name="ar_error_tracking_lost">Tracking kho gayi — phone ko aahista hilao.</string>
     <string name="ar_error_low_light">Kam roshni hai — kamre ki light on kar dein.</string>
     <string name="ar_error_session_failed">AR شروع نہیں ہو سکا۔ براہِ کرم دوبارہ کھولیں۔</string>
-    <string name="ar_coming_part_c">AR پیمائش اور فٹ چیک Part C میں شامل ہوگا۔</string>
-    <string name="ar_coming_part_d">AR تصویر اور شیئر Part D میں شامل ہوگا۔</string>
 
     <!-- AR Measure & Fit Check (Part C - Urdu / Roman-Urdu hints) -->
     <string name="ar_measure_hold_steady">Phone ko seedha aur mazboot pakrein</string>
@@ -1155,7 +1035,6 @@
     <string name="ar_capture_pick_client">کلائنٹ منتخب کریں (اختیاری)</string>
     <string name="ar_capture_attach_pdf">کوٹیشن PDF ساتھ منسلک کریں</string>
     <string name="ar_capture_save_order">%1$s کے آرڈرز میں محفوظ کریں</string>
-    <string name="ar_capture_share_btn">شیئر کریں</string>
     <string name="ar_capture_save_gallery">گیلری میں محفوظ</string>
     <string name="ar_capture_record_15s">15s ویڈیو</string>
     <string name="ar_capture_retake">دوبارہ لیں</string>
@@ -1197,7 +1076,6 @@
     <string name="simple_tab_layout">خانے اور دراز</string>
     <string name="simple_tab_shape">ٹاپ شیپ</string>
     <string name="simple_tab_finish">فنش</string>
-    <string name="simple_2d_hint_front">ہینڈل گھسیٹ کر خانے چھوٹے بڑے کریں · دو انگلیوں سے زوم</string>
     <string name="simple_2d_hint_top">ہینڈل کھینچ کر سائز یا گول کونے بدلیں · دو انگلیوں سے زوم</string>
     <string name="simple_2d_reset_view">ری سیٹ</string>
     <string name="simple_top_shape_label">ٹاپ پھٹے کی شیپ</string>
@@ -1268,7 +1146,6 @@
     <string name="action_bar_snapshot">تصویر</string>
     <string name="action_bar_assembly">اسمبلی</string>
     <string name="action_bar_client_view">کلائنٹ ویو</string>
-    <string name="share_design_title">ڈیزائن شیئر کریں</string>
     <string name="resize_sheet_title">سمارٹ سائز تبدیل کریں</string>
     <string name="resize_sheet_subtitle">پرزے اور جوڑ متناسب رکھنے کے لیے سمارٹ ری سائز انجن استعمال ہوتا ہے</string>
 

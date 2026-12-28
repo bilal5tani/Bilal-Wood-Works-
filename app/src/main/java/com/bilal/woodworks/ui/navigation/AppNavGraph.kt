@@ -126,8 +126,6 @@ fun AppNavGraph(
     val ratesMap by editorViewModel.ratesMap.collectAsStateWithLifecycle()
     val isOn3DRoute = currentDest?.let { dest ->
         dest.hasRoute<AppRoute.Workspace>() ||
-            dest.hasRoute<AppRoute.Editor3D>() ||
-            dest.hasRoute<AppRoute.ScratchStudio>() ||
             dest.hasRoute<AppRoute.SimpleClientStudio>()
     } == true
     val savedTemplatesByCategory = remember(designs) {
@@ -459,53 +457,6 @@ fun AppNavGraph(
                     }
                 )
             }
-
-            // Legacy route redirects preserved for one release
-            composable<AppRoute.Editor3D> { backEntry ->
-                val route: AppRoute.Editor3D = backEntry.toRoute()
-                LaunchedEffect(route.designId) {
-                    navController.navigate(
-                        AppRoute.Workspace(
-                            designId = route.designId,
-                            mode = com.bilal.woodworks.feature.workspace.WorkspaceMode.PRO_3D.routeArg
-                        )
-                    ) {
-                        popUpTo<AppRoute.Editor3D> { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
-            }
-
-            composable<AppRoute.ScratchStudio> { backEntry ->
-                val route: AppRoute.ScratchStudio = backEntry.toRoute()
-                LaunchedEffect(route.designId) {
-                    navController.navigate(
-                        AppRoute.Workspace(
-                            designId = route.designId,
-                            mode = com.bilal.woodworks.feature.workspace.WorkspaceMode.BLANK_CANVAS.routeArg
-                        )
-                    ) {
-                        popUpTo<AppRoute.ScratchStudio> { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
-            }
-
-            composable<AppRoute.SectionEdit> { backEntry ->
-                val route: AppRoute.SectionEdit = backEntry.toRoute()
-                LaunchedEffect(route.designId) {
-                    navController.navigate(
-                        AppRoute.Workspace(
-                            designId = route.designId,
-                            mode = com.bilal.woodworks.feature.workspace.WorkspaceMode.LAYOUT.routeArg
-                        )
-                    ) {
-                        popUpTo<AppRoute.SectionEdit> { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
-            }
-
             composable<AppRoute.ArView>(
                 enterTransition = { EnterTransition.None },
                 exitTransition = { ExitTransition.None },
@@ -574,17 +525,6 @@ fun AppNavGraph(
                     onBack = { navController.popBackStack() }
                 )
             }
-
-            composable<AppRoute.PendingQuotes> {
-                LaunchedEffect(Unit) {
-                    clientsTabOverride = "quotes"
-                    navController.navigate(AppRoute.ClientsOrders(initialTab = "quotes")) {
-                        popUpTo<AppRoute.PendingQuotes> { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
-            }
-
             composable<AppRoute.ClientsOrders> { backEntry ->
                 val route: AppRoute.ClientsOrders = backEntry.toRoute()
                 BackHandler { navigateTopLevel(AppRoute.Home) }
@@ -641,24 +581,6 @@ fun AppNavGraph(
                     editorViewModel = editorViewModel,
                     initialSection = route.section
                 )
-            }
-
-            composable<AppRoute.Rates> {
-                LaunchedEffect(Unit) {
-                    navController.navigate(AppRoute.More(section = "rates")) {
-                        popUpTo<AppRoute.Rates> { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
-            }
-
-            composable<AppRoute.SettingsRates> {
-                LaunchedEffect(Unit) {
-                    navController.navigate(AppRoute.More()) {
-                        popUpTo<AppRoute.SettingsRates> { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
             }
         }
     }

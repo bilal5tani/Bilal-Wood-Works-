@@ -74,7 +74,6 @@ fun HomeScreen(
     onOpenDesign: (String) -> Unit,
     onDeleteDesign: (String) -> Unit,
     onOpenClients: () -> Unit,
-    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     ratesMap: Map<String, MaterialRateInfo> = emptyMap(),
     onRenameDesign: (String, String) -> Unit = { _, _ -> },
