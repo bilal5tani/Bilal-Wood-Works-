@@ -512,8 +512,32 @@
     <string name="chool_option_tenon_on_to_hole_in">%1$s  ←  %2$s میں سوراخ</string>
     <string name="chool_option_plain_butt">سادہ جوڑ (بغیر چول)</string>
     <string name="chool_inspector_section_title">اسمارٹ جوائنری سیٹ اپ</string>
+    <string name="setup_joints_pill">جوائنٹس سیٹ اپ</string>
     <string name="chool_swap_btn">بدلیں ↔</string>
     <string name="chool_setup_btn">سیٹ اپ</string>
+    <string name="joinery_blueprint_view_front">سامنے</string>
+    <string name="joinery_blueprint_view_top">اوپر</string>
+    <string name="joinery_blueprint_view_side">سائیڈ</string>
+    <string name="joinery_open_full_editor">مکمل جوائنٹ ایڈیٹر کھولیں</string>
+    <string name="joinery_open_full_editor_hint">%1$d حصے جڑے ہیں — مکمل کنٹرول کے لیے فل ایڈیٹر کھولیں</string>
+    <string name="joinery_workbench_title">جوائنٹس ورک بینچ</string>
+    <string name="joinery_workbench_subtitle">%1$d حصے • %2$d جوائنٹس</string>
+    <string name="joinery_blueprint_legend_part">منتخب</string>
+    <string name="joinery_blueprint_legend_neighbor">جڑے ہوئے</string>
+    <string name="joinery_blueprint_legend_joint">چول / جوائنٹ</string>
+    <string name="joinery_blueprint_reset_zoom">ری سیٹ</string>
+    <string name="joinery_blueprint_tap_hint">ترمیم کے لیے جوائنٹ نشان (J1, J2…) پر ٹیپ کریں</string>
+    <string name="joinery_blueprint_no_joints">منتخب حصوں پر کوئی جوائنٹ نہیں ملا</string>
+    <string name="joinery_focus_3d_btn">3D</string>
+    <string name="joinery_filter_all">سب</string>
+    <string name="joinery_connect_all_short">سب جوڑیں</string>
+    <string name="joinery_dims_summary">گہرائی %1$s • سائز %2$s × %3$s</string>
+    <string name="tool_isolate">آئیسولیٹ</string>
+    <string name="isolate_mode_ghost">گھوسٹ</string>
+    <string name="isolate_mode_hide">چھپائیں</string>
+    <string name="isolate_scope_selected">صرف منتخب</string>
+    <string name="isolate_scope_connected">+ جڑے ہوئے</string>
+    <string name="isolate_exit">بند کریں</string>
     <string name="chool_peek_open_btn">جوائنٹ دیکھیں</string>
     <string name="chool_peek_close_btn">بند کریں</string>
     <string name="chool_pair_active_badge">%1$s (%2$s ← %3$s)</string>
@@ -1105,6 +1129,8 @@
     <string name="simple_split_vertical">│ کھڑا</string>
     <string name="simple_split_horizontal">─ لیٹا</string>
     <string name="simple_2d_hint_bsp">+ سے تقسیم · × سے حذف · کنارے کے ہینڈل کھینچ کر سائز بدلیں</string>
+    <string name="simple_2d_guides_label">گائیڈز</string>
+    <string name="simple_2d_guides_desc">مقناطیسی گائیڈ لائنز آن یا آف کریں</string>
 
     <!-- More Tab (Phase 1) -->
     <string name="nav_more">مزید</string>
@@ -1153,6 +1179,8 @@
     <string name="workspace_mode_pro_3d">پرو 3D</string>
     <string name="workspace_mode_blank_canvas">فری اسٹوڈیو</string>
     <string name="workspace_mode_layout">لے آؤٹ</string>
+    <string name="workspace_mode_simple_studio">سادہ اسٹوڈیو</string>
+    <string name="simple_design_saved">ڈیزائن محفوظ ہو گیا</string>
 
     <!-- Overflow Menu & Collapsible Tool Trays -->
     <string name="workspace_menu_modes_label">ورک اسپیس موڈ</string>
@@ -1161,4 +1189,40 @@
     <string name="tray_hide_main_tools">ٹولز چھپائیں</string>
     <string name="tray_show_sub_tools">سب ٹولز</string>
     <string name="tray_hide_sub_tools">سب ٹولز چھپائیں</string>
+    <!-- Client Render Studio (Offline Studio + AI Room Render) -->
+    <string name="render_studio_title">کلائنٹ رینڈر اسٹوڈیو</string>
+    <string name="render_studio_subtitle">کلائنٹ کو دکھانے کے لیے کلین اسٹوڈیو یا حقیقی کمرے کا ویو بنائیں</string>
+    <string name="render_tab_studio">اسٹوڈیو (آف لائن)</string>
+    <string name="render_tab_ai_room">AI کمرہ</string>
+    <string name="render_badge_studio_offline">GPU اسٹوڈیو • آف لائن</string>
+    <string name="render_badge_ai">AI حقیقی کمرے کا ویو</string>
+    <string name="render_badge_reference">3D ڈرافٹ • نیچے سے حقیقی رینڈر بنائیں</string>
+    <string name="render_view_original">3D دیکھیں</string>
+    <string name="render_view_ai">AI دیکھیں</string>
+    <string name="render_backdrop_section">آف لائن GPU اسٹوڈیو گریڈ</string>
+    <string name="render_backdrop_original">اصل</string>
+    <string name="render_backdrop_pure_studio">صاف اسٹوڈیو</string>
+    <string name="render_backdrop_warm_gallery">وارم گیلری</string>
+    <string name="render_backdrop_dark_showroom">ڈارک شو روم</string>
+    <string name="render_enhance_lighting">روشنی بہتر کریں</string>
+    <string name="render_sharpen_clarity">HD کلئیرٹی</string>
+    <string name="render_offline_gpu_hint">موبائل GPU سے بنایا گیا اسٹوڈیو اسٹیج، سافٹ شیڈوز اور شارپ ٹیکسچر (انٹرنیٹ کی ضرورت نہیں)۔</string>
+    <string name="render_room_section">کمرے کا ماحول</string>
+    <string name="render_room_bedroom">بیڈ روم</string>
+    <string name="render_room_living">لیونگ روم</string>
+    <string name="render_room_kitchen">کچن</string>
+    <string name="render_room_office">آفس</string>
+    <string name="render_room_showroom">شو روم</string>
+    <string name="render_custom_note_label">اضافی اسٹائل نوٹ (اختیاری)</string>
+    <string name="render_custom_note_hint">مثلاً ماربل فرش، ہلکی بیج دیوار، وارم لائٹ</string>
+    <string name="render_generate_ai">حقیقی رینڈر بنائیں</string>
+    <string name="render_regenerate_ai">دوبارہ بنائیں</string>
+    <string name="render_ai_generating">حقیقی کمرہ بن رہا ہے… %1$d سیکنڈ</string>
+    <string name="render_ai_eta_hint">عام طور پر 20 سے 50 سیکنڈ لگتے ہیں</string>
+    <string name="render_ai_failed_generic">AI رینڈر نہیں بن سکا۔ دوبارہ کوشش کریں۔</string>
+    <string name="render_card_options_section">کلائنٹ کارڈ آپشنز</string>
+    <string name="render_card_frame_toggle">کارڈ فریم</string>
+    <string name="render_action_save">محفوظ کریں</string>
+    <string name="render_action_share_client">کلائنٹ کو بھیجیں</string>
+    <string name="action_retry">دوبارہ کوشش</string>
 </resources>

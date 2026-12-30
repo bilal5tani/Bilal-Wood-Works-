@@ -228,6 +228,7 @@ fun AddFreePartPresetDialog(
         shape = RoundedCornerShape(28.dp),
         containerColor = glass.dialogColor,
         title = {
+            com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
             Text(
                 stringResource(R.string.add_part_for_product, stringResource(productLabelRes)),
                 maxLines = 2

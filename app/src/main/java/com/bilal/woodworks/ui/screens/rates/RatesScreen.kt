@@ -321,7 +321,10 @@ fun RatesScreen(
         AlertDialog(
             onDismissRequest = { editingRate = null },
             containerColor = glass.dialogColor,
-            title = { Text(if (settings.isUrdu) rate.nameUrdu else rate.name) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(if (settings.isUrdu) rate.nameUrdu else rate.name)
+            },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -409,7 +412,10 @@ fun RatesScreen(
         AlertDialog(
             onDismissRequest = { showAddRateDialog = false },
             containerColor = glass.dialogColor,
-            title = { Text(stringResource(R.string.add_custom_rate)) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(stringResource(R.string.add_custom_rate))
+            },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -505,7 +511,10 @@ fun RatesScreen(
         AlertDialog(
             onDismissRequest = { deletingRate = null },
             containerColor = glass.dialogColor,
-            title = { Text(stringResource(R.string.rates_delete_title)) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(stringResource(R.string.rates_delete_title))
+            },
             text = { Text(stringResource(R.string.rates_delete_msg, displayName)) },
             confirmButton = {
                 Button(

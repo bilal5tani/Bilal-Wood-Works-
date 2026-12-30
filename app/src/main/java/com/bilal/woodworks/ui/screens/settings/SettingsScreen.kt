@@ -1910,7 +1910,10 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { pendingRestoreJson = null },
             containerColor = glass.dialogColor,
-            title = { Text(stringResource(R.string.restore_backup_title)) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(stringResource(R.string.restore_backup_title))
+            },
             text = { Text(stringResource(R.string.restore_backup_message)) },
             confirmButton = {
                 Button(

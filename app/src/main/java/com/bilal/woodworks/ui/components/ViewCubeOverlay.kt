@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,6 +104,7 @@ fun ViewCubeOverlay(
     onTogglePerspectiveFov: () -> Unit,
     onSelectCameraFace: ((ViewCubeFace) -> Unit)? = null,
     onSelectProjectionMode: ((isPerspective: Boolean) -> Unit)? = null,
+    showOnlyHomeButton: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val hudWidth: Dp = if (compactMode) 114.dp else 132.dp
@@ -170,9 +173,47 @@ fun ViewCubeOverlay(
     }
     val labelMatrix = remember { Matrix() }
 
+    if (showOnlyHomeButton) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .minimumInteractiveComponentSize()
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onResetHome)
+                .testTag("viewcube_home_btn")
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Transparent,
+                border = null,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .size(34.dp)
+                    .glassLiveBackdrop(
+                        shape = CircleShape,
+                        variant = if (isHome) GlassVariant.ACCENT_TINT else GlassVariant.OVERLAY,
+                        accentColor = if (isHome) primaryBlue else null,
+                        elevationOverride = 4.dp
+                    )
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = Icons.Default.Home,
+                        contentDescription = stringResource(R.string.viewcube_home_desc),
+                        tint = if (isHome) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        return
+    }
+
     Column(
         horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
         modifier = modifier.testTag("viewcube_hud")
     ) {
         Box(
@@ -621,18 +662,21 @@ fun ViewCubeOverlay(
                 }
             }
 
-            // 4. Top-right Home icon button (48dp minimum touch target via minimumInteractiveComponentSize BEFORE size)
+            // 4. Top-right Home icon button (visual flush at top, full 48dp touch area via requiredSize)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 2.dp, y = 0.dp)
-                    .minimumInteractiveComponentSize()
                     .size(28.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onResetHome)
-                    .testTag("viewcube_home_btn")
             ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .requiredSize(48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onResetHome)
+                        .testTag("viewcube_home_btn")
+                ) {
                 Surface(
                     shape = CircleShape,
                     color = Color.Transparent,
@@ -658,6 +702,7 @@ fun ViewCubeOverlay(
                     }
                 }
             }
+            }
         }
 
         // 5. 3ds Max-style Active View pill + DropdownMenu (Persp, 3D Ortho, Home, Top, Bottom, Front, Back, Left, Right)
@@ -679,50 +724,56 @@ fun ViewCubeOverlay(
 
         Box(
             contentAlignment = Alignment.CenterEnd,
-            modifier = Modifier.padding(end = 2.dp)
+            modifier = Modifier
+                .padding(end = 2.dp)
+                .offset(y = if (compactMode) (-12).dp else (-14).dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .defaultMinSize(minHeight = 24.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { showViewMenu = true }
-                    .testTag("viewcube_fov_toggle")
+                modifier = Modifier.height(22.dp)
             ) {
-                val viewPillShape = RoundedCornerShape(8.dp)
-                Surface(
-                    shape = viewPillShape,
-                    color = Color.Transparent,
-                    border = null,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.glassLiveBackdrop(
-                        shape = viewPillShape,
-                        variant = GlassVariant.OVERLAY,
-                        accentColor = if (pillHighlighted) primaryBlue else null,
-                        elevationOverride = 4.dp
-                    )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .requiredSize(width = 78.dp, height = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { showViewMenu = true }
+                        .testTag("viewcube_fov_toggle")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(1.dp)
+                    val viewPillShape = RoundedCornerShape(8.dp)
+                    Surface(
+                        shape = viewPillShape,
+                        color = Color.Transparent,
+                        border = null,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.glassLiveBackdrop(
+                            shape = viewPillShape,
+                            variant = GlassVariant.OVERLAY,
+                            accentColor = if (pillHighlighted) primaryBlue else null,
+                            elevationOverride = 4.dp
+                        )
                     ) {
-                        Text(
-                            text = activeViewLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (pillHighlighted) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = stringResource(R.string.tooltip_camera_views),
-                            tint = if (pillHighlighted) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = activeViewLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (pillHighlighted) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = stringResource(R.string.tooltip_camera_views),
+                                tint = if (pillHighlighted) primaryBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }

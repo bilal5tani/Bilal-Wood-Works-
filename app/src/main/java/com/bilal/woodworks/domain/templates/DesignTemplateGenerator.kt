@@ -138,7 +138,15 @@ object DesignTemplateGenerator {
             is ProductSpec.ShelfRackSpec -> Phase2TemplateGenerators.generateRackParts(spec)
             is ProductSpec.CustomSpec -> spec.customParts
         }
-        val finalParts = rawParts.map { part ->
+        val baseParts = if (normalized.spec !is ProductSpec.CustomSpec && normalized.bayLayoutRoot != null) {
+            BayLayoutTree.applyTreeToDesignParts(
+                design = normalized.copy(parts = rawParts),
+                root = normalized.bayLayoutRoot
+            )
+        } else {
+            rawParts
+        }
+        val finalParts = baseParts.map { part ->
             val matId = normalized.partMaterialOverrides[part.id] ?: part.materialId
             val thick = normalized.partThicknessOverrides[part.id] ?: part.thicknessMm
             val edge = normalized.partEdgeOverrides[part.id] ?: part.edgeBanding

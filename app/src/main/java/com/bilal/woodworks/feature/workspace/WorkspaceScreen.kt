@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +45,9 @@ import com.bilal.woodworks.ui.ar.ArCoreSupportChecker
 import com.bilal.woodworks.ui.screens.compartment.SectionEditScreen
 import com.bilal.woodworks.ui.screens.editor3d.Editor3DScreen
 import com.bilal.woodworks.ui.screens.studio.ScratchStudioScreen
+import com.bilal.woodworks.ui.screens.studio.SimpleClientStudioScreen
 import com.bilal.woodworks.ui.theme.LocalGlassStyle
+import com.bilal.woodworks.ui.theme.LocalIsIn3DViewer
 import com.bilal.woodworks.ui.viewmodel.EditorUiState
 import com.bilal.woodworks.ui.viewmodel.EditorViewModel
 import com.google.android.filament.Engine
@@ -81,23 +84,39 @@ fun WorkspaceScreen(
     var activeMode by rememberSaveable(initialMode) { mutableStateOf(initialMode) }
     var last3dMode by rememberSaveable(initialMode) {
         mutableStateOf(
-            if (initialMode == WorkspaceMode.BLANK_CANVAS) WorkspaceMode.BLANK_CANVAS
-            else WorkspaceMode.PRO_3D
+            when (initialMode) {
+                WorkspaceMode.BLANK_CANVAS -> WorkspaceMode.BLANK_CANVAS
+                WorkspaceMode.SIMPLE_STUDIO -> WorkspaceMode.SIMPLE_STUDIO
+                else -> WorkspaceMode.PRO_3D
+            }
         )
     }
 
+    val context = LocalContext.current
+    var arAvailability by remember { mutableStateOf(ArAvailabilityStatus.CHECKING) }
+    LaunchedEffect(context) {
+        arAvailability = ArCoreSupportChecker.checkAvailability(context)
+    }
+    val isArSupported = arAvailability == ArAvailabilityStatus.SUPPORTED_INSTALLED ||
+        arAvailability == ArAvailabilityStatus.SUPPORTED_NEEDS_INSTALL
+
     fun switchMode(next: WorkspaceMode) {
-        if (next == WorkspaceMode.PRO_3D || next == WorkspaceMode.BLANK_CANVAS) {
+        if (next != WorkspaceMode.LAYOUT) {
             last3dMode = next
         }
         activeMode = next
     }
 
-    // Back from Layout tab returns cleanly to the active 3D mode first
+    val handleExitWorkspace: () -> Unit = {
+        viewModel.flushPendingSave { onBack() }
+    }
+
+    // Back from Layout tab returns cleanly to the active 3D / Studio mode first
     BackHandler(enabled = activeMode == WorkspaceMode.LAYOUT) {
         activeMode = last3dMode
     }
 
+    CompositionLocalProvider(LocalIsIn3DViewer provides (activeMode != WorkspaceMode.LAYOUT)) {
     when (activeMode) {
         WorkspaceMode.PRO_3D -> {
             if (engine != null) {
@@ -108,7 +127,7 @@ fun WorkspaceScreen(
                     settings = settings,
                     viewModel = viewModel,
                     engine = engine,
-                    onBack = onBack,
+                    onBack = handleExitWorkspace,
                     onOpenSectionEdit = { switchMode(WorkspaceMode.LAYOUT) },
                     onOpenMaterialCost = onOpenMaterialCost,
                     onOpenCuttingLayout = onOpenCuttingLayout,
@@ -116,7 +135,7 @@ fun WorkspaceScreen(
                     onCopiedDesign = onCopiedDesign,
                     onOpenScratchStudio = { switchMode(WorkspaceMode.BLANK_CANVAS) },
                     onOpenArView = onOpenArView,
-                    onOpenClientView = onOpenClientView,
+                    onOpenClientView = { switchMode(WorkspaceMode.SIMPLE_STUDIO) },
                     activeWorkspaceMode = activeMode,
                     onSwitchWorkspaceMode = { switchMode(it) }
                 )
@@ -136,13 +155,37 @@ fun WorkspaceScreen(
                     settings = settings,
                     viewModel = viewModel,
                     engine = engine,
-                    onBack = onBack,
+                    onBack = handleExitWorkspace,
                     onOpenMaterialCost = onOpenMaterialCost,
                     onOpenCuttingLayout = onOpenCuttingLayout,
                     onOpenQuotation = onOpenQuotation,
                     onSaveAsTemplate = onSaveAsTemplate,
                     onOpenArView = onOpenArView,
-                    onOpenClientView = onOpenClientView,
+                    onOpenClientView = { switchMode(WorkspaceMode.SIMPLE_STUDIO) },
+                    activeWorkspaceMode = activeMode,
+                    onSwitchWorkspaceMode = { switchMode(it) }
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+
+        WorkspaceMode.SIMPLE_STUDIO -> {
+            if (engine != null) {
+                SimpleClientStudioScreen(
+                    uiState = uiState,
+                    ratesMap = ratesMap,
+                    settings = settings,
+                    viewModel = viewModel,
+                    engine = engine,
+                    onBack = handleExitWorkspace,
+                    onOpenFullEditor = { switchMode(WorkspaceMode.PRO_3D) },
+                    onOpenQuotation = onOpenQuotation,
+                    onOpenArView = if (isArSupported) onOpenArView else null,
+                    onOpenMaterialCost = onOpenMaterialCost,
+                    onOpenCuttingLayout = onOpenCuttingLayout,
                     activeWorkspaceMode = activeMode,
                     onSwitchWorkspaceMode = { switchMode(it) }
                 )
@@ -155,14 +198,7 @@ fun WorkspaceScreen(
 
         WorkspaceMode.LAYOUT -> {
             val designSlice by viewModel.designState.collectAsStateWithLifecycle()
-            val context = LocalContext.current
             var showLayoutMenu by remember { mutableStateOf(false) }
-            var arAvailability by remember { mutableStateOf(ArAvailabilityStatus.CHECKING) }
-            LaunchedEffect(context) {
-                arAvailability = ArCoreSupportChecker.checkAvailability(context)
-            }
-            val isArSupported = arAvailability == ArAvailabilityStatus.SUPPORTED_INSTALLED ||
-                arAvailability == ArAvailabilityStatus.SUPPORTED_NEEDS_INSTALL
             val glass = LocalGlassStyle.current
             val topIconColors = IconButtonDefaults.iconButtonColors(
                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -244,7 +280,7 @@ fun WorkspaceScreen(
                                 onArClick = if (isArSupported) onOpenArView else null,
                                 onSnapshotClick = null,
                                 onAssemblyClick = null,
-                                onClientViewClick = onOpenClientView
+                                onClientViewClick = { switchMode(WorkspaceMode.SIMPLE_STUDIO) }
                             )
                         }
                     }
@@ -260,5 +296,6 @@ fun WorkspaceScreen(
                 }
             }
         }
+    }
     }
 }

@@ -319,7 +319,10 @@ fun ClientsOrdersScreen(
         AlertDialog(
             onDismissRequest = { showAddClient = false },
             containerColor = glass.dialogColor,
-            title = { Text(stringResource(R.string.add_client)) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(stringResource(R.string.add_client))
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.client_name)) }, singleLine = true)
@@ -343,7 +346,10 @@ fun ClientsOrdersScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteClient = null },
             containerColor = glass.dialogColor,
-            title = { Text(stringResource(R.string.delete_client_title)) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(stringResource(R.string.delete_client_title))
+            },
             text = { Text(stringResource(R.string.delete_client_message, target.name)) },
             confirmButton = {
                 Button(
@@ -749,7 +755,10 @@ fun ClientDetailScreen(
         AlertDialog(
             onDismissRequest = { showAddOrder = false },
             containerColor = glass.dialogColor,
-            title = { Text(stringResource(R.string.add_order)) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(stringResource(R.string.add_order))
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Order Title") }, singleLine = true)
@@ -798,7 +807,10 @@ fun ClientDetailScreen(
         AlertDialog(
             onDismissRequest = { paymentOrderTarget = null },
             containerColor = glass.dialogColor,
-            title = { Text(stringResource(R.string.add_payment)) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(stringResource(R.string.add_payment))
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(

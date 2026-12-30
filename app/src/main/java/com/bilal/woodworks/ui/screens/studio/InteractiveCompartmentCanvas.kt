@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AlignHorizontalCenter
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material3.Icon
@@ -36,24 +39,41 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.ar.ArUnits
+import com.bilal.woodworks.domain.calc.MagneticGuide2DEngine
+import com.bilal.woodworks.domain.calc.MagneticGuide2DKind
+import com.bilal.woodworks.domain.calc.MagneticGuide2DLine
+import com.bilal.woodworks.domain.calc.MagneticGuide2DOrientation
+import com.bilal.woodworks.domain.calc.MagneticGuide2DSpan
 import com.bilal.woodworks.domain.model.BayLayoutTree
 import com.bilal.woodworks.domain.model.BaySplitAxis
+import com.bilal.woodworks.domain.model.ComputedBayRect
+import com.bilal.woodworks.domain.model.ComputedSplitEdge
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.ProductSpec
 import com.bilal.woodworks.domain.model.TableTopShape
+import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.components.Shape3DMeshBuilder
 import com.bilal.woodworks.ui.theme.LightAccent
 import com.bilal.woodworks.ui.theme.LightPrimary
@@ -110,12 +130,18 @@ fun InteractiveCompartmentCanvas(
     onResizeOverall: (widthMm: Double, heightMm: Double, depthMm: Double, thicknessMm: Double) -> Unit,
     onUpdateTopShapeRadius: (shape: TableTopShape, cornerRadiusMm: Double) -> Unit,
     modifier: Modifier = Modifier,
-    showOverlays: Boolean = true
+    showOverlays: Boolean = true,
+    unitSystem: UnitSystem = UnitSystem.MM,
+    guidesEnabled: Boolean = true,
+    onToggleGuides: ((Boolean) -> Unit)? = null
 ) {
     var panOffset by remember(mode, design.id) { mutableStateOf(Offset.Zero) }
     var zoom by remember(mode, design.id) { mutableFloatStateOf(1f) }
     var activeDragLabel by remember { mutableStateOf<String?>(null) }
     var splitPref by remember { mutableStateOf(SplitAxisPreference.AUTO) }
+    var localGuidesEnabled by remember { mutableStateOf(guidesEnabled) }
+    val effectiveGuidesEnabled = if (onToggleGuides != null) guidesEnabled else localGuidesEnabled
+    var activeGuides by remember { mutableStateOf<Active2DGuideOverlay?>(null) }
 
     val activeTree = remember(design.bayLayoutRoot, design.id, design.spec) {
         design.bayLayoutRoot ?: BayLayoutTree.buildDefaultTreeForDesign(design)
@@ -125,6 +151,8 @@ fun InteractiveCompartmentCanvas(
     val latestMode by rememberUpdatedState(mode)
     val latestShapePartId by rememberUpdatedState(selectedPartIdForShape)
     val latestSplitPref by rememberUpdatedState(splitPref)
+    val latestUnitSystem by rememberUpdatedState(unitSystem)
+    val latestGuidesEnabled by rememberUpdatedState(effectiveGuidesEnabled)
     val latestOnSelectComp by rememberUpdatedState(onSelectCompartment)
     val latestOnSplitBay by rememberUpdatedState(onSplitBay)
     val latestOnDeleteBay by rememberUpdatedState(onDeleteBay)
@@ -133,8 +161,11 @@ fun InteractiveCompartmentCanvas(
     val latestOnUpdateRadius by rememberUpdatedState(onUpdateTopShapeRadius)
 
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val textMeasurer = rememberTextMeasurer()
     val edgeHitRadiusPx = with(density) { 28.dp.toPx() }
     val buttonHitExtraPx = with(density) { 10.dp.toPx() }
+    val snapRadiusPx = with(density) { 11.dp.toPx() }
 
     val paperBg = Color(0xFFFAF5EE)
     val gridColor = Color(0xFFE7DDD0)
@@ -229,9 +260,18 @@ fun InteractiveCompartmentCanvas(
                         }
 
                         var prevPos = downPos
-                        var currentSplitPosMm = draggedSplit?.let {
-                            if (it.axis == BaySplitAxis.VERTICAL) it.currentDivMm else it.currentDivMm
-                        } ?: 0.0
+                        var currentSplitPosMm = draggedSplit?.currentDivMm ?: 0.0
+                        var rawOverallWMm = d.spec.overallWidthMm
+                        var rawOverallHMm = d.spec.overallHeightMm
+                        var rawOverallDMm = d.spec.overallDepthMm
+                        var lastSnapKey: String? = null
+
+                        fun triggerSnapHaptic(nextKey: String?) {
+                            if (nextKey != null && nextKey != lastSnapKey) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            lastSnapKey = nextKey
+                        }
 
                         while (true) {
                             val event = awaitPointerEvent()
@@ -256,11 +296,15 @@ fun InteractiveCompartmentCanvas(
                             change.consume()
 
                             val pxPerMm = layoutRef.pxPerMm.coerceAtLeast(0.05f)
+                            val thresholdMm = MagneticGuide2DEngine.computeThresholdMm(pxPerMm, snapRadiusPx)
+                            val guidesOn = latestGuidesEnabled
+                            val curUnit = latestUnitSystem
                             when (dragTarget) {
                                 DragTarget.NONE -> Unit
 
                                 DragTarget.PAN -> {
                                     panOffset += delta
+                                    activeGuides = null
                                 }
 
                                 DragTarget.SPLIT_EDGE -> {
@@ -271,15 +315,50 @@ fun InteractiveCompartmentCanvas(
                                         (delta.y / pxPerMm).toDouble()
                                     }
                                     currentSplitPosMm += deltaMm
-                                    val newRatio = ((currentSplitPosMm - s.parentStartMm) / s.parentSpanMm.coerceAtLeast(1.0))
+                                    val minPos = s.parentStartMm + s.parentSpanMm * s.minRatio
+                                    val maxPos = s.parentStartMm + s.parentSpanMm * s.maxRatio
+                                    val draggedEdgeModel = layoutRef.lastEdges.firstOrNull { it.splitNodeId == s.splitNodeId }
+                                    val snapResult = if (guidesOn && draggedEdgeModel != null) {
+                                        MagneticGuide2DEngine.computeSplitEdgeSnap(
+                                            draggedEdge = draggedEdgeModel,
+                                            rawPosMm = currentSplitPosMm,
+                                            allEdges = layoutRef.lastEdges,
+                                            allLeaves = layoutRef.lastLeaves,
+                                            frameBoundsLeftMm = layoutRef.lastBoundsLeftMm,
+                                            frameBoundsTopMm = layoutRef.lastBoundsTopMm,
+                                            frameBoundsRightMm = layoutRef.lastBoundsRightMm,
+                                            frameBoundsBottomMm = layoutRef.lastBoundsBottomMm,
+                                            thicknessMm = layoutRef.lastThicknessMm,
+                                            snapThresholdMm = thresholdMm,
+                                            unitSystem = curUnit
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                    val effectivePos = (snapResult?.snappedValueMm ?: currentSplitPosMm)
+                                        .coerceIn(minPos, maxPos)
+                                    val newRatio = ((effectivePos - s.parentStartMm) / s.parentSpanMm.coerceAtLeast(1.0))
                                         .coerceIn(s.minRatio, s.maxRatio)
                                     latestOnResizeSplit(s.splitNodeId, newRatio, s.minRatio, s.maxRatio)
+                                    triggerSnapHaptic(snapResult?.snapKey)
+                                    activeGuides = if (snapResult != null && (snapResult.lines.isNotEmpty() || snapResult.spans.isNotEmpty())) {
+                                        Active2DGuideOverlay(
+                                            lines = snapResult.lines,
+                                            spans = snapResult.spans,
+                                            useFrameCenterCoords = false,
+                                            snappedSplitNodeId = s.splitNodeId,
+                                            snappedHandleIsVertical = s.axis == BaySplitAxis.VERTICAL
+                                        )
+                                    } else {
+                                        null
+                                    }
                                     val aMm = (s.parentSpanMm * newRatio).roundToInt()
                                     val bMm = (s.parentSpanMm * (1.0 - newRatio)).roundToInt()
+                                    val snapTag = snapResult?.lines?.firstOrNull()?.label?.let { " · $it" } ?: ""
                                     activeDragLabel = if (s.axis == BaySplitAxis.VERTICAL) {
-                                        "│ $aMm | $bMm mm"
+                                        "│ $aMm | $bMm mm$snapTag"
                                     } else {
-                                        "─ $aMm / $bMm mm"
+                                        "─ $aMm / $bMm mm$snapTag"
                                     }
                                 }
 
@@ -287,39 +366,116 @@ fun InteractiveCompartmentCanvas(
                                 DragTarget.OUTER_LEFT_EDGE -> {
                                     val sign = if (dragTarget == DragTarget.OUTER_RIGHT_EDGE) 1.0 else -1.0
                                     val deltaMm = (delta.x / pxPerMm).toDouble() * sign * 2.0
-                                    val newW = (d.spec.overallWidthMm + deltaMm).coerceIn(350.0, 4800.0)
+                                    rawOverallWMm = (rawOverallWMm + deltaMm).coerceIn(350.0, 4800.0)
+                                    val snapResult = if (guidesOn) {
+                                        MagneticGuide2DEngine.computeOverallDimSnap(
+                                            rawDimMm = rawOverallWMm,
+                                            otherDimMm = d.spec.overallHeightMm,
+                                            minDimMm = 350.0,
+                                            maxDimMm = 4800.0,
+                                            isHorizontalDim = true,
+                                            dimLabel = "W",
+                                            otherLabel = "H",
+                                            snapThresholdMm = thresholdMm,
+                                            unitSystem = curUnit
+                                        )
+                                    } else null
+                                    val newW = snapResult?.snappedValueMm ?: rawOverallWMm
                                     latestOnResizeOverall(newW, d.spec.overallHeightMm, d.spec.overallDepthMm, d.spec.primaryThicknessMm)
-                                    activeDragLabel = "W ${newW.roundToInt()} mm"
+                                    triggerSnapHaptic(snapResult?.snapKey)
+                                    activeGuides = snapResult?.takeIf { it.lines.isNotEmpty() }?.let {
+                                        Active2DGuideOverlay(lines = it.lines, useFrameCenterCoords = true)
+                                    }
+                                    val snapTag = snapResult?.lines?.firstOrNull()?.label?.let { " · $it" } ?: ""
+                                    activeDragLabel = "W ${newW.roundToInt()} mm$snapTag"
                                 }
 
                                 DragTarget.OUTER_BOTTOM_EDGE,
                                 DragTarget.OUTER_TOP_EDGE -> {
                                     val sign = if (dragTarget == DragTarget.OUTER_BOTTOM_EDGE) 1.0 else -1.0
                                     val deltaMm = (delta.y / pxPerMm).toDouble() * sign * 2.0
-                                    val newH = (d.spec.overallHeightMm + deltaMm).coerceIn(350.0, 3400.0)
+                                    rawOverallHMm = (rawOverallHMm + deltaMm).coerceIn(350.0, 3400.0)
+                                    val snapResult = if (guidesOn) {
+                                        MagneticGuide2DEngine.computeOverallDimSnap(
+                                            rawDimMm = rawOverallHMm,
+                                            otherDimMm = d.spec.overallWidthMm,
+                                            minDimMm = 350.0,
+                                            maxDimMm = 3400.0,
+                                            isHorizontalDim = false,
+                                            dimLabel = "H",
+                                            otherLabel = "W",
+                                            snapThresholdMm = thresholdMm,
+                                            unitSystem = curUnit
+                                        )
+                                    } else null
+                                    val newH = snapResult?.snappedValueMm ?: rawOverallHMm
                                     latestOnResizeOverall(d.spec.overallWidthMm, newH, d.spec.overallDepthMm, d.spec.primaryThicknessMm)
-                                    activeDragLabel = "H ${newH.roundToInt()} mm"
+                                    triggerSnapHaptic(snapResult?.snapKey)
+                                    activeGuides = snapResult?.takeIf { it.lines.isNotEmpty() }?.let {
+                                        Active2DGuideOverlay(lines = it.lines, useFrameCenterCoords = true)
+                                    }
+                                    val snapTag = snapResult?.lines?.firstOrNull()?.label?.let { " · $it" } ?: ""
+                                    activeDragLabel = "H ${newH.roundToInt()} mm$snapTag"
                                 }
 
                                 DragTarget.TABLE_RIGHT_EDGE,
                                 DragTarget.TABLE_LEFT_EDGE -> {
                                     val sign = if (dragTarget == DragTarget.TABLE_RIGHT_EDGE) 1.0 else -1.0
                                     val deltaMm = (delta.x / pxPerMm).toDouble() * sign * 2.0
-                                    val newW = (d.spec.overallWidthMm + deltaMm).coerceIn(400.0, 4200.0)
+                                    rawOverallWMm = (rawOverallWMm + deltaMm).coerceIn(400.0, 4200.0)
+                                    val snapResult = if (guidesOn) {
+                                        MagneticGuide2DEngine.computeOverallDimSnap(
+                                            rawDimMm = rawOverallWMm,
+                                            otherDimMm = d.spec.overallDepthMm,
+                                            minDimMm = 400.0,
+                                            maxDimMm = 4200.0,
+                                            isHorizontalDim = true,
+                                            dimLabel = "W",
+                                            otherLabel = "D",
+                                            snapThresholdMm = thresholdMm,
+                                            unitSystem = curUnit
+                                        )
+                                    } else null
+                                    val newW = snapResult?.snappedValueMm ?: rawOverallWMm
                                     latestOnResizeOverall(newW, d.spec.overallHeightMm, d.spec.overallDepthMm, d.spec.primaryThicknessMm)
-                                    activeDragLabel = "W ${newW.roundToInt()} mm"
+                                    triggerSnapHaptic(snapResult?.snapKey)
+                                    activeGuides = snapResult?.takeIf { it.lines.isNotEmpty() }?.let {
+                                        Active2DGuideOverlay(lines = it.lines, useFrameCenterCoords = true)
+                                    }
+                                    val snapTag = snapResult?.lines?.firstOrNull()?.label?.let { " · $it" } ?: ""
+                                    activeDragLabel = "W ${newW.roundToInt()} mm$snapTag"
                                 }
 
                                 DragTarget.TABLE_BOTTOM_EDGE,
                                 DragTarget.TABLE_TOP_EDGE -> {
                                     val sign = if (dragTarget == DragTarget.TABLE_BOTTOM_EDGE) 1.0 else -1.0
                                     val deltaMm = (delta.y / pxPerMm).toDouble() * sign * 2.0
-                                    val newD = (d.spec.overallDepthMm + deltaMm).coerceIn(300.0, 2600.0)
+                                    rawOverallDMm = (rawOverallDMm + deltaMm).coerceIn(300.0, 2600.0)
+                                    val snapResult = if (guidesOn) {
+                                        MagneticGuide2DEngine.computeOverallDimSnap(
+                                            rawDimMm = rawOverallDMm,
+                                            otherDimMm = d.spec.overallWidthMm,
+                                            minDimMm = 300.0,
+                                            maxDimMm = 2600.0,
+                                            isHorizontalDim = false,
+                                            dimLabel = "D",
+                                            otherLabel = "W",
+                                            snapThresholdMm = thresholdMm,
+                                            unitSystem = curUnit
+                                        )
+                                    } else null
+                                    val newD = snapResult?.snappedValueMm ?: rawOverallDMm
                                     latestOnResizeOverall(d.spec.overallWidthMm, d.spec.overallHeightMm, newD, d.spec.primaryThicknessMm)
-                                    activeDragLabel = "D ${newD.roundToInt()} mm"
+                                    triggerSnapHaptic(snapResult?.snapKey)
+                                    activeGuides = snapResult?.takeIf { it.lines.isNotEmpty() }?.let {
+                                        Active2DGuideOverlay(lines = it.lines, useFrameCenterCoords = true)
+                                    }
+                                    val snapTag = snapResult?.lines?.firstOrNull()?.label?.let { " · $it" } ?: ""
+                                    activeDragLabel = "D ${newD.roundToInt()} mm$snapTag"
                                 }
 
                                 DragTarget.CORNER_RADIUS_HANDLE -> {
+                                    activeGuides = null
                                     val currentPart = d.parts.firstOrNull { it.id == latestShapePartId }
                                     val curShape = (d.spec as? ProductSpec.TableSpec)?.topShape
                                         ?: currentPart?.shapeProfile
@@ -342,6 +498,8 @@ fun InteractiveCompartmentCanvas(
                         }
 
                         activeDragLabel = null
+                        activeGuides = null
+                        lastSnapKey = null
 
                         // Handle button taps or bay selection tap
                         if (!moved) {
@@ -402,6 +560,17 @@ fun InteractiveCompartmentCanvas(
                     cache = layoutRef
                 )
             }
+
+            if (effectiveGuidesEnabled) {
+                drawSubtleCenterTicks(layoutRef, woodStroke)
+                activeGuides?.let { overlay ->
+                    drawMagneticGuides2DOverlay(
+                        overlay = overlay,
+                        cache = layoutRef,
+                        textMeasurer = textMeasurer
+                    )
+                }
+            }
         }
 
         if (showOverlays) {
@@ -441,9 +610,12 @@ fun InteractiveCompartmentCanvas(
                     }
                 }
 
-                // Compact Split Axis Selector (Auto | │ | ─) in Front Elevation mode
-                if (mode == BlueprintMode.FRONT_ELEVATION) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Compact control row: Split Axis chips (Front Elevation) + Magnetic Guides toggle (all 2D modes)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (mode == BlueprintMode.FRONT_ELEVATION) {
                         SplitAxisChip(
                             label = stringResource(R.string.simple_split_auto),
                             selected = splitPref == SplitAxisPreference.AUTO,
@@ -462,6 +634,45 @@ fun InteractiveCompartmentCanvas(
                             onClick = { splitPref = SplitAxisPreference.HORIZONTAL },
                             testTag = "split_pref_horizontal"
                         )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (effectiveGuidesEnabled) Color(0xFF0EA5E9) else Color.White.copy(alpha = 0.9f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (effectiveGuidesEnabled) Color(0xFF0284C7) else LightPrimary.copy(alpha = 0.25f)
+                        ),
+                        onClick = {
+                            val next = !effectiveGuidesEnabled
+                            if (onToggleGuides != null) {
+                                onToggleGuides(next)
+                            } else {
+                                localGuidesEnabled = next
+                            }
+                            if (!next) activeGuides = null
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("simple_2d_guides_toggle_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AlignHorizontalCenter,
+                                contentDescription = stringResource(R.string.simple_2d_guides_desc),
+                                tint = if (effectiveGuidesEnabled) Color.White else LightPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.simple_2d_guides_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (effectiveGuidesEnabled) Color.White else LightPrimary
+                            )
+                        }
                     }
                 }
             }
@@ -568,17 +779,230 @@ private data class SplitEdgeHandleHit(
     val maxRatio: Double
 )
 
+private data class Active2DGuideOverlay(
+    val lines: List<MagneticGuide2DLine> = emptyList(),
+    val spans: List<MagneticGuide2DSpan> = emptyList(),
+    val useFrameCenterCoords: Boolean = false,
+    val snappedSplitNodeId: String? = null,
+    val snappedHandleIsVertical: Boolean = false
+)
+
 private class CanvasLayoutCache {
     var pxPerMm: Float = 0.2f
     val compartmentBoxes = mutableListOf<CompartmentBox>()
     val plusButtons = mutableListOf<LeafButtonHit>()
     val deleteButtons = mutableListOf<LeafButtonHit>()
     val splitHandles = mutableListOf<SplitEdgeHandleHit>()
+    val lastLeaves = mutableListOf<ComputedBayRect>()
+    val lastEdges = mutableListOf<ComputedSplitEdge>()
+    var lastBoundsLeftMm: Double = 0.0
+    var lastBoundsTopMm: Double = 0.0
+    var lastBoundsRightMm: Double = 0.0
+    var lastBoundsBottomMm: Double = 0.0
+    var lastThicknessMm: Double = 18.0
+    var lastFrameCenterX: Float = 0f
+    var lastFrameCenterY: Float = 0f
+    var lastInnerTopPx: Float = 0f
+    var lastOuterLeft: Float = 0f
+    var lastOuterTop: Float = 0f
+    var lastOuterRight: Float = 0f
+    var lastOuterBottom: Float = 0f
     var outerLeftHandle: Offset? = null
     var outerRightHandle: Offset? = null
     var outerTopHandle: Offset? = null
     var outerBottomHandle: Offset? = null
     var cornerHandlePos: Offset? = null
+}
+
+private fun DrawScope.drawSubtleCenterTicks(cache: CanvasLayoutCache, tint: Color) {
+    val w = cache.lastOuterRight - cache.lastOuterLeft
+    val h = cache.lastOuterBottom - cache.lastOuterTop
+    if (w < 40f || h < 40f) return
+    val tickLen = 7.dp.toPx()
+    val cx = cache.lastFrameCenterX
+    val cy = cache.lastFrameCenterY
+    val c = tint.copy(alpha = 0.26f)
+    // Top & bottom center ticks
+    drawLine(c, Offset(cx, cache.lastOuterTop - tickLen), Offset(cx, cache.lastOuterTop), strokeWidth = 1.4f)
+    drawLine(c, Offset(cx, cache.lastOuterBottom), Offset(cx, cache.lastOuterBottom + tickLen), strokeWidth = 1.4f)
+    // Left & right center ticks
+    drawLine(c, Offset(cache.lastOuterLeft - tickLen, cy), Offset(cache.lastOuterLeft, cy), strokeWidth = 1.4f)
+    drawLine(c, Offset(cache.lastOuterRight, cy), Offset(cache.lastOuterRight + tickLen, cy), strokeWidth = 1.4f)
+}
+
+private fun DrawScope.drawMagneticGuides2DOverlay(
+    overlay: Active2DGuideOverlay,
+    cache: CanvasLayoutCache,
+    textMeasurer: TextMeasurer
+) {
+    val scale = cache.pxPerMm.coerceAtLeast(0.05f)
+    val overshootPx = 18.dp.toPx()
+    val alignDash = PathEffect.dashPathEffect(floatArrayOf(12f, 7f), 0f)
+    val gapDash = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+    val placedLabels = mutableListOf<Offset>()
+
+    fun xToPx(xMm: Double): Float = cache.lastFrameCenterX + xMm.toFloat() * scale
+    fun yToPx(yMm: Double): Float = if (overlay.useFrameCenterCoords) {
+        cache.lastFrameCenterY + yMm.toFloat() * scale
+    } else {
+        cache.lastInnerTopPx + yMm.toFloat() * scale
+    }
+
+    // 1. Highlight snapped split divider handle with a soft magnetic glow ring
+    overlay.snappedSplitNodeId?.let { snappedId ->
+        cache.splitHandles.firstOrNull { it.splitNodeId == snappedId }?.let { h ->
+            val glowW = if (overlay.snappedHandleIsVertical) 30f else 64f
+            val glowH = if (overlay.snappedHandleIsVertical) 64f else 30f
+            drawRoundRect(
+                color = Color(0xFF0EA5E9).copy(alpha = 0.28f),
+                topLeft = Offset(h.center.x - glowW * 0.5f, h.center.y - glowH * 0.5f),
+                size = Size(glowW, glowH),
+                cornerRadius = CornerRadius(15f, 15f)
+            )
+            drawRoundRect(
+                color = Color(0xFF0284C7),
+                topLeft = Offset(h.center.x - glowW * 0.5f, h.center.y - glowH * 0.5f),
+                size = Size(glowW, glowH),
+                cornerRadius = CornerRadius(15f, 15f),
+                style = Stroke(width = 2.2f)
+            )
+        }
+    }
+
+    // 2. Dashed magnetic guide lines
+    overlay.lines.forEach { line ->
+        val guideColor = when (line.kind) {
+            MagneticGuide2DKind.CENTER,
+            MagneticGuide2DKind.EQUAL_SIDES -> Color(0xFF0EA5E9)
+            MagneticGuide2DKind.THIRDS -> Color(0xFF0D9488)
+            MagneticGuide2DKind.ALIGN_EDGE -> Color(0xFFF97316)
+            MagneticGuide2DKind.STEP_INCREMENT -> Color(0xFF6366F1)
+            MagneticGuide2DKind.EQUAL_SPAN -> Color(0xFF10B981)
+        }
+        val p1: Offset
+        val p2: Offset
+        if (line.orientation == MagneticGuide2DOrientation.VERTICAL) {
+            val x = xToPx(line.posMm)
+            p1 = Offset(x, yToPx(line.startMm) - overshootPx)
+            p2 = Offset(x, yToPx(line.endMm) + overshootPx)
+        } else {
+            val y = yToPx(line.posMm)
+            p1 = Offset(xToPx(line.startMm) - overshootPx, y)
+            p2 = Offset(xToPx(line.endMm) + overshootPx, y)
+        }
+
+        drawLine(
+            color = Color.White.copy(alpha = 0.85f),
+            start = p1,
+            end = p2,
+            strokeWidth = 4.0.dp.toPx(),
+            pathEffect = alignDash
+        )
+        drawLine(
+            color = guideColor,
+            start = p1,
+            end = p2,
+            strokeWidth = 2.0.dp.toPx(),
+            pathEffect = alignDash
+        )
+
+        // Endpoint cross-ticks
+        val tickHalf = 5.dp.toPx()
+        if (line.orientation == MagneticGuide2DOrientation.VERTICAL) {
+            drawLine(guideColor, Offset(p1.x - tickHalf, p1.y), Offset(p1.x + tickHalf, p1.y), strokeWidth = 2.dp.toPx())
+            drawLine(guideColor, Offset(p2.x - tickHalf, p2.y), Offset(p2.x + tickHalf, p2.y), strokeWidth = 2.dp.toPx())
+        } else {
+            drawLine(guideColor, Offset(p1.x, p1.y - tickHalf), Offset(p1.x, p1.y + tickHalf), strokeWidth = 2.dp.toPx())
+            drawLine(guideColor, Offset(p2.x, p2.y - tickHalf), Offset(p2.x, p2.y + tickHalf), strokeWidth = 2.dp.toPx())
+        }
+
+        // Badge pill near top/left of guide without overlapping previous labels
+        val badgeAnchor = if (line.orientation == MagneticGuide2DOrientation.VERTICAL) {
+            Offset(p1.x, (p1.y - 12.dp.toPx()).coerceIn(68f, (size.height - 40f).coerceAtLeast(68f)))
+        } else {
+            Offset(
+                ((p1.x + p2.x) * 0.5f).coerceIn(50f, (size.width - 50f).coerceAtLeast(50f)),
+                (p1.y - 16.dp.toPx()).coerceIn(68f, (size.height - 40f).coerceAtLeast(68f))
+            )
+        }
+        if (placedLabels.none { hypot(it.x - badgeAnchor.x, it.y - badgeAnchor.y) < 76f }) {
+            placedLabels += badgeAnchor
+            drawGuidePillBadge(
+                textMeasurer = textMeasurer,
+                label = line.label,
+                center = badgeAnchor,
+                bgColor = guideColor
+            )
+        }
+    }
+
+    // 3. Equal-spacing span bars (= matching bay widths / heights)
+    overlay.spans.forEach { span ->
+        val spanColor = if (span.isReference) Color(0xFF0D9488) else Color(0xFF10B981)
+        val p1: Offset
+        val p2: Offset
+        if (span.orientation == MagneticGuide2DOrientation.HORIZONTAL) {
+            val y = yToPx(span.crossPosMm)
+            p1 = Offset(xToPx(span.spanStartMm), y)
+            p2 = Offset(xToPx(span.spanEndMm), y)
+        } else {
+            val x = xToPx(span.crossPosMm)
+            p1 = Offset(x, yToPx(span.spanStartMm))
+            p2 = Offset(x, yToPx(span.spanEndMm))
+        }
+
+        drawLine(Color.White.copy(alpha = 0.85f), p1, p2, strokeWidth = 4.2.dp.toPx())
+        drawLine(
+            color = spanColor,
+            start = p1,
+            end = p2,
+            strokeWidth = 2.2.dp.toPx(),
+            pathEffect = if (span.isReference) gapDash else null
+        )
+        val capHalf = 6.dp.toPx()
+        if (span.orientation == MagneticGuide2DOrientation.HORIZONTAL) {
+            drawLine(spanColor, Offset(p1.x, p1.y - capHalf), Offset(p1.x, p1.y + capHalf), strokeWidth = 2.2.dp.toPx())
+            drawLine(spanColor, Offset(p2.x, p2.y - capHalf), Offset(p2.x, p2.y + capHalf), strokeWidth = 2.2.dp.toPx())
+        } else {
+            drawLine(spanColor, Offset(p1.x - capHalf, p1.y), Offset(p1.x + capHalf, p1.y), strokeWidth = 2.2.dp.toPx())
+            drawLine(spanColor, Offset(p2.x - capHalf, p2.y), Offset(p2.x + capHalf, p2.y), strokeWidth = 2.2.dp.toPx())
+        }
+
+        val mid = Offset((p1.x + p2.x) * 0.5f, (p1.y + p2.y) * 0.5f)
+        if (mid.x in 32f..(size.width - 32f) && mid.y in 56f..(size.height - 40f)) {
+            drawGuidePillBadge(
+                textMeasurer = textMeasurer,
+                label = span.label,
+                center = mid,
+                bgColor = Color(0xFF065F46)
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawGuidePillBadge(
+    textMeasurer: TextMeasurer,
+    label: String,
+    center: Offset,
+    bgColor: Color
+) {
+    val measured = textMeasurer.measure(
+        text = AnnotatedString(label),
+        style = TextStyle(color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    )
+    val padH = 6.dp.toPx()
+    val padV = 3.dp.toPx()
+    val bw = measured.size.width + padH * 2f
+    val bh = measured.size.height + padV * 2f
+    val bx = (center.x - bw * 0.5f).coerceIn(6f, (size.width - bw - 6f).coerceAtLeast(6f))
+    val by = (center.y - bh * 0.5f).coerceIn(6f, (size.height - bh - 6f).coerceAtLeast(6f))
+    drawRoundRect(
+        color = bgColor.copy(alpha = 0.94f),
+        topLeft = Offset(bx, by),
+        size = Size(bw, bh),
+        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx())
+    )
+    drawText(measured, topLeft = Offset(bx + padH, by + padV))
 }
 
 private fun DrawScope.drawArchitecturalGrid(gridColor: Color) {
@@ -687,9 +1111,28 @@ private fun DrawScope.drawBspFrontElevation(
     )
 
     val frameCenterX = (outerLeft + outerRight) * 0.5f
+    val frameCenterY = (outerTop + outerBottom) * 0.5f
     val innerTopPx = outerTop + (totalH - bounds.topYMm).toFloat() * scale
     fun mmXToPx(xMm: Double): Float = frameCenterX + xMm.toFloat() * scale
     fun mmYToPx(yMm: Double): Float = innerTopPx + yMm.toFloat() * scale
+
+    // Populate magnetic guide cache for gesture snapping & overlay projection
+    cache.lastLeaves.clear()
+    cache.lastLeaves.addAll(leaves)
+    cache.lastEdges.clear()
+    cache.lastEdges.addAll(edges)
+    cache.lastBoundsLeftMm = bounds.leftMm
+    cache.lastBoundsTopMm = 0.0
+    cache.lastBoundsRightMm = bounds.rightMm
+    cache.lastBoundsBottomMm = bounds.heightMm
+    cache.lastThicknessMm = bounds.thicknessMm
+    cache.lastFrameCenterX = frameCenterX
+    cache.lastFrameCenterY = frameCenterY
+    cache.lastInnerTopPx = innerTopPx
+    cache.lastOuterLeft = outerLeft
+    cache.lastOuterTop = outerTop
+    cache.lastOuterRight = outerRight
+    cache.lastOuterBottom = outerBottom
 
     val canDelete = leaves.size > 1
     val labelPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -874,6 +1317,16 @@ private fun DrawScope.drawTopPlankShape(
     val drawD = dMm.toFloat() * scale
     val cx = size.width * 0.5f + panOffset.x
     val cy = size.height * 0.5f + panOffset.y
+
+    // Populate frame bounds for magnetic guide lines & subtle center ticks
+    cache.lastLeaves.clear()
+    cache.lastEdges.clear()
+    cache.lastFrameCenterX = cx
+    cache.lastFrameCenterY = cy
+    cache.lastOuterLeft = cx - drawW * 0.5f
+    cache.lastOuterRight = cx + drawW * 0.5f
+    cache.lastOuterTop = cy - drawD * 0.5f
+    cache.lastOuterBottom = cy + drawD * 0.5f
 
     val poly = Shape3DMeshBuilder.buildProfilePolygonXz(
         widthM = drawW,

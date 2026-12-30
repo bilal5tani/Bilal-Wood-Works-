@@ -273,98 +273,93 @@ fun <T> ExpressiveConnectedButtonGroup(
     modifier: Modifier = Modifier,
     minHeight: Dp = 48.dp
 ) {
-    val glass = LocalGlassStyle.current
-    Row(
+    val containerShape = RoundedCornerShape(24.dp)
+    androidx.compose.material3.Surface(
+        shape = containerShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)),
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = minHeight)
-            .glassSurface(
-                shape = RoundedCornerShape(24.dp),
-                variant = GlassVariant.SUBTLE,
-                borderWidth = 1.dp,
-                subtleBorder = true
-            )
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .defaultMinSize(minHeight = minHeight.coerceAtLeast(48.dp))
     ) {
-        items.forEachIndexed { index, item ->
-            val selected = item.value == selectedValue
-            val isFirst = index == 0
-            val isLast = index == items.lastIndex
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEachIndexed { index, item ->
+                androidx.compose.runtime.key(item.value) {
+                    val selected = item.value == selectedValue
+                    val isFirst = index == 0
+                    val isLast = index == items.lastIndex
 
-            val targetOuter = 20.dp
-            val targetInner = if (selected) 20.dp else 8.dp
-            val startCorner by animateDpAsState(
-                targetValue = if (isFirst) targetOuter else targetInner,
-                animationSpec = ExpressiveMotion.spatialSpring(),
-                label = "seg_start_$index"
-            )
-            val endCorner by animateDpAsState(
-                targetValue = if (isLast) targetOuter else targetInner,
-                animationSpec = ExpressiveMotion.spatialSpring(),
-                label = "seg_end_$index"
-            )
-            val bgColor by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    if (glass.enabled) MaterialTheme.colorScheme.surface.copy(alpha = 0.25f)
-                    else Color.Transparent
-                },
-                animationSpec = ExpressiveMotion.effectsSpring(),
-                label = "seg_bg_$index"
-            )
-            val textColor by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                },
-                animationSpec = ExpressiveMotion.effectsSpring(),
-                label = "seg_fg_$index"
-            )
-            val scale by animateFloatAsState(
-                targetValue = if (selected) 1.0f else 0.98f,
-                animationSpec = ExpressiveMotion.spatialSpring(),
-                label = "seg_scale_$index"
-            )
+                    val bgColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                        },
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                        label = "seg_bg_$index"
+                    )
+                    val textColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                        label = "seg_fg_$index"
+                    )
+                    val borderColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        },
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                        label = "seg_border_$index"
+                    )
 
-            val segShape = RoundedCornerShape(
-                topStart = startCorner,
-                bottomStart = startCorner,
-                topEnd = endCorner,
-                bottomEnd = endCorner
-            )
-            val interactionSource = remember { MutableInteractionSource() }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = (minHeight - 8.dp).coerceAtLeast(40.dp))
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+                    val segShape = RoundedCornerShape(
+                        topStart = if (isFirst || selected) 20.dp else 10.dp,
+                        bottomStart = if (isFirst || selected) 20.dp else 10.dp,
+                        topEnd = if (isLast || selected) 20.dp else 10.dp,
+                        bottomEnd = if (isLast || selected) 20.dp else 10.dp
+                    )
+
+                    androidx.compose.material3.Surface(
+                        onClick = { onSelect(item.value) },
+                        shape = segShape,
+                        color = bgColor,
+                        contentColor = textColor,
+                        border = BorderStroke(1.dp, borderColor),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .then(if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = textColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
-                    .clip(segShape)
-                    .background(bgColor)
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = ripple(bounded = true)
-                    ) { onSelect(item.value) }
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-                    .then(if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier)
-            ) {
-                Text(
-                    text = item.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = textColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
+                }
             }
         }
     }

@@ -49,8 +49,8 @@ internal class WoodCraftCameraManipulator(
         maxDist = (maxDimM * 45f).coerceAtLeast(80f)
         distance = when {
             use2dOrtho -> (maxDimM * 5.8f).coerceIn(1.2f, maxDist)
-            preset == CameraPreset.PERSPECTIVE -> (maxDimM * 1.42f).coerceIn(0.30f, maxDist)
-            else -> (maxDimM * 2.30f).coerceIn(0.40f, maxDist)
+            preset == CameraPreset.PERSPECTIVE -> (maxDimM * 2.15f).coerceIn(0.35f, maxDist)
+            else -> (maxDimM * 3.85f).coerceIn(0.45f, maxDist)
         }
         rollRad = 0f
         when (preset) {

@@ -204,13 +204,14 @@ fun WorkspaceOverflowMenu(
         onArClick != null,
         onSnapshotClick != null,
         onAssemblyClick != null,
-        onClientViewClick != null
+        onClientViewClick != null,
+        onSwitchMode != null
     ) {
         resolveWorkspaceActions(
             isArSupported = isArSupported && onArClick != null,
             hasSnapshot = onSnapshotClick != null,
             hasAssembly = onAssemblyClick != null,
-            hasClientView = onClientViewClick != null
+            hasClientView = onClientViewClick != null && onSwitchMode == null
         )
     }
 
@@ -246,6 +247,11 @@ fun WorkspaceOverflowMenu(
                     com.bilal.woodworks.feature.workspace.WorkspaceMode.LAYOUT,
                     R.string.workspace_mode_layout,
                     androidx.compose.material.icons.Icons.Default.Dashboard
+                ),
+                Triple(
+                    com.bilal.woodworks.feature.workspace.WorkspaceMode.SIMPLE_STUDIO,
+                    R.string.workspace_mode_simple_studio,
+                    Icons.Default.Visibility
                 )
             )
             modes.forEach { (mode, labelRes, icon) ->

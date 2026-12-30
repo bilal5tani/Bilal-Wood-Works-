@@ -479,6 +479,7 @@ object FreeDesignEngine {
             rebuiltTemplate.copy(
                 productType = ProductType.CUSTOM,
                 spec = customSpec,
+                bayLayoutRoot = null,
                 partMaterialOverrides = emptyMap(),
                 partThicknessOverrides = emptyMap(),
                 partEdgeOverrides = emptyMap(),

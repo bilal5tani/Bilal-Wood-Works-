@@ -126,6 +126,15 @@ fun Editor3DScreen(
     var showHardwareDrawer by remember { mutableStateOf(false) }
     var isFullScreen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showToolModifierSheet by remember { mutableStateOf(false) }
+    var showJoinerySetupPopup by remember { mutableStateOf(false) }
+    var showFullJointsWorkbench by remember { mutableStateOf(false) }
+    var isolateMode by remember { mutableStateOf(com.bilal.woodworks.domain.calc.IsolateMode.OFF) }
+    var isolateScope by remember { mutableStateOf(com.bilal.woodworks.domain.calc.IsolateScope.SELECTED_AND_CONNECTED) }
+    LaunchedEffect(selectionSlice.selectedPartId, selectionSlice.selectedPartIds) {
+        if (selectionSlice.selectedPartId == null && selectionSlice.selectedPartIds.isEmpty()) {
+            isolateMode = com.bilal.woodworks.domain.calc.IsolateMode.OFF
+        }
+    }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
     var isAdditiveMarquee by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -242,33 +251,16 @@ fun Editor3DScreen(
                         }
                     },
                     actions = {
-                        ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_undo)) {
+                        ViewerTooltipWrapper(tooltipText = stringResource(R.string.tooltip_fullscreen)) {
                             IconButton(
-                                onClick = { viewModel.undo() },
-                                enabled = designSlice.canUndo,
+                                onClick = { isFullScreen = !isFullScreen },
                                 colors = topIconColors,
-                                modifier = Modifier.testTag("editor_undo_btn")
+                                modifier = Modifier.testTag("editor_fullscreen_btn")
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo))
-                            }
-                        }
-                        ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_redo)) {
-                            IconButton(
-                                onClick = { viewModel.redo() },
-                                enabled = designSlice.canRedo,
-                                colors = topIconColors,
-                                modifier = Modifier.testTag("editor_redo_btn")
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo))
-                            }
-                        }
-                        ViewerTooltipWrapper(tooltipText = stringResource(R.string.viewer_settings_btn)) {
-                            IconButton(
-                                onClick = { showViewerSettingsSheet = true },
-                                colors = topIconColors,
-                                modifier = Modifier.testTag("editor_settings_btn")
-                            ) {
-                                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.viewer_settings_btn))
+                                Icon(
+                                    imageVector = if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                    contentDescription = stringResource(R.string.tooltip_fullscreen)
+                                )
                             }
                         }
                         Box {
@@ -311,6 +303,28 @@ fun Editor3DScreen(
                                 onClientViewClick = onOpenClientView,
                                 isAssemblyActive = showAssemblyGuide,
                                 extraItems = {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.viewer_settings_btn),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.Settings,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showViewerSettingsSheet = true
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("editor_settings_btn")
+                                    )
                                     DropdownMenuItem(
                                         text = {
                                             Text(
@@ -512,14 +526,18 @@ fun Editor3DScreen(
 
                     val isCustomDesign = design.spec is ProductSpec.CustomSpec
                     val hasAnySelection = effectiveSelectedIds.isNotEmpty()
+                    var topTrayHeightDp by remember { mutableStateOf(106.dp) }
                     val dynamicViewCubeTopPadding by animateDpAsState(
-                        targetValue = 112.dp,
+                        targetValue = if (isFullScreen) (topTrayHeightDp + 6.dp).coerceAtLeast(6.dp) else 8.dp,
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = 0.85f,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                        ),
                         label = "editorViewCubeTopPad"
                     )
                     val readoutBottomOffset = when {
                         showToolModifierSheet && (isFullScreen || isExpanded) -> 310.dp
-                        hasAnySelection && !showToolModifierSheet -> 70.dp
-                        isFullScreen -> 24.dp
+                        isFullScreen && !showToolModifierSheet -> 70.dp
                         else -> 16.dp
                     }
 
@@ -628,6 +646,9 @@ fun Editor3DScreen(
                         onJointClick = { joint -> viewModel.openChoolSetupForJoint(joint) },
                         liveReadoutBottomOffset = readoutBottomOffset,
                         viewCubeTopPadding = dynamicViewCubeTopPadding,
+                        showViewCubeFull = isFullScreen,
+                        isolateMode = isolateMode,
+                        isolateScope = isolateScope,
                         focusPartTrigger = viewerSlice.focusPartTrigger,
                         resetCameraTrigger = viewerSlice.resetCameraTrigger,
                         cameraPresetTrigger = viewerSlice.cameraPresetTrigger,
@@ -664,6 +685,7 @@ fun Editor3DScreen(
                         },
                         modifier = viewportModifier
                     ) {
+                        if (isFullScreen) {
                         TopEmbeddedToolsTrayAndActions(
                             design = design,
                             activeUnit = designSlice.activeUnit,
@@ -681,6 +703,17 @@ fun Editor3DScreen(
                             showSettingsButton = true,
                             isModifierSheetOpen = showToolModifierSheet,
                             onToggleModifierSheet = { showToolModifierSheet = !showToolModifierSheet },
+                            onOpenJoinerySetup = {
+                                val count = if (selectionSlice.selectedPartIds.isNotEmpty()) selectionSlice.selectedPartIds.size
+                                else if (selectionSlice.selectedPartId != null) 1 else 0
+                                if (count > 2) showFullJointsWorkbench = true
+                                else showJoinerySetupPopup = true
+                            },
+                            isolateMode = isolateMode,
+                            isolateScope = isolateScope,
+                            onCycleIsolateMode = { isolateMode = isolateMode.next() },
+                            onSelectIsolateMode = { isolateMode = it },
+                            onSelectIsolateScope = { isolateScope = it },
                             onSelectOrbitTool = { viewModel.selectOrbitTool() },
                             onTogglePanMode = { viewModel.togglePanMode() },
                             onToggleMultiSelectMode = { viewModel.toggleMultiSelectMode() },
@@ -817,7 +850,8 @@ fun Editor3DScreen(
                                         )
                                     )
                                 }
-                            }
+                            },
+                            onTrayHeightChanged = { topTrayHeightDp = it }
                         )
 
                         if (selectionSlice.isTapeMeasureMode) {
@@ -842,12 +876,37 @@ fun Editor3DScreen(
                             )
                         }
 
-                        if (hasAnySelection && !showToolModifierSheet && !selectionSlice.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
+                        designSlice.blockedReason?.let { reason ->
+                            val lockedPart = if (reason is com.bilal.woodworks.domain.model.ResizeBlockedReason.PartIsLocked) {
+                                design.parts.firstOrNull { it.isLocked && (it.id in effectiveSelectedIds || it.name == reason.partName) }
+                                    ?: design.parts.firstOrNull { it.isLocked && it.name == reason.partName }
+                            } else null
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(top = dynamicViewCubeTopPadding, start = 12.dp, end = 80.dp)
+                            ) {
+                                BlockedReasonBanner(
+                                    reason = reason,
+                                    unitSystem = designSlice.activeUnit,
+                                    onDismiss = { viewModel.clearBlockedReason() },
+                                    onUnlock = lockedPart?.let { p ->
+                                        {
+                                            viewModel.toggleFreePartLock(p.id)
+                                            viewModel.clearBlockedReason()
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        if (isFullScreen && !showToolModifierSheet && !selectionSlice.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
                             SelectionModifierUpArrowPill(
                                 selectedCount = effectiveSelectedIds.size,
                                 partName = selectedPart?.name,
                                 onClick = { showToolModifierSheet = true }
                             )
+                        }
                         }
                     }
 
@@ -1369,6 +1428,60 @@ fun Editor3DScreen(
         )
     }
 
+    if (showJoinerySetupPopup && design != null) {
+        val effIds = if (selectionSlice.selectedPartIds.isNotEmpty()) selectionSlice.selectedPartIds
+        else setOfNotNull(selectionSlice.selectedPartId)
+        val popupSelectedPart = design.parts.firstOrNull { it.id == selectionSlice.selectedPartId }
+            ?: design.parts.firstOrNull { it.id in effIds }
+        if (popupSelectedPart != null) {
+            com.bilal.woodworks.ui.components.JoinerySetupPopupDialog(
+                design = design,
+                selectedPart = popupSelectedPart,
+                selectedPartIds = effIds,
+                activeUnit = designSlice.activeUnit,
+                joineryConnectMode = joinerySlice.joineryConnectMode,
+                defaultJointType = joinerySlice.defaultJointType,
+                contactToleranceMm = joinerySlice.jointContactToleranceMm.toDouble(),
+                isPeekActive = viewerSlice.explodedFactor > 0.05f,
+                onTogglePeek = { viewModel.toggleChoolPeek() },
+                onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
+                onSetPlainButt = { idA, idB -> viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT) },
+                onOpenSetupDialog = { cand ->
+                    showJoinerySetupPopup = false
+                    viewModel.openChoolAttachPromptForCandidate(cand)
+                },
+                onEditJoint = { joint ->
+                    showJoinerySetupPopup = false
+                    viewModel.openChoolSetupForJoint(joint)
+                },
+                onOpenFullWorkbench = {
+                    showJoinerySetupPopup = false
+                    showFullJointsWorkbench = true
+                },
+                onDismiss = { showJoinerySetupPopup = false }
+            )
+        }
+    }
+
+    if (showFullJointsWorkbench && design != null) {
+        val effIds = if (selectionSlice.selectedPartIds.isNotEmpty()) selectionSlice.selectedPartIds
+        else setOfNotNull(selectionSlice.selectedPartId)
+        com.bilal.woodworks.ui.components.JointsWorkbenchFullScreenDialog(
+            design = design,
+            selectedPartIds = effIds,
+            activeUnit = designSlice.activeUnit,
+            joineryConnectMode = joinerySlice.joineryConnectMode,
+            defaultJointType = joinerySlice.defaultJointType,
+            contactToleranceMm = joinerySlice.jointContactToleranceMm.toDouble(),
+            onEditJoint = { joint -> viewModel.openChoolSetupForJoint(joint) },
+            onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
+            onSetPlainButt = { idA, idB -> viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT) },
+            onFocusJoint3D = { joint -> viewModel.requestFocusJoint(joint) },
+            onConnectAllTouching = { viewModel.autoConnectAllTouchingChools() },
+            onDismiss = { showFullJointsWorkbench = false }
+        )
+    }
+
     joinerySlice.pendingChoolAttachPair?.let { candidate ->
         ChoolJoinAssignmentDialog(
             candidate = candidate,
@@ -1477,10 +1590,22 @@ private fun ColumnScope.EditorControlsPane(
     }
 
     designSlice.blockedReason?.let { reason ->
+        val effIds = if (selectionSlice.selectedPartIds.isNotEmpty()) selectionSlice.selectedPartIds
+        else setOfNotNull(selectionSlice.selectedPartId)
+        val lockedPart = if (reason is com.bilal.woodworks.domain.model.ResizeBlockedReason.PartIsLocked) {
+            design.parts.firstOrNull { it.isLocked && (it.id in effIds || it.name == reason.partName) }
+                ?: design.parts.firstOrNull { it.isLocked && it.name == reason.partName }
+        } else null
         BlockedReasonBanner(
             reason = reason,
             unitSystem = designSlice.activeUnit,
-            onDismiss = { viewModel.clearBlockedReason() }
+            onDismiss = { viewModel.clearBlockedReason() },
+            onUnlock = lockedPart?.let { p ->
+                {
+                    viewModel.toggleFreePartLock(p.id)
+                    viewModel.clearBlockedReason()
+                }
+            }
         )
     }
 

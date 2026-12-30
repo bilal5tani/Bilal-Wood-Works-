@@ -438,7 +438,10 @@ fun ProductTemplatesScreen(
     templateToDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { templateToDelete = null },
-            title = { Text(stringResource(R.string.templates_delete_title)) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(stringResource(R.string.templates_delete_title))
+            },
             text = { Text(stringResource(R.string.templates_delete_body, target.name)) },
             confirmButton = {
                 Button(

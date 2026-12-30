@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Color
 import com.bilal.woodworks.domain.calc.ChoolCutAxis
 import com.bilal.woodworks.domain.calc.FrameChoolJoint
+import com.bilal.woodworks.domain.calc.IsolateMode
 import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.calc.SpatialBvh
@@ -16,6 +17,7 @@ import com.bilal.woodworks.ui.components.Hardware3DNodeBuilder
 import com.bilal.woodworks.ui.components.HardwareNodeBinding
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.components.MaterialTextureGenerator
+import com.bilal.woodworks.ui.components.WoodPbrMaterialFactory
 import com.bilal.woodworks.ui.components.Shape3DMeshBuilder
 import com.google.android.filament.Engine
 import com.google.android.filament.MaterialInstance
@@ -160,48 +162,19 @@ internal fun rebuildViewportSceneNodes(
                 else -> 0.3f
             }
 
-            val matInstance = if (resolvedFinish != null && resolvedFinish.isWoodTexture &&
+            val isWoodTexPart = resolvedFinish != null && resolvedFinish.isWoodTexture &&
                 part.materialCategory != MaterialCategory.GLASS &&
                 part.materialCategory != MaterialCategory.MIRROR &&
                 part.materialCategory != MaterialCategory.HARDWARE
-            ) {
-                val verticalGrain = MaterialTextureGenerator.resolveVerticalGrain(part.grainDirection)
-                val texKey = "${resolvedFinish.id}_${verticalGrain}_0"
-                val finishTexture = cachedFinishTextures[texKey] ?: run {
-                    val bmp = MaterialTextureGenerator.generateBitmap(
-                        spec = resolvedFinish,
-                        sizePx = 256,
-                        verticalGrain = verticalGrain,
-                        tintColorArgb = null,
-                        tintFraction = 0f
-                    )
-                    val created = runCatching {
-                        ImageTexture.Builder()
-                            .bitmap(bmp, TextureType.COLOR)
-                            .build(engine)
-                    }.getOrNull()
-                    bmp.recycle()
-                    if (created != null) {
-                        cachedFinishTextures[texKey] = created
-                    }
-                    created
-                }
-                if (finishTexture != null) {
-                    materialLoader.createTextureInstance(
-                        finishTexture,
-                        true,
-                        metallic,
-                        roughness,
-                        reflectance
-                    )
-                } else {
-                    materialLoader.createColorInstance(
-                        color = renderColor,
-                        metallic = metallic,
-                        roughness = roughness,
-                        reflectance = reflectance
-                    )
-                }
+            val verticalGrain = MaterialTextureGenerator.resolveVerticalGrain(part.grainDirection)
+            val matInstance = if (isWoodTexPart && resolvedFinish != null) {
+                WoodPbrMaterialFactory.createOrGetWoodPbrMaterialInstance(
+                    engine = engine,
+                    materialLoader = materialLoader,
+                    spec = resolvedFinish,
+                    verticalGrain = verticalGrain,
+                    textureCache = cachedFinishTextures
+                )
             } else {
                 materialLoader.createColorInstance(
                     color = renderColor,
@@ -259,6 +232,21 @@ internal fun rebuildViewportSceneNodes(
                     GeometryNode(
                         engine = engine,
                         geometry = shapedGeom,
+                        materialInstance = matInstance
+                    )
+                } else if (isWoodTexPart && resolvedFinish != null) {
+                    val tileSizeM = WoodPbrMaterialFactory.resolveProfile(resolvedFinish).tileSizeM
+                    val woodGeom = WoodPbrMaterialFactory.buildWorldMappedWoodBoxGeometry(
+                        engine = engine,
+                        sizeW = bodyW,
+                        sizeH = bodyH,
+                        sizeD = bodyD,
+                        tileSizeM = tileSizeM,
+                        verticalGrain = verticalGrain
+                    )
+                    GeometryNode(
+                        engine = engine,
+                        geometry = woodGeom,
                         materialInstance = matInstance
                     )
                 } else {
@@ -705,6 +693,40 @@ internal fun applyViewportSelectionHighlight(
     }
 }
 
+internal fun ensureViewportGhostNodes(
+    engine: Engine,
+    partBindings: List<PartNodeBinding>,
+    childNodes: MutableList<Node>,
+    extraPartNodes: MutableList<Node>,
+    wireDefaultMat: MaterialInstance
+) {
+    val newGhosts = mutableListOf<Node>()
+    partBindings.forEach { binding ->
+        if (binding.ghostNode == null) {
+            val ghost = runCatching {
+                val geom = buildWireframeBoxGeometry(engine, binding.bodyW, binding.bodyH, binding.bodyD)
+                GeometryNode(
+                    engine = engine,
+                    geometry = geom,
+                    materialInstance = wireDefaultMat
+                ) {
+                    castShadows(false)
+                    receiveShadows(false)
+                }
+            }.getOrNull()
+            if (ghost != null) {
+                ghost.isVisible = false
+                binding.ghostNode = ghost
+                extraPartNodes.add(ghost)
+                newGhosts.add(ghost)
+            }
+        }
+    }
+    if (newGhosts.isNotEmpty()) {
+        runCatching { childNodes.addAll(newGhosts) }
+    }
+}
+
 internal fun syncViewportExplodedAndAssemblyTransforms(
     partBindings: List<PartNodeBinding>,
     choolBindings: List<ChoolNodeBinding>,
@@ -717,14 +739,22 @@ internal fun syncViewportExplodedAndAssemblyTransforms(
     assemblyHighlightPartIds: Set<String>,
     isWireframeMode: Boolean,
     centerY: Float,
-    partBvh: SpatialBvh?
+    partBvh: SpatialBvh?,
+    isolateMode: IsolateMode = IsolateMode.OFF,
+    isolatedPartIds: Set<String>? = null
 ) {
     val byId = partBindings.associateBy { it.part.id }
     val activeVisibility = assemblyVisiblePartIds
     val activeHighlight = assemblyHighlightPartIds
+    val isIsolating = isolateMode != IsolateMode.OFF && isolatedPartIds != null
+
     partBindings.forEach { binding ->
-        val partVisible = activeVisibility == null || binding.part.id in activeVisibility
-        val stepLift = if (partVisible && activeHighlight.isNotEmpty() && binding.part.id in activeHighlight) {
+        val assemblyVisible = activeVisibility == null || binding.part.id in activeVisibility
+        val isKept = !isIsolating || binding.part.id in isolatedPartIds!!
+        val showSolid = assemblyVisible && isKept
+        val showGhost = assemblyVisible && !isKept && isolateMode == IsolateMode.GHOST_OTHERS
+
+        val stepLift = if (showSolid && activeHighlight.isNotEmpty() && binding.part.id in activeHighlight) {
             explodedFactor.coerceAtLeast(0.14f)
         } else {
             explodedFactor
@@ -736,22 +766,31 @@ internal fun syncViewportExplodedAndAssemblyTransforms(
             explodedFactor = stepLift,
             leafBounds = leafBoundsState
         )
-        binding.node.isVisible = partVisible
-        binding.decalNodes.forEach { it.isVisible = partVisible }
-        binding.highlightNode?.isVisible = partVisible && (binding.isSelected || binding.part.id in activeHighlight)
+        binding.node.isVisible = showSolid
+        binding.decalNodes.forEach { it.isVisible = showSolid }
+        binding.highlightNode?.isVisible = showSolid && (binding.isSelected || binding.part.id in activeHighlight)
+        binding.ghostNode?.isVisible = showGhost
     }
     choolBindings.forEach { cb ->
         val parent = byId[cb.tenonPart.id]
-        val visible = activeVisibility == null || cb.tenonPart.id in activeVisibility
+        val assemblyVisible = activeVisibility == null || cb.tenonPart.id in activeVisibility
+        val isKept = !isIsolating ||
+            cb.tenonPart.id in isolatedPartIds!! ||
+            cb.joint.mortisePartId in isolatedPartIds
+        val visible = assemblyVisible && isKept
         applyChoolTransform(cb, parent)
         cb.node.isVisible = visible
         cb.shoulderNode?.isVisible = visible
         cb.outlineNode?.isVisible = visible
     }
-    val showPocket = isWireframeMode || explodedFactor > 0.015f || activeHighlight.isNotEmpty()
+    val showPocket = isWireframeMode || explodedFactor > 0.015f || activeHighlight.isNotEmpty() || isIsolating
     mortiseBindings.forEach { mb ->
         val parent = byId[mb.mortisePart.id]
-        val visible = activeVisibility == null || mb.mortisePart.id in activeVisibility
+        val assemblyVisible = activeVisibility == null || mb.mortisePart.id in activeVisibility
+        val isKept = !isIsolating ||
+            mb.mortisePart.id in isolatedPartIds!! ||
+            mb.joint.tenonPartId in isolatedPartIds
+        val visible = assemblyVisible && isKept
         applyMortiseTransform(
             binding = mb,
             parentBinding = parent,
@@ -762,7 +801,9 @@ internal fun syncViewportExplodedAndAssemblyTransforms(
     }
     hardwareBindings.forEach { hb ->
         val parent = byId[hb.attachment.partId]
-        val visible = activeVisibility == null || hb.attachment.partId in activeVisibility
+        val assemblyVisible = activeVisibility == null || hb.attachment.partId in activeVisibility
+        val isKept = !isIsolating || hb.attachment.partId in isolatedPartIds!!
+        val visible = assemblyVisible && isKept
         applyHardwareTransform(hb, parent)
         hb.node.isVisible = visible
     }

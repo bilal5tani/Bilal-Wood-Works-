@@ -311,7 +311,10 @@ fun CustomRgbColorPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.custom_color_dialog_title)) },
+        title = {
+            com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+            Text(stringResource(R.string.custom_color_dialog_title))
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),

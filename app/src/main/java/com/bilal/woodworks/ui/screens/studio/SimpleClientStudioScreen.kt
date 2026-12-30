@@ -49,16 +49,19 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RoundedCorner
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.ViewQuilt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -75,7 +78,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,12 +90,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
 import com.bilal.woodworks.R
+import com.bilal.woodworks.core.ui.WorkspaceOverflowMenu
+import com.bilal.woodworks.feature.workspace.WorkspaceMode
+import kotlinx.coroutines.delay
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.ar.ArUnits
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
@@ -135,16 +147,25 @@ fun SimpleClientStudioScreen(
     onBack: () -> Unit,
     onOpenFullEditor: () -> Unit,
     onOpenQuotation: () -> Unit,
-    onOpenArView: (() -> Unit)? = null
+    onOpenArView: (() -> Unit)? = null,
+    onOpenMaterialCost: (() -> Unit)? = null,
+    onOpenCuttingLayout: (() -> Unit)? = null,
+    activeWorkspaceMode: WorkspaceMode? = null,
+    onSwitchWorkspaceMode: ((WorkspaceMode) -> Unit)? = null
 ) {
     val design = uiState.design
     val glass = LocalGlassStyle.current
+    val context = LocalContext.current
+    val savedMsg = stringResource(R.string.simple_design_saved)
 
     var stageMode by remember { mutableStateOf(SimpleStageMode.VIEW_3D) }
     var activeTab by remember { mutableStateOf(SimpleToolTab.SIZE) }
     var doorsOpen by remember { mutableStateOf(false) }
     var isFullScreen by rememberSaveable { mutableStateOf(false) }
     var showEditTrays by rememberSaveable { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var justSaved by remember { mutableStateOf(false) }
+    var isLeaving by remember { mutableStateOf(false) }
     var selectedCompId by remember(design?.id) {
         mutableStateOf(
             when (val sp = design?.spec) {
@@ -155,12 +176,37 @@ fun SimpleClientStudioScreen(
         )
     }
 
+    LaunchedEffect(justSaved) {
+        if (justSaved) {
+            delay(1600)
+            justSaved = false
+        }
+    }
+
+    val handleSaveClick: () -> Unit = {
+        viewModel.saveDesignNow {
+            justSaved = true
+            Toast.makeText(context, savedMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val handleAutoSaveAndBack: () -> Unit = {
+        if (!isLeaving) {
+            isLeaving = true
+            viewModel.flushPendingSave {
+                onBack()
+            }
+        }
+    }
+
     FullscreenSystemBarsEffect(isFullScreen = isFullScreen)
 
-    BackHandler(enabled = showEditTrays || isFullScreen) {
+    BackHandler(enabled = true) {
         when {
+            showOverflowMenu -> showOverflowMenu = false
             showEditTrays -> showEditTrays = false
             isFullScreen -> isFullScreen = false
+            else -> handleAutoSaveAndBack()
         }
     }
 
@@ -174,146 +220,104 @@ fun SimpleClientStudioScreen(
         BlueprintMode.FRONT_ELEVATION
     }
 
+    val density = LocalDensity.current
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    var dockHeightPx by remember { mutableIntStateOf(0) }
+    val topBarHeightDp = with(density) { topBarHeightPx.toDp() }
+    val dockHeightDp = with(density) { dockHeightPx.toDp() }
+
     val viewCubeTopPadding by animateDpAsState(
-        targetValue = if (showEditTrays) 64.dp else 12.dp,
+        targetValue = (if (!isFullScreen) topBarHeightDp else 0.dp) + if (showEditTrays) 64.dp else 12.dp,
         label = "simpleStudioViewCubeTopPad"
     )
+    val animatedDockPad by animateDpAsState(
+        targetValue = if (showEditTrays) dockHeightDp else 0.dp,
+        label = "simpleStudioDockPad"
+    )
 
-    Column(
+    // Root Box keeps SceneView3DViewport at a constant full-screen size so toggling fullscreen,
+    // Edit trays, or 2D/3D never resizes or tears down the Filament SurfaceView buffer.
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .then(
-                if (isFullScreen) {
-                    Modifier.windowInsetsPadding(WindowInsets.displayCutout)
-                } else {
-                    Modifier.statusBarsPadding()
-                }
-            )
             .testTag("simple_client_studio_screen")
     ) {
-        // Compact Client-Friendly Top Bar (hidden during Fullscreen)
-        AnimatedVisibility(
-            visible = !isFullScreen,
-            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
-        ) {
-            Surface(
-                color = glass.barColor,
-                border = glass.borderStroke(0.75.dp, subtle = true)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("simple_studio_back_btn")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                    }
-                    Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                        Text(
-                            text = design?.title ?: stringResource(R.string.simple_studio_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val costStr = uiState.costBreakdown?.let {
-                            "${settings.currencySymbol} ${it.finalTotal.roundToInt()}"
-                        } ?: "${settings.currencySymbol} 0"
-                        Text(
-                            text = costStr,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    IconButton(onClick = { viewModel.undo() }, enabled = uiState.canUndo) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo))
-                    }
-                    IconButton(onClick = { viewModel.redo() }, enabled = uiState.canRedo) {
-                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo))
-                    }
-                    if (onOpenArView != null) {
-                        IconButton(onClick = onOpenArView, modifier = Modifier.testTag("simple_studio_ar_btn")) {
-                            Icon(Icons.Default.ViewInAr, contentDescription = stringResource(R.string.ar_view_in_ar))
-                        }
-                    }
-                    IconButton(
-                        onClick = { isFullScreen = true },
-                        modifier = Modifier.testTag("simple_studio_fullscreen_btn")
-                    ) {
-                        Icon(Icons.Default.Fullscreen, contentDescription = stringResource(R.string.tooltip_fullscreen))
-                    }
-                }
-            }
-        }
-
         if (uiState.isLoading || design == null) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ExpressiveLoadingIndicator(size = 52.dp, contained = true)
             }
-            return@Column
-        }
+        } else {
+            // Persistent full-screen 3D viewport — NEVER resized or removed when switching modes or trays
+            SceneView3DViewport(
+                design = design,
+                engine = engine,
+                rates = ratesMap,
+                selectedPartId = null,
+                selectedCompartmentId = if (showEditTrays) selectedCompId else null,
+                doorsOpen = doorsOpen,
+                explodedFactor = 0f,
+                showDimensions = showEditTrays && stageMode == SimpleStageMode.VIEW_3D,
+                showAllPartsDimensions = false,
+                cameraPreset = CameraPreset.ISOMETRIC,
+                unitSystem = uiState.activeUnit,
+                isFullScreen = true,
+                viewCubeTopPadding = viewCubeTopPadding,
+                onPartTapped = {},
+                modifier = Modifier.fillMaxSize()
+            )
 
-        // Stage Toggle Bar: 3D View | 2D Plan
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            if (stageMode == SimpleStageMode.VIEW_3D) {
-                SceneView3DViewport(
-                    design = design,
-                    engine = engine,
-                    rates = ratesMap,
-                    selectedPartId = null,
-                    selectedCompartmentId = if (showEditTrays) selectedCompId else null,
-                    doorsOpen = doorsOpen,
-                    explodedFactor = 0f,
-                    showDimensions = showEditTrays,
-                    showAllPartsDimensions = false,
-                    cameraPreset = CameraPreset.ISOMETRIC,
-                    unitSystem = uiState.activeUnit,
-                    isFullScreen = isFullScreen,
-                    viewCubeTopPadding = viewCubeTopPadding,
-                    onPartTapped = {},
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                InteractiveCompartmentCanvas(
-                    design = design,
-                    mode = blueprintMode,
-                    selectedCompartmentId = selectedCompId,
-                    selectedPartIdForShape = primaryTopPlankId,
-                    onSelectCompartment = { selectedCompId = it },
-                    onSplitBay = { leafId, axis -> viewModel.splitBayNode(leafId, axis) },
-                    onDeleteBay = { leafId -> viewModel.deleteBayNode(leafId) },
-                    onResizeBaySplitRatio = { splitNodeId, newRatio, minRatio, maxRatio ->
-                        viewModel.resizeBaySplitRatio(splitNodeId, newRatio, minRatio, maxRatio)
-                    },
-                    onResizeAlmariDivider = { compId, newW -> viewModel.resizeCompartmentWidth(compId, newW) },
-                    onResizeKitchenDivider = { unitId, newW -> viewModel.resizeKitchenUnitWidth(unitId, newW) },
-                    onResizeRackDivider = { idx, newW -> viewModel.resizeRackColumnWidth(idx, newW) },
-                    onShiftCustomDividerX = { partId, newX -> viewModel.shiftCustomDividerX(partId, newX) },
-                    onResizeOverall = { w, h, d, t -> viewModel.resizeOverall(w, h, d, t) },
-                    onUpdateTopShapeRadius = { shape, r ->
-                        viewModel.applySimpleTopShape(shape, r, primaryTopPlankId)
-                    },
-                    showOverlays = showEditTrays,
-                    modifier = Modifier.fillMaxSize()
-                )
+            // 2D Blueprint Editor overlaid above the persistent SurfaceView when PLAN_2D is selected
+            if (stageMode == SimpleStageMode.PLAN_2D) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFFFAF5EE))
+                        .padding(
+                            top = if (!isFullScreen) topBarHeightDp else 0.dp,
+                            bottom = animatedDockPad
+                        )
+                        .then(
+                            if (isFullScreen) Modifier.windowInsetsPadding(WindowInsets.displayCutout)
+                            else Modifier
+                        )
+                ) {
+                    InteractiveCompartmentCanvas(
+                        design = design,
+                        mode = blueprintMode,
+                        selectedCompartmentId = selectedCompId,
+                        selectedPartIdForShape = primaryTopPlankId,
+                        onSelectCompartment = { selectedCompId = it },
+                        onSplitBay = { leafId, axis -> viewModel.splitBayNode(leafId, axis) },
+                        onDeleteBay = { leafId -> viewModel.deleteBayNode(leafId) },
+                        onResizeBaySplitRatio = { splitNodeId, newRatio, minRatio, maxRatio ->
+                            viewModel.resizeBaySplitRatio(splitNodeId, newRatio, minRatio, maxRatio)
+                        },
+                        onResizeAlmariDivider = { compId, newW -> viewModel.resizeCompartmentWidth(compId, newW) },
+                        onResizeKitchenDivider = { unitId, newW -> viewModel.resizeKitchenUnitWidth(unitId, newW) },
+                        onResizeRackDivider = { idx, newW -> viewModel.resizeRackColumnWidth(idx, newW) },
+                        onShiftCustomDividerX = { partId, newX -> viewModel.shiftCustomDividerX(partId, newX) },
+                        onResizeOverall = { w, h, d, t -> viewModel.resizeOverall(w, h, d, t) },
+                        onUpdateTopShapeRadius = { shape, r ->
+                            viewModel.applySimpleTopShape(shape, r, primaryTopPlankId)
+                        },
+                        showOverlays = showEditTrays,
+                        unitSystem = uiState.activeUnit,
+                        guidesEnabled = uiState.viewerSmartGuidesEnabled,
+                        onToggleGuides = { enabled -> viewModel.setViewerSmartGuidesEnabled(enabled) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
 
             // Floating Exit Fullscreen control when top bar is hidden
-            androidx.compose.animation.AnimatedVisibility(
+            AnimatedVisibility(
                 visible = isFullScreen,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.displayCutout)
                     .padding(10.dp)
             ) {
                 Surface(
@@ -337,13 +341,19 @@ fun SimpleClientStudioScreen(
             }
 
             // Floating segmented switch (3D View / 2D Plan) — shown when Edit trays are open
-            androidx.compose.animation.AnimatedVisibility(
+            AnimatedVisibility(
                 visible = showEditTrays,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 10.dp)
+                    .padding(
+                        top = (if (!isFullScreen) topBarHeightDp else 0.dp) + 10.dp
+                    )
+                    .then(
+                        if (isFullScreen) Modifier.windowInsetsPadding(WindowInsets.displayCutout)
+                        else Modifier
+                    )
             ) {
                 SingleChoiceSegmentedButtonRow {
                     SegmentedButton(
@@ -376,7 +386,7 @@ fun SimpleClientStudioScreen(
             }
 
             // Quick Open Doors toggle chip when viewing 3D with Edit trays open
-            androidx.compose.animation.AnimatedVisibility(
+            AnimatedVisibility(
                 visible = showEditTrays && stageMode == SimpleStageMode.VIEW_3D && design.parts.any {
                     it.role == com.bilal.woodworks.domain.model.PartRole.DOOR ||
                         it.role == com.bilal.woodworks.domain.model.PartRole.DRAWER_FRONT
@@ -385,7 +395,7 @@ fun SimpleClientStudioScreen(
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(10.dp)
+                    .padding(end = 10.dp, bottom = animatedDockPad + 10.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -416,7 +426,7 @@ fun SimpleClientStudioScreen(
             }
 
             // Floating Edit button when trays are hidden so user sees only the model & gizmos
-            androidx.compose.animation.AnimatedVisibility(
+            AnimatedVisibility(
                 visible = !showEditTrays,
                 enter = slideInVertically { it / 2 } + fadeIn(),
                 exit = slideOutVertically { it / 2 } + fadeOut(),
@@ -450,11 +460,128 @@ fun SimpleClientStudioScreen(
             }
         }
 
-        // Bottom Client Quick-Edit Dock (hidden until Edit button is clicked)
+        // Compact Client-Friendly Top Bar overlaid at top (hidden during Fullscreen)
+        AnimatedVisibility(
+            visible = !isFullScreen,
+            enter = slideInVertically { -it } + fadeIn(),
+            exit = slideOutVertically { -it } + fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Surface(
+                color = glass.barColor,
+                border = glass.borderStroke(0.75.dp, subtle = true),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { topBarHeightPx = it.height }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    IconButton(onClick = handleAutoSaveAndBack, modifier = Modifier.testTag("simple_studio_back_btn")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    }
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                        Text(
+                            text = design?.title ?: stringResource(R.string.simple_studio_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val costStr = uiState.costBreakdown?.let {
+                            "${settings.currencySymbol} ${it.finalTotal.roundToInt()}"
+                        } ?: "${settings.currencySymbol} 0"
+                        Text(
+                            text = costStr,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(onClick = { viewModel.undo() }, enabled = uiState.canUndo) {
+                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo))
+                    }
+                    IconButton(onClick = { viewModel.redo() }, enabled = uiState.canRedo) {
+                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo))
+                    }
+                    IconButton(
+                        onClick = handleSaveClick,
+                        enabled = design != null && !uiState.isLoading,
+                        modifier = Modifier.testTag("simple_studio_save_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (justSaved) Icons.Default.Check else Icons.Default.Save,
+                            contentDescription = stringResource(R.string.action_save),
+                            tint = if (justSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Box {
+                        IconButton(
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier.testTag("simple_studio_more_menu_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.menu_more_actions)
+                            )
+                        }
+                        WorkspaceOverflowMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                            activeMode = activeWorkspaceMode ?: WorkspaceMode.SIMPLE_STUDIO,
+                            onSwitchMode = onSwitchWorkspaceMode ?: { target ->
+                                if (target == WorkspaceMode.PRO_3D) onOpenFullEditor()
+                            },
+                            isArSupported = onOpenArView != null,
+                            onCostClick = onOpenMaterialCost ?: {},
+                            onCuttingClick = onOpenCuttingLayout ?: {},
+                            onQuotePdfClick = onOpenQuotation,
+                            onArClick = onOpenArView,
+                            onSnapshotClick = null,
+                            onAssemblyClick = null,
+                            onClientViewClick = null,
+                            extraItems = {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.tooltip_fullscreen),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Fullscreen,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        isFullScreen = true
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("simple_studio_fullscreen_menu_item")
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Bottom Client Quick-Edit Dock overlaid above the fixed-size SurfaceView
+        if (!uiState.isLoading && design != null) {
         AnimatedVisibility(
             visible = showEditTrays,
             enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut()
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
         ) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -463,6 +590,7 @@ fun SimpleClientStudioScreen(
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .onSizeChanged { dockHeightPx = it.height }
                 .navigationBarsPadding()
         ) {
             Column(
@@ -787,6 +915,7 @@ fun SimpleClientStudioScreen(
                     }
                 }
             }
+        }
         }
         }
     }

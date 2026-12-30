@@ -440,7 +440,10 @@ fun HomeScreen(
             onDismissRequest = { pendingRenameDesign = null },
             shape = RoundedCornerShape(28.dp),
             containerColor = glass.dialogColor,
-            title = { Text(stringResource(R.string.rename_design_title)) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(stringResource(R.string.rename_design_title))
+            },
             text = {
                 OutlinedTextField(
                     value = newName,
@@ -480,7 +483,10 @@ fun HomeScreen(
             onDismissRequest = { pendingDeleteDesign = null },
             shape = RoundedCornerShape(28.dp),
             containerColor = glass.dialogColor,
-            title = { Text(stringResource(R.string.delete_design_title)) },
+            title = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                Text(stringResource(R.string.delete_design_title))
+            },
             text = { Text(stringResource(R.string.delete_design_message, target.name)) },
             confirmButton = {
                 Button(

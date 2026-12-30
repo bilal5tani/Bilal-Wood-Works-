@@ -18,8 +18,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -797,23 +801,70 @@ fun GlassLivePreviewBackdrop(
 }
 
 /**
+ * True while inside a live 3D viewer screen so 3D overlays and dialogs opened over
+ * Filament SurfaceView skip backdrop blur for zero lag and lower battery usage.
+ */
+val LocalIsIn3DViewer = compositionLocalOf { false }
+
+/**
+ * Tracks how many non-3D popup dialogs are currently visible so the root app container
+ * can smoothly blur the screen behind them without affecting 3D viewer screens.
+ */
+@Stable
+class DialogBlurController {
+    private var activeCount by mutableIntStateOf(0)
+    val isAnyDialogOpen: Boolean get() = activeCount > 0
+
+    fun acquire() {
+        activeCount++
+    }
+
+    fun release() {
+        if (activeCount > 0) activeCount--
+    }
+}
+
+val LocalDialogBlurController = compositionLocalOf<DialogBlurController?> { null }
+
+/**
+ * Registers an open popup dialog with [LocalDialogBlurController] and applies Android 12+
+ * window blur-behind when supported — skipped automatically inside 3D viewer screens.
+ */
+@Composable
+fun RegisterDialogBackdropBlur() {
+    val isIn3DViewer = LocalIsIn3DViewer.current
+    val controller = LocalDialogBlurController.current
+    DisposableEffect(isIn3DViewer, controller) {
+        if (!isIn3DViewer && controller != null) {
+            controller.acquire()
+            onDispose { controller.release() }
+        } else {
+            onDispose { }
+        }
+    }
+    if (!isIn3DViewer) {
+        ApplyGlassDialogWindowBlur()
+    }
+}
+
+/**
  * Applies real Android 12+ cross-window background blur behind Compose Dialogs and
- * modal overlays — including blurring live SceneView/Filament 3D viewports underneath
- * when the device enables window blur.
+ * modal overlays when the device enables window blur (skipped inside 3D viewer screens).
  */
 @Composable
 fun ApplyGlassDialogWindowBlur() {
     val style = LocalGlassStyle.current
+    val isIn3DViewer = LocalIsIn3DViewer.current
     val view = LocalView.current
     val density = LocalDensity.current
     val blurPx = with(density) {
-        if (style.enabled) style.blurRadiusDp.dp.roundToPx().coerceIn(0, 120) else 0
+        if (!isIn3DViewer && style.enabled) style.blurRadiusDp.dp.roundToPx().coerceIn(0, 120) else 0
     }
-    DisposableEffect(view, blurPx, style.enabled) {
+    DisposableEffect(view, blurPx, style.enabled, isIn3DViewer) {
         val window = (view.parent as? DialogWindowProvider)?.window
         if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
-                if (style.enabled && blurPx > 0) {
+                if (!isIn3DViewer && style.enabled && blurPx > 0) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                     val lp = window.attributes
                     lp.blurBehindRadius = blurPx

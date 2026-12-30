@@ -412,52 +412,23 @@ object FurnitureModelBuilder {
                 part.materialCategory != MaterialCategory.MIRROR &&
                 part.materialCategory != MaterialCategory.HARDWARE
 
+            val verticalGrain = MaterialTextureGenerator.resolveVerticalGrain(part.grainDirection)
             val matKey = if (useWoodTex && finish != null) {
-                "tex_${finish.id}_${MaterialTextureGenerator.resolveVerticalGrain(part.grainDirection)}"
+                "pbr_${finish.id}_$verticalGrain"
             } else {
                 "col_${appearance.baseHex}_${appearance.roughness}_${appearance.metallic}"
             }
 
             val matInstance = materialCache.getOrPut(matKey) {
                 val created = if (useWoodTex && finish != null) {
-                    val verticalGrain = MaterialTextureGenerator.resolveVerticalGrain(part.grainDirection)
-                    val texKey = "${finish.id}_$verticalGrain"
-                    val texture = textureCache[texKey] ?: run {
-                        val bmp = MaterialTextureGenerator.generateBitmap(
-                            spec = finish,
-                            sizePx = 256,
-                            verticalGrain = verticalGrain,
-                            tintColorArgb = null,
-                            tintFraction = 0f
-                        )
-                        val tex = runCatching {
-                            ImageTexture.Builder()
-                                .bitmap(bmp, TextureType.COLOR)
-                                .build(engine)
-                        }.getOrNull()
-                        bmp.recycle()
-                        if (tex != null) {
-                            textureCache[texKey] = tex
-                            createdTextures.add(tex)
-                        }
-                        tex
-                    }
-                    if (texture != null) {
-                        materialLoader.createTextureInstance(
-                            texture,
-                            true,
-                            appearance.metallic,
-                            appearance.roughness,
-                            appearance.reflectance
-                        )
-                    } else {
-                        materialLoader.createColorInstance(
-                            color = Color(appearance.baseHex),
-                            metallic = appearance.metallic,
-                            roughness = appearance.roughness,
-                            reflectance = appearance.reflectance
-                        )
-                    }
+                    WoodPbrMaterialFactory.createOrGetWoodPbrMaterialInstance(
+                        engine = engine,
+                        materialLoader = materialLoader,
+                        spec = finish,
+                        verticalGrain = verticalGrain,
+                        textureCache = textureCache,
+                        onNewTextureCreated = { createdTextures.add(it) }
+                    )
                 } else {
                     val baseColor = Color(appearance.baseHex)
                     val tinted = when (part.materialCategory) {
@@ -486,6 +457,21 @@ object FurnitureModelBuilder {
                 io.github.sceneview.node.GeometryNode(
                     engine = engine,
                     geometry = shapedGeom,
+                    materialInstance = matInstance
+                )
+            } else if (useWoodTex && finish != null) {
+                val tileSizeM = WoodPbrMaterialFactory.resolveProfile(finish).tileSizeM
+                val woodGeom = WoodPbrMaterialFactory.buildWorldMappedWoodBoxGeometry(
+                    engine = engine,
+                    sizeW = boxW,
+                    sizeH = boxH,
+                    sizeD = boxD,
+                    tileSizeM = tileSizeM,
+                    verticalGrain = verticalGrain
+                )
+                io.github.sceneview.node.GeometryNode(
+                    engine = engine,
+                    geometry = woodGeom,
                     materialInstance = matInstance
                 )
             } else {

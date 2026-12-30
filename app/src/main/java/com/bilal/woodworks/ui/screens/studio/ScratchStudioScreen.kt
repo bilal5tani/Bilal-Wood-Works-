@@ -109,6 +109,15 @@ fun ScratchStudioScreen(
     var activeTab by remember { mutableStateOf(StudioDockTab.CREATE) }
     var showWoodCreateSheet by remember { mutableStateOf(false) }
     var showToolModifierSheet by remember { mutableStateOf(false) }
+    var showJoinerySetupPopup by remember { mutableStateOf(false) }
+    var showFullJointsWorkbench by remember { mutableStateOf(false) }
+    var isolateMode by remember { mutableStateOf(com.bilal.woodworks.domain.calc.IsolateMode.OFF) }
+    var isolateScope by remember { mutableStateOf(com.bilal.woodworks.domain.calc.IsolateScope.SELECTED_AND_CONNECTED) }
+    LaunchedEffect(selectionSlice.selectedPartId, selectionSlice.selectedPartIds) {
+        if (selectionSlice.selectedPartId == null && selectionSlice.selectedPartIds.isEmpty()) {
+            isolateMode = com.bilal.woodworks.domain.calc.IsolateMode.OFF
+        }
+    }
     var autoAdjustNewParts by remember { mutableStateOf(true) }
     var showViewerSettingsSheet by remember { mutableStateOf(false) }
     var showLightingPanel by remember { mutableStateOf(false) }
@@ -230,32 +239,6 @@ fun ScratchStudioScreen(
                             maxLines = 1,
                             softWrap = false
                         )
-                    }
-                    ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_undo)) {
-                        IconButton(
-                            onClick = { viewModel.undo() },
-                            enabled = designSlice.canUndo,
-                            colors = topIconColors,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(48.dp)
-                                .testTag("studio_undo_btn")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.action_undo), modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    ViewerTooltipWrapper(tooltipText = stringResource(R.string.action_redo)) {
-                        IconButton(
-                            onClick = { viewModel.redo() },
-                            enabled = designSlice.canRedo,
-                            colors = topIconColors,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(48.dp)
-                                .testTag("studio_redo_btn")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = stringResource(R.string.action_redo), modifier = Modifier.size(20.dp))
-                        }
                     }
                     ViewerTooltipWrapper(tooltipText = stringResource(R.string.viewer_settings_btn)) {
                         IconButton(
@@ -394,8 +377,13 @@ fun ScratchStudioScreen(
                         .fillMaxWidth()
                 ) {
                     val isLandscape = maxWidth > maxHeight && maxWidth >= 520.dp
+                    var topTrayHeightDp by remember { mutableStateOf(if (isLandscape) 50.dp else 106.dp) }
                     val dynamicViewCubeTopPadding by animateDpAsState(
-                        targetValue = if (isLandscape) 56.dp else 112.dp,
+                        targetValue = (topTrayHeightDp + 6.dp).coerceAtLeast(6.dp),
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = 0.85f,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                        ),
                         label = "studioViewCubeTopPad"
                     )
                     val assemblySteps = remember(design) {
@@ -501,6 +489,8 @@ fun ScratchStudioScreen(
                         onJointClick = { joint -> viewModel.openChoolSetupForJoint(joint) },
                         liveReadoutBottomOffset = effectiveReadoutBottomOffset,
                         viewCubeTopPadding = dynamicViewCubeTopPadding,
+                        isolateMode = isolateMode,
+                        isolateScope = isolateScope,
                         focusPartTrigger = viewerSlice.focusPartTrigger,
                         resetCameraTrigger = viewerSlice.resetCameraTrigger,
                         cameraPresetTrigger = viewerSlice.cameraPresetTrigger,
@@ -560,6 +550,17 @@ fun ScratchStudioScreen(
                                 showToolModifierSheet = next
                                 if (next) showWoodCreateSheet = false
                             },
+                            onOpenJoinerySetup = {
+                                val count = if (selectionSlice.selectedPartIds.isNotEmpty()) selectionSlice.selectedPartIds.size
+                                else if (selectionSlice.selectedPartId != null) 1 else 0
+                                if (count > 2) showFullJointsWorkbench = true
+                                else showJoinerySetupPopup = true
+                            },
+                            isolateMode = isolateMode,
+                            isolateScope = isolateScope,
+                            onCycleIsolateMode = { isolateMode = isolateMode.next() },
+                            onSelectIsolateMode = { isolateMode = it },
+                            onSelectIsolateScope = { isolateScope = it },
                             onSelectOrbitTool = { viewModel.selectOrbitTool() },
                             onTogglePanMode = { viewModel.togglePanMode() },
                             onToggleMultiSelectMode = { viewModel.toggleMultiSelectMode() },
@@ -722,7 +723,8 @@ fun ScratchStudioScreen(
                                         )
                                     )
                                 }
-                            }
+                            },
+                            onTrayHeightChanged = { topTrayHeightDp = it }
                         )
 
                         if (design.parts.isEmpty() && !showWoodCreateSheet && !showToolModifierSheet && !showWoodTexturePanel && !showLightingPanel && !showAiAssistPanel && !selectionSlice.isTapeMeasureMode) {
@@ -1397,6 +1399,60 @@ fun ScratchStudioScreen(
             onSetGlassShadowEnabled = { viewModel.setGlassShadowEnabled(it) },
             onAutoConnectTouchingChools = { viewModel.autoConnectAllTouchingChools() },
             onSetSimpleCarpenterMode = { viewModel.setSimpleCarpenterMode(it) }
+        )
+    }
+
+    if (showJoinerySetupPopup && design != null) {
+        val effIds = if (selectionSlice.selectedPartIds.isNotEmpty()) selectionSlice.selectedPartIds
+        else setOfNotNull(selectionSlice.selectedPartId)
+        val popupSelectedPart = design.parts.firstOrNull { it.id == selectionSlice.selectedPartId }
+            ?: design.parts.firstOrNull { it.id in effIds }
+        if (popupSelectedPart != null) {
+            com.bilal.woodworks.ui.components.JoinerySetupPopupDialog(
+                design = design,
+                selectedPart = popupSelectedPart,
+                selectedPartIds = effIds,
+                activeUnit = designSlice.activeUnit,
+                joineryConnectMode = joinerySlice.joineryConnectMode,
+                defaultJointType = joinerySlice.defaultJointType,
+                contactToleranceMm = joinerySlice.jointContactToleranceMm.toDouble(),
+                isPeekActive = viewerSlice.explodedFactor > 0.05f,
+                onTogglePeek = { viewModel.toggleChoolPeek() },
+                onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
+                onSetPlainButt = { idA, idB -> viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT) },
+                onOpenSetupDialog = { cand ->
+                    showJoinerySetupPopup = false
+                    viewModel.openChoolAttachPromptForCandidate(cand)
+                },
+                onEditJoint = { joint ->
+                    showJoinerySetupPopup = false
+                    viewModel.openChoolSetupForJoint(joint)
+                },
+                onOpenFullWorkbench = {
+                    showJoinerySetupPopup = false
+                    showFullJointsWorkbench = true
+                },
+                onDismiss = { showJoinerySetupPopup = false }
+            )
+        }
+    }
+
+    if (showFullJointsWorkbench && design != null) {
+        val effIds = if (selectionSlice.selectedPartIds.isNotEmpty()) selectionSlice.selectedPartIds
+        else setOfNotNull(selectionSlice.selectedPartId)
+        com.bilal.woodworks.ui.components.JointsWorkbenchFullScreenDialog(
+            design = design,
+            selectedPartIds = effIds,
+            activeUnit = designSlice.activeUnit,
+            joineryConnectMode = joinerySlice.joineryConnectMode,
+            defaultJointType = joinerySlice.defaultJointType,
+            contactToleranceMm = joinerySlice.jointContactToleranceMm.toDouble(),
+            onEditJoint = { joint -> viewModel.openChoolSetupForJoint(joint) },
+            onSwapJoint = { tId, mId -> viewModel.swapChoolJoint(tId, mId) },
+            onSetPlainButt = { idA, idB -> viewModel.assignChoolJoint(idA, idB, ChoolJointOverrideMode.PLAIN_BUTT) },
+            onFocusJoint3D = { joint -> viewModel.requestFocusJoint(joint) },
+            onConnectAllTouching = { viewModel.autoConnectAllTouchingChools() },
+            onDismiss = { showFullJointsWorkbench = false }
         )
     }
 

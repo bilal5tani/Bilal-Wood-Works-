@@ -588,6 +588,7 @@
     <string name="chool_option_tenon_on_to_hole_in">%1$s → Pocket in %2$s</string>
     <string name="chool_option_plain_butt">Plain Butt Joint (No Joint Cut)</string>
     <string name="chool_inspector_section_title">Smart Joinery Setup</string>
+    <string name="setup_joints_pill">Setup Joints</string>
     <string name="chool_swap_btn">Swap ↔</string>
     <string name="chool_setup_btn">Setup</string>
     <string name="chool_peek_open_btn">Peek Joint</string>
@@ -598,6 +599,29 @@
     <string name="chool_no_touching_hint">Move or attach this wood piece against another piece to cut a joint</string>
     <string name="chool_pair_multi_title">Selected Pair Joinery</string>
     <string name="chool_pair_not_touching">Move %1$s and %2$s together to cut a joint between them</string>
+    <string name="joinery_blueprint_view_front">Front</string>
+    <string name="joinery_blueprint_view_top">Top</string>
+    <string name="joinery_blueprint_view_side">Side</string>
+    <string name="joinery_open_full_editor">Open Full Joint Editor</string>
+    <string name="joinery_open_full_editor_hint">%1$d parts connected — open full editor for full control</string>
+    <string name="joinery_workbench_title">Joints Workbench</string>
+    <string name="joinery_workbench_subtitle">%1$d parts • %2$d joints</string>
+    <string name="joinery_blueprint_legend_part">Selected</string>
+    <string name="joinery_blueprint_legend_neighbor">Connected</string>
+    <string name="joinery_blueprint_legend_joint">Chool / Joint</string>
+    <string name="joinery_blueprint_reset_zoom">Reset</string>
+    <string name="joinery_blueprint_tap_hint">Tap a joint marker (J1, J2…) to edit</string>
+    <string name="joinery_blueprint_no_joints">No joints detected on selected items</string>
+    <string name="joinery_focus_3d_btn">3D</string>
+    <string name="joinery_filter_all">All</string>
+    <string name="joinery_connect_all_short">Connect All</string>
+    <string name="joinery_dims_summary">Depth %1$s • Size %2$s × %3$s</string>
+    <string name="tool_isolate">Isolate</string>
+    <string name="isolate_mode_ghost">Ghost</string>
+    <string name="isolate_mode_hide">Hide</string>
+    <string name="isolate_scope_selected">Selected Only</string>
+    <string name="isolate_scope_connected">+ Connected</string>
+    <string name="isolate_exit">Exit</string>
 
     <!-- ViewCube Camera HUD -->
     <string name="viewcube_face_top">TOP</string>
@@ -1253,6 +1277,8 @@
     <string name="simple_split_vertical">│ Split</string>
     <string name="simple_split_horizontal">─ Split</string>
     <string name="simple_2d_hint_bsp">Tap + to split · × to delete · Drag edge handles to resize</string>
+    <string name="simple_2d_guides_label">Guides</string>
+    <string name="simple_2d_guides_desc">Toggle magnetic guide lines</string>
 
     <!-- More Tab (Phase 1) -->
     <string name="nav_more">More</string>
@@ -1301,6 +1327,8 @@
     <string name="workspace_mode_pro_3d">Pro 3D</string>
     <string name="workspace_mode_blank_canvas">Free Studio</string>
     <string name="workspace_mode_layout">Layout</string>
+    <string name="workspace_mode_simple_studio">Simple Studio</string>
+    <string name="simple_design_saved">Design saved</string>
 
     <!-- Overflow Menu & Collapsible Tool Trays -->
     <string name="workspace_menu_modes_label">Workspace Mode</string>
@@ -1309,4 +1337,40 @@
     <string name="tray_hide_main_tools">Hide tools</string>
     <string name="tray_show_sub_tools">Sub tools</string>
     <string name="tray_hide_sub_tools">Hide sub tools</string>
+    <!-- Client Render Studio (Offline Studio + AI Room Render) -->
+    <string name="render_studio_title">Client Render Studio</string>
+    <string name="render_studio_subtitle">Create clean studio or realistic room renders to share</string>
+    <string name="render_tab_studio">Studio (Offline)</string>
+    <string name="render_tab_ai_room">AI Room</string>
+    <string name="render_badge_studio_offline">GPU Studio • Offline</string>
+    <string name="render_badge_ai">AI Photorealistic Room</string>
+    <string name="render_badge_reference">3D Draft • Tap Generate below</string>
+    <string name="render_view_original">Compare 3D</string>
+    <string name="render_view_ai">View AI</string>
+    <string name="render_backdrop_section">Offline GPU Studio Grade</string>
+    <string name="render_backdrop_original">Original</string>
+    <string name="render_backdrop_pure_studio">Pure Studio</string>
+    <string name="render_backdrop_warm_gallery">Warm Gallery</string>
+    <string name="render_backdrop_dark_showroom">Dark Showroom</string>
+    <string name="render_enhance_lighting">Enhance Lighting</string>
+    <string name="render_sharpen_clarity">HD Clarity</string>
+    <string name="render_offline_gpu_hint">Rendered on device GPU with textured studio stage, soft shadows &amp; ACES tone grading (no internet needed).</string>
+    <string name="render_room_section">Interior Scene</string>
+    <string name="render_room_bedroom">Bedroom</string>
+    <string name="render_room_living">Living Room</string>
+    <string name="render_room_kitchen">Kitchen</string>
+    <string name="render_room_office">Office</string>
+    <string name="render_room_showroom">Showroom</string>
+    <string name="render_custom_note_label">Custom styling note (optional)</string>
+    <string name="render_custom_note_hint">e.g. marble floor, warm beige wall, soft lamp</string>
+    <string name="render_generate_ai">Generate Realistic Render</string>
+    <string name="render_regenerate_ai">Regenerate Render</string>
+    <string name="render_ai_generating">Rendering room scene… %1$ds</string>
+    <string name="render_ai_eta_hint">Usually takes 20–50 seconds</string>
+    <string name="render_ai_failed_generic">Unable to generate AI render. Please try again.</string>
+    <string name="render_card_options_section">Client Card Options</string>
+    <string name="render_card_frame_toggle">Card Frame</string>
+    <string name="render_action_save">Save</string>
+    <string name="render_action_share_client">Share with Client</string>
+    <string name="action_retry">Retry</string>
 </resources>

@@ -755,12 +755,32 @@ class EditorViewModel(
                 is ProductSpec.KitchenCabinetSpec -> s.units.firstOrNull()?.id
                 else -> null
             }
-            _state.update {
-                it.copy(
+            _state.update { cur ->
+                val isDifferentDesign = cur.designEntity?.id != loaded.entity.id
+                val hasActiveEditTool = cur.isTransformGizmoMode || cur.isMovePartMode ||
+                    cur.isRotatePartMode || cur.isScalePartMode || cur.isEdgeEditMode
+                val validIds = if (isDifferentDesign) {
+                    emptySet()
+                } else {
+                    effectiveSelectedIds(cur).filter { id ->
+                        loaded.design.parts.any { it.id == id }
+                    }.toSet()
+                }
+                val fallbackPartId = if (hasActiveEditTool) loaded.design.parts.firstOrNull()?.id else null
+                val nextSelectedIds = if (validIds.isNotEmpty()) validIds else setOfNotNull(fallbackPartId)
+                val nextSelectedPartId = when {
+                    !isDifferentDesign && cur.selectedPartId != null &&
+                        loaded.design.parts.any { it.id == cur.selectedPartId } -> cur.selectedPartId
+                    else -> nextSelectedIds.firstOrNull()
+                }
+                cur.copy(
                     isLoading = false,
                     designEntity = loaded.entity,
                     design = loaded.design,
+                    selectedPartId = nextSelectedPartId,
+                    selectedPartIds = nextSelectedIds,
                     selectedCompartmentId = firstCompId,
+                    blockedReason = null,
                     linkedOrder = loaded.order,
                     linkedClient = loaded.client,
                     advancePaid = loaded.advance,
@@ -789,6 +809,58 @@ class EditorViewModel(
             val modelToSave = pendingSaveModel ?: return@launch
             pendingSaveModel = null
             persistDesignSerialized(modelToSave)
+        }
+    }
+
+    /**
+     * Immediately persists the current design (refreshing updatedAt so it appears at the top of
+     * Home Screen Recent Designs). Skips creating a duplicate revision if a quoted design has no
+     * pending unsaved edits.
+     */
+    fun saveDesignNow(onSaved: (() -> Unit)? = null) {
+        val currentEntity = _state.value.designEntity
+        val pending = pendingSaveModel
+        val modelToSave = when {
+            pending != null -> pending
+            currentEntity == null -> _state.value.design
+            !currentEntity.hasSavedQuotation -> _state.value.design
+            else -> null
+        }
+        if (modelToSave == null) {
+            onSaved?.invoke()
+            return
+        }
+        pendingSaveModel = null
+        pendingSaveJob?.cancel()
+        pendingSaveJob = null
+        viewModelScope.launch {
+            persistDesignSerialized(modelToSave)
+            onSaved?.invoke()
+        }
+    }
+
+    /**
+     * Auto-saves any pending debounced changes (or an unsaved new design) immediately before
+     * leaving the editor, without creating a duplicate revision on an unmodified quoted design.
+     */
+    fun flushPendingSave(onDone: (() -> Unit)? = null) {
+        val pending = pendingSaveModel
+        val currentEntity = _state.value.designEntity
+        val modelToSave = when {
+            pending != null -> pending
+            currentEntity == null -> _state.value.design
+            else -> null
+        }
+        if (modelToSave == null) {
+            onDone?.invoke()
+            return
+        }
+        pendingSaveModel = null
+        pendingSaveJob?.cancel()
+        pendingSaveJob = null
+        viewModelScope.launch {
+            persistDesignSerialized(modelToSave)
+            onDone?.invoke()
         }
     }
 
@@ -1835,9 +1907,14 @@ class EditorViewModel(
         }
     }
 
+    private fun ensureCustomDesign(design: DesignModel): DesignModel =
+        if (design.spec is ProductSpec.CustomSpec) design
+        else FreeDesignEngine.convertToFreeDesign(design, shopRules.value)
+
     fun autoAdjustFreePart(partId: String) {
         val current = _state.value.design ?: return
-        handleOutcome(FreeDesignEngine.autoAdjustPartToProduct(current, partId, shopRules.value))
+        val targetDesign = ensureCustomDesign(current)
+        handleOutcome(FreeDesignEngine.autoAdjustPartToProduct(targetDesign, partId, shopRules.value))
     }
 
     fun moveFreePartTo(partId: String, xMm: Double, yMm: Double, zMm: Double) {
@@ -1866,9 +1943,10 @@ class EditorViewModel(
         isSlidingDoor: Boolean? = null
     ) {
         val current = _state.value.design ?: return
+        val targetDesign = ensureCustomDesign(current)
         handleOutcome(
             FreeDesignEngine.updatePartGeometry(
-                design = current,
+                design = targetDesign,
                 partId = partId,
                 name = name,
                 lengthMm = lengthMm,
@@ -1888,7 +1966,8 @@ class EditorViewModel(
 
     fun nudgeFreePart(partId: String, dxMm: Double = 0.0, dyMm: Double = 0.0, dzMm: Double = 0.0) {
         val current = _state.value.design ?: return
-        val outcome = FreeDesignEngine.nudgePartPosition(current, partId, dxMm, dyMm, dzMm, shopRules.value)
+        val targetDesign = ensureCustomDesign(current)
+        val outcome = FreeDesignEngine.nudgePartPosition(targetDesign, partId, dxMm, dyMm, dzMm, shopRules.value)
         handleOutcome(outcome)
         if (outcome is ResizeOutcome.Success) {
             maybePromptAttachChool(outcome.updatedDesign, partId)
@@ -1897,7 +1976,8 @@ class EditorViewModel(
 
     fun snapFreePart(partId: String, target: SnapTarget) {
         val current = _state.value.design ?: return
-        val outcome = FreeDesignEngine.snapPart(current, partId, target, shopRules.value)
+        val targetDesign = ensureCustomDesign(current)
+        val outcome = FreeDesignEngine.snapPart(targetDesign, partId, target, shopRules.value)
         handleOutcome(outcome)
         if (outcome is ResizeOutcome.Success && target != SnapTarget.FLOOR) {
             maybePromptAttachChool(outcome.updatedDesign, partId)
@@ -2028,7 +2108,8 @@ class EditorViewModel(
 
     fun mirrorFreePartX(partId: String) {
         val current = _state.value.design ?: return
-        val (outcome, newId) = FreeDesignEngine.mirrorPartX(current, partId, shopRules.value)
+        val targetDesign = ensureCustomDesign(current)
+        val (outcome, newId) = FreeDesignEngine.mirrorPartX(targetDesign, partId, shopRules.value)
         handleOutcome(outcome)
         if (outcome is ResizeOutcome.Success && newId != null) {
             _state.update { it.copy(selectedPartId = newId) }
@@ -2037,7 +2118,8 @@ class EditorViewModel(
 
     fun removeFreePart(partId: String) {
         val current = _state.value.design ?: return
-        val outcome = FreeDesignEngine.removePart(current, partId, shopRules.value)
+        val targetDesign = ensureCustomDesign(current)
+        val outcome = FreeDesignEngine.removePart(targetDesign, partId, shopRules.value)
         handleOutcome(outcome)
         if (outcome is ResizeOutcome.Success) {
             _state.update { st ->
@@ -2050,7 +2132,8 @@ class EditorViewModel(
 
     fun toggleFreePartLock(partId: String) {
         val current = _state.value.design ?: return
-        applyMutation(FreeDesignEngine.togglePartLock(current, partId))
+        val targetDesign = ensureCustomDesign(current)
+        applyMutation(FreeDesignEngine.togglePartLock(targetDesign, partId))
     }
 
     fun updateFreeSnapConfig(snapEnabled: Boolean? = null, snapGridMm: Double? = null) {
@@ -3065,8 +3148,8 @@ class EditorViewModel(
     fun toggleEdgeEditMode() {
         val enabling = !_state.value.isEdgeEditMode
         val current = _state.value.design
-        val activeCount = effectiveSelectedIds(_state.value).size
-        if (enabling && current != null && current.spec !is ProductSpec.CustomSpec && activeCount > 0) {
+        val willHaveSelection = effectiveSelectedIds(_state.value).isNotEmpty() || current?.parts?.isNotEmpty() == true
+        if (enabling && current != null && current.spec !is ProductSpec.CustomSpec && willHaveSelection) {
             val converted = FreeDesignEngine.convertToFreeDesign(current, shopRules.value)
             applyMutation(converted)
         }
@@ -3189,10 +3272,11 @@ class EditorViewModel(
         newCenterZMm: Double
     ) {
         val current = _state.value.design ?: return
-        if (current.spec is ProductSpec.CustomSpec && partId != null) {
+        if (partId != null) {
+            val targetDesign = ensureCustomDesign(current)
             handleOutcome(
                 FreeDesignEngine.resizePartByBoundingBox(
-                    design = current,
+                    design = targetDesign,
                     partId = partId,
                     newBoxWidthX = newBoxWidthXMm,
                     newBoxHeightY = newBoxHeightYMm,

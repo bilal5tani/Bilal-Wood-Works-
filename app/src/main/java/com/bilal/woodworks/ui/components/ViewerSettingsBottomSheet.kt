@@ -201,7 +201,7 @@ fun ViewerSettingsBottomSheet(
             decorFitsSystemWindows = false
         )
     ) {
-        ApplyGlassDialogWindowBlur()
+        com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
         ViewerSettingsScreen(
             uiStateFlow = stateFlow,
             onBack = onDismiss,

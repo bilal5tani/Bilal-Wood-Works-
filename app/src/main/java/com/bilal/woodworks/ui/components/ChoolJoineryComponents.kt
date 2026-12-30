@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Visibility
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.bilal.woodworks.R
+import com.bilal.woodworks.domain.calc.FrameChoolJoint
 import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.calc.TouchJoinCandidate
 import com.bilal.woodworks.domain.model.ChoolJointOverrideMode
@@ -247,6 +249,7 @@ fun ChoolJoinAssignmentDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1390,3 +1393,174 @@ fun MultiSelectPairJoineryCard(
         }
     }
 }
+
+@Composable
+fun JoinerySetupPopupDialog(
+    design: DesignModel,
+    selectedPart: WoodPart,
+    selectedPartIds: Set<String> = setOf(selectedPart.id),
+    activeUnit: UnitSystem = UnitSystem.MM,
+    joineryConnectMode: JoineryConnectMode,
+    defaultJointType: JointType? = null,
+    contactToleranceMm: Double = FrameJoineryEngine.DEFAULT_CONTACT_TOLERANCE_MM,
+    isPeekActive: Boolean,
+    onTogglePeek: () -> Unit,
+    onSwapJoint: (tenonPartId: String, mortisePartId: String) -> Unit,
+    onSetPlainButt: (partIdA: String, partIdB: String) -> Unit,
+    onOpenSetupDialog: (TouchJoinCandidate) -> Unit,
+    onEditJoint: (FrameChoolJoint) -> Unit = {},
+    onOpenFullWorkbench: () -> Unit = {},
+    onDismiss: () -> Unit
+) {
+    val isCustomSpec = design.spec is ProductSpec.CustomSpec
+    val effectiveSelectedIds = remember(selectedPartIds, selectedPart.id) {
+        if (selectedPartIds.isNotEmpty()) selectedPartIds else setOf(selectedPart.id)
+    }
+    val relevantJoints = remember(
+        design.parts,
+        design.choolJointAssignments,
+        isCustomSpec,
+        effectiveSelectedIds,
+        joineryConnectMode,
+        defaultJointType,
+        contactToleranceMm
+    ) {
+        FrameJoineryEngine.extractFrameJoints(design, joineryConnectMode, defaultJointType, contactToleranceMm)
+            .filter { it.tenonPartId in effectiveSelectedIds || it.mortisePartId in effectiveSelectedIds }
+    }
+    val visiblePartIds = remember(effectiveSelectedIds, relevantJoints) {
+        buildSet {
+            addAll(effectiveSelectedIds)
+            relevantJoints.forEach {
+                add(it.tenonPartId)
+                add(it.mortisePartId)
+            }
+        }
+    }
+    val visibleParts = remember(design.parts, visiblePartIds) {
+        design.parts.filter { it.id in visiblePartIds }
+    }
+
+    com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .widthIn(max = 500.dp)
+                .testTag("joinery_setup_popup_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.chool_inspector_section_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (effectiveSelectedIds.size > 1) {
+                                stringResource(R.string.multi_selected_count, effectiveSelectedIds.size)
+                            } else {
+                                selectedPart.name
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenFullWorkbench,
+                            modifier = Modifier.testTag("joinery_setup_expand_workbench_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.OpenInFull,
+                                contentDescription = stringResource(R.string.joinery_open_full_editor),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.testTag("joinery_setup_popup_close_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.action_close)
+                            )
+                        }
+                    }
+                }
+
+                // Interactive 2D Blueprint of selected item(s) + connected neighbors + joint dimensions
+                JoineryBlueprint2D(
+                    parts = visibleParts,
+                    selectedPartIds = effectiveSelectedIds,
+                    joints = relevantJoints,
+                    activeUnit = activeUnit,
+                    onJointTap = onEditJoint,
+                    enableZoomPan = false,
+                    canvasHeight = 185.dp
+                )
+
+                // Prominent jump to Full-Screen Joints Workbench when more than 2 parts are involved
+                if (visibleParts.size > 2) {
+                    FilledTonalButton(
+                        onClick = onOpenFullWorkbench,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("joinery_open_full_editor_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.OpenInFull,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.joinery_open_full_editor),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.joinery_open_full_editor_hint, visibleParts.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                SelectedPartChoolJoineryCard(
+                    design = design,
+                    selectedPart = selectedPart,
+                    joineryConnectMode = joineryConnectMode,
+                    defaultJointType = defaultJointType,
+                    contactToleranceMm = contactToleranceMm,
+                    isPeekActive = isPeekActive,
+                    onTogglePeek = onTogglePeek,
+                    onSwapJoint = onSwapJoint,
+                    onSetPlainButt = onSetPlainButt,
+                    onOpenSetupDialog = onOpenSetupDialog
+                )
+            }
+        }
+    }
+}
+

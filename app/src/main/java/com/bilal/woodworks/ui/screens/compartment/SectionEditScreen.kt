@@ -193,7 +193,10 @@ fun SectionEditScreen(
                     AlertDialog(
                         onDismissRequest = { showConvertConfirm = false },
                         containerColor = glass.dialogColor,
-                        title = { Text(stringResource(R.string.convert_to_free_design)) },
+                        title = {
+                            com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
+                            Text(stringResource(R.string.convert_to_free_design))
+                        },
                         text = { Text(stringResource(R.string.convert_free_design_msg)) },
                         confirmButton = {
                             Button(onClick = {

@@ -808,6 +808,7 @@ fun QuotesTabContent(
             onDismissRequest = { showDatePickerDialog = false },
             shape = RoundedCornerShape(28.dp),
             confirmButton = {
+                com.bilal.woodworks.ui.theme.RegisterDialogBackdropBlur()
                 TextButton(
                     onClick = {
                         val s = dateRangeState.selectedStartDateMillis

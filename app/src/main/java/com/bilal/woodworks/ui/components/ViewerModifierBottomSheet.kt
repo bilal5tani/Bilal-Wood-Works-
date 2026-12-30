@@ -192,6 +192,7 @@ fun ViewerModifierBottomSheet(
         selectionState.isMovePartMode -> Icons.Default.ControlCamera to stringResource(R.string.tool_move)
         selectionState.isEdgeEditMode -> Icons.Default.OpenInFull to stringResource(R.string.tool_resizer)
         selectionState.isRotatePartMode -> Icons.Default.RotateRight to stringResource(R.string.tool_rotate)
+        selectionState.isScalePartMode -> Icons.Default.AspectRatio to stringResource(R.string.tool_scale)
         selectionState.isMultiSelectMode -> Icons.Default.SelectAll to stringResource(R.string.tool_multi_select)
         selectionState.isPanMode -> Icons.Default.PanTool to stringResource(R.string.tool_pan)
         else -> Icons.Default.Cached to stringResource(R.string.tool_orbit_cam)
@@ -308,7 +309,7 @@ fun ViewerModifierBottomSheet(
                         onSnapPart = onSnapPart,
                         onAutoAdjustPart = onAutoAdjustPart
                     )
-                    selectionState.isEdgeEditMode -> ScaleModifierContent(
+                    selectionState.isEdgeEditMode || selectionState.isScalePartMode -> ScaleModifierContent(
                         design = design,
                         selectedPart = selectedPart,
                         effectiveSelectedIds = effectiveSelectedIds,
@@ -318,7 +319,7 @@ fun ViewerModifierBottomSheet(
                         onApplyPartDimensions = onApplyPartDimensions,
                         onApplyGroupDimensions = onApplyGroupDimensions,
                         onApplyOverallDimensions = onApplyOverallDimensions,
-                        isEdgeEditModeActive = true,
+                        isEdgeEditModeActive = selectionState.isEdgeEditMode,
                         onOpenBoxResizer = onOpenBoxResizer,
                         onSelectPartColor = onSelectPartColor,
                         onResetPartColor = onResetPartColor,

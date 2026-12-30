@@ -139,6 +139,7 @@ internal data class BoxMeters(
 internal class PartNodeBinding(
     val node: Node,
     var highlightNode: Node? = null,
+    var ghostNode: Node? = null,
     var isSelected: Boolean = false,
     var decalNodes: List<Node> = emptyList(),
     val part: WoodPart,
@@ -657,6 +658,7 @@ internal fun syncPartNodePositions(
     )
     val mat = Transform(position = bodyPos, quaternion = q, scale = scale)
     binding.node.transform = mat
+    binding.ghostNode?.transform = mat
     binding.highlightNode?.transform = if (binding.isSelected) {
         mat
     } else {

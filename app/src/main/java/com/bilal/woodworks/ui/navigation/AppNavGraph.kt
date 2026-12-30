@@ -9,6 +9,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -46,8 +48,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.bilal.woodworks.ui.theme.DialogBlurController
 import com.bilal.woodworks.ui.theme.GlassBlurredBackdrop
 import com.bilal.woodworks.ui.theme.GlassVariant
+import com.bilal.woodworks.ui.theme.LocalDialogBlurController
 import com.bilal.woodworks.ui.theme.LocalGlassStyle
 import com.bilal.woodworks.ui.theme.glassAmbientBackground
 import com.bilal.woodworks.ui.theme.glassSurface
@@ -188,7 +192,29 @@ fun AppNavGraph(
     }
 
     val glass = LocalGlassStyle.current
-    Box(modifier = Modifier.fillMaxSize()) {
+    val dialogBlurController = remember { DialogBlurController() }
+    val targetDialogBlurDp = if (
+        dialogBlurController.isAnyDialogOpen &&
+        glass.enabled &&
+        glass.blurRadiusDp > 0.5f
+    ) {
+        glass.blurRadiusDp.coerceIn(6f, 18f).dp
+    } else {
+        0.dp
+    }
+    val animatedDialogBlurDp by animateDpAsState(
+        targetValue = targetDialogBlurDp,
+        animationSpec = tween(durationMillis = 180),
+        label = "dialogScreenBlur"
+    )
+    CompositionLocalProvider(LocalDialogBlurController provides dialogBlurController) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (animatedDialogBlurDp > 0.5.dp) Modifier.blur(animatedDialogBlurDp) else Modifier
+            )
+    ) {
         if (showBottomBar) {
             GlassBlurredBackdrop()
         }
@@ -333,39 +359,52 @@ fun AppNavGraph(
             ) { backEntry ->
                 val route: AppRoute.SimpleClientStudio = backEntry.toRoute()
                 val loadedEntityId = editorUiState.designEntity?.id
-                var arSupported by remember { mutableStateOf(false) }
-                LaunchedEffect(route.designId, loadedEntityId) {
-                    if (loadedEntityId != route.designId && !editorUiState.isLoading) {
-                        editorViewModel.loadDesign(route.designId)
-                    }
-                    val avail = ArCoreSupportChecker.checkAvailability(context)
-                    arSupported = avail == ArAvailabilityStatus.SUPPORTED_INSTALLED ||
-                        avail == ArAvailabilityStatus.SUPPORTED_NEEDS_INSTALL
-                }
-                val activeEngine = sharedEngine
-                if (activeEngine != null) {
-                    SimpleClientStudioScreen(
-                        uiState = editorUiState,
-                        ratesMap = ratesMap,
-                        settings = settings,
-                        viewModel = editorViewModel,
-                        engine = activeEngine,
-                        onBack = { navController.popBackStack() },
-                        onOpenFullEditor = {
-                            navController.navigate(AppRoute.Workspace(route.designId, com.bilal.woodworks.feature.workspace.WorkspaceMode.PRO_3D.routeArg))
-                        },
-                        onOpenQuotation = {
-                            navController.navigate(AppRoute.QuotationPreview(route.designId))
-                        },
-                        onOpenArView = if (arSupported) {
-                            { navController.navigate(AppRoute.ArView(route.designId)) }
-                        } else null
-                    )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                val targetRevisionId = editorViewModel.latestRevisionId(route.designId)
+                val activeDesignId = editorUiState.design?.id ?: targetRevisionId
+                LaunchedEffect(route.designId, targetRevisionId, loadedEntityId) {
+                    if (loadedEntityId != targetRevisionId && !editorUiState.isLoading) {
+                        editorViewModel.loadDesign(targetRevisionId)
                     }
                 }
+                com.bilal.woodworks.feature.workspace.WorkspaceScreen(
+                    initialMode = com.bilal.woodworks.feature.workspace.WorkspaceMode.SIMPLE_STUDIO,
+                    uiState = editorUiState,
+                    ratesList = rates,
+                    ratesMap = ratesMap,
+                    settings = settings,
+                    viewModel = editorViewModel,
+                    engine = sharedEngine,
+                    onBack = { navController.popBackStack() },
+                    onOpenMaterialCost = { navController.navigate(AppRoute.MaterialCost(activeDesignId)) },
+                    onOpenCuttingLayout = { navController.navigate(AppRoute.CuttingLayout(activeDesignId)) },
+                    onOpenQuotation = { navController.navigate(AppRoute.QuotationPreview(activeDesignId)) },
+                    onCopiedDesign = { newId ->
+                        editorViewModel.loadDesign(newId)
+                        navController.navigate(
+                            AppRoute.Workspace(
+                                newId,
+                                com.bilal.woodworks.feature.workspace.WorkspaceMode.SIMPLE_STUDIO.routeArg
+                            )
+                        ) {
+                            popUpTo<AppRoute.SimpleClientStudio> { inclusive = true }
+                        }
+                    },
+                    onSaveAsTemplate = { templateName, category ->
+                        val currentModel = editorUiState.design ?: return@WorkspaceScreen
+                        scope.launch {
+                            mainViewModel.saveDesignAsTemplate(
+                                sourceModel = currentModel,
+                                templateTitle = templateName,
+                                category = category,
+                                previewImagePath = editorUiState.designEntity?.previewImagePath
+                            )
+                        }
+                    },
+                    onOpenArView = {
+                        navController.navigate(AppRoute.ArView(activeDesignId))
+                    },
+                    onOpenClientView = {}
+                )
             }
 
             composable<AppRoute.PhotoDesign> { backEntry ->
@@ -583,6 +622,7 @@ fun AppNavGraph(
                 )
             }
         }
+    }
     }
     }
 }

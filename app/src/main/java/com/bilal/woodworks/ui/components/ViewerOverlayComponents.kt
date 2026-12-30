@@ -48,7 +48,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -62,6 +64,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.bilal.woodworks.R
 import com.bilal.woodworks.domain.calc.FrameJoineryEngine
 import com.bilal.woodworks.domain.calc.GizmoToolMode
+import com.bilal.woodworks.domain.calc.IsolateMode
+import com.bilal.woodworks.domain.calc.IsolateScope
 import com.bilal.woodworks.domain.calc.PartAlignAction
 import com.bilal.woodworks.domain.calc.PartDistributeAxis
 import com.bilal.woodworks.domain.model.DesignModel
@@ -310,7 +314,8 @@ internal fun ActiveToolStatusPill(
                 fontWeight = FontWeight.Bold,
                 color = if (isEditToolActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                softWrap = false
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -376,7 +381,14 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     onClearSelection: () -> Unit,
     onAlignSelectedParts: (PartAlignAction) -> Unit = {},
     onDistributeSelectedParts: (PartDistributeAxis, Boolean) -> Unit = { _, _ -> },
-    isLandscapeLeftTray: Boolean = false
+    isLandscapeLeftTray: Boolean = false,
+    onTrayHeightChanged: (Dp) -> Unit = {},
+    onOpenJoinerySetup: (() -> Unit)? = null,
+    isolateMode: IsolateMode = IsolateMode.OFF,
+    isolateScope: IsolateScope = IsolateScope.SELECTED_AND_CONNECTED,
+    onCycleIsolateMode: () -> Unit = {},
+    onSelectIsolateMode: (IsolateMode) -> Unit = {},
+    onSelectIsolateScope: (IsolateScope) -> Unit = {}
 ) {
     TopEmbeddedToolsTrayAndActions(
         design = design,
@@ -435,7 +447,14 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
         onClearSelection = onClearSelection,
         onAlignSelectedParts = onAlignSelectedParts,
         onDistributeSelectedParts = onDistributeSelectedParts,
-        isLandscapeLeftTray = isLandscapeLeftTray
+        isLandscapeLeftTray = isLandscapeLeftTray,
+        onTrayHeightChanged = onTrayHeightChanged,
+        onOpenJoinerySetup = onOpenJoinerySetup,
+        isolateMode = isolateMode,
+        isolateScope = isolateScope,
+        onCycleIsolateMode = onCycleIsolateMode,
+        onSelectIsolateMode = onSelectIsolateMode,
+        onSelectIsolateScope = onSelectIsolateScope
     )
 }
 
@@ -497,7 +516,14 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     onClearSelection: () -> Unit,
     onAlignSelectedParts: (PartAlignAction) -> Unit = {},
     onDistributeSelectedParts: (PartDistributeAxis, Boolean) -> Unit = { _, _ -> },
-    isLandscapeLeftTray: Boolean = false
+    isLandscapeLeftTray: Boolean = false,
+    onTrayHeightChanged: (Dp) -> Unit = {},
+    onOpenJoinerySetup: (() -> Unit)? = null,
+    isolateMode: IsolateMode = IsolateMode.OFF,
+    isolateScope: IsolateScope = IsolateScope.SELECTED_AND_CONNECTED,
+    onCycleIsolateMode: () -> Unit = {},
+    onSelectIsolateMode: (IsolateMode) -> Unit = {},
+    onSelectIsolateScope: (IsolateScope) -> Unit = {}
 ) {
     val effectiveSelectedIds = remember(selectionState.selectedPartIds, selectionState.selectedPartId) {
         if (selectionState.selectedPartIds.isNotEmpty()) selectionState.selectedPartIds else setOfNotNull(selectionState.selectedPartId)
@@ -505,10 +531,10 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
     val hasSelection = effectiveSelectedIds.isNotEmpty()
     val isGroupMulti = effectiveSelectedIds.size > 1
     var isExplodedSliderExpanded by remember { mutableStateOf(false) }
-    var showGizmoSubMenu by remember { mutableStateOf(false) }
-    var isMainTrayExpanded by rememberSaveable { mutableStateOf(true) }
-    var isSubTrayExpanded by rememberSaveable { mutableStateOf(true) }
+    var isTrayExpanded by rememberSaveable { mutableStateOf(true) }
+    val density = LocalDensity.current
     val trayScrollState = rememberScrollState()
+    val subTrayScrollState = rememberScrollState()
     val trayScope = rememberCoroutineScope()
     val glass = LocalGlassStyle.current
     val traySurfaceColor = glass.overlayColor
@@ -547,20 +573,17 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
             isAnyGizmoToolActive = isAnyGizmoToolActive,
             activeGizmoIcon = activeGizmoIcon,
             activeGizmoLabel = activeGizmoLabel,
-            showGizmoSubMenu = showGizmoSubMenu,
-            onShowGizmoSubMenuChange = { showGizmoSubMenu = it },
             hasDoors = hasDoors,
             hasDrawers = hasDrawers,
             hasSelection = hasSelection,
             isHardwareDrawerOpen = isHardwareDrawerOpen,
-            isFullScreen = isFullScreen,
             isExplodedSliderExpanded = isExplodedSliderExpanded,
             onExplodedSliderExpandedChange = { isExplodedSliderExpanded = it },
             isVertical = isLandscapeLeftTray,
             onSelectOrbitTool = onSelectOrbitTool,
             onTogglePanMode = onTogglePanMode,
             onToggleMultiSelectMode = onToggleMultiSelectMode,
-            onSelectGizmoToolMode = onSelectGizmoToolMode,
+            onToggleTransformGizmoMode = onToggleTransformGizmoMode,
             onToggleEdgeEditMode = onToggleEdgeEditMode,
             onToggleTapeMeasureMode = onToggleTapeMeasureMode,
             onToggleWireframeMode = onToggleWireframeMode,
@@ -571,7 +594,9 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
             onToggleHardwareDrawer = onToggleHardwareDrawer,
             onZoomSelectedPart = onZoomSelectedPart,
             onCaptureSnapshot = onCaptureSnapshot,
-            onOpenArView = onOpenArView
+            onOpenArView = onOpenArView,
+            isolateMode = isolateMode,
+            onCycleIsolateMode = onCycleIsolateMode
         )
     }
 
@@ -585,7 +610,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                 .padding(vertical = 6.dp)
         ) {
             AnimatedVisibility(
-                visible = isMainTrayExpanded,
+                visible = isTrayExpanded,
                 enter = slideInHorizontally(
                     initialOffsetX = { -it },
                     animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
@@ -619,85 +644,37 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                         }
 
                         if (trayScrollState.canScrollBackward) {
-                            Box(
-                                contentAlignment = Alignment.TopCenter,
+                            TrayScrollArrowButton(
+                                icon = Icons.Default.KeyboardArrowUp,
+                                contentDescription = stringResource(R.string.scroll_tray_up),
+                                surfaceColor = traySurfaceColor,
+                                testTagName = "tray_scroll_up_indicator",
+                                onClick = {
+                                    trayScope.launch {
+                                        trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
+                                    }
+                                },
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
-                                    .fillMaxWidth()
-                                    .height(28.dp)
-                                    .clip(RoundedCornerShape(topEnd = 14.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(traySurfaceColor.copy(alpha = 0.94f), Color.Transparent)
-                                        )
-                                    )
-                                    .clickable {
-                                        trayScope.launch {
-                                            trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
-                                        }
-                                    }
-                                    .testTag("tray_scroll_up_indicator")
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = traySurfaceColor.copy(alpha = 0.96f),
-                                    shadowElevation = 2.dp,
-                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                                    modifier = Modifier
-                                        .padding(top = 2.dp)
-                                        .size(22.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowUp,
-                                            contentDescription = stringResource(R.string.scroll_tray_up),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
+                                    .padding(top = 3.dp)
+                            )
                         }
 
                         if (trayScrollState.canScrollForward) {
-                            Box(
-                                contentAlignment = Alignment.BottomCenter,
+                            TrayScrollArrowButton(
+                                icon = Icons.Default.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.scroll_tray_down),
+                                surfaceColor = traySurfaceColor,
+                                testTagName = "tray_scroll_down_indicator",
+                                onClick = {
+                                    trayScope.launch {
+                                        trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
+                                    }
+                                },
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .height(28.dp)
-                                    .clip(RoundedCornerShape(bottomEnd = 14.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(Color.Transparent, traySurfaceColor.copy(alpha = 0.94f))
-                                        )
-                                    )
-                                    .clickable {
-                                        trayScope.launch {
-                                            trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
-                                        }
-                                    }
-                                    .testTag("tray_scroll_down_indicator")
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = traySurfaceColor.copy(alpha = 0.96f),
-                                    shadowElevation = 2.dp,
-                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                                    modifier = Modifier
-                                        .padding(bottom = 2.dp)
-                                        .size(22.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowDown,
-                                            contentDescription = stringResource(R.string.scroll_tray_down),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
+                                    .padding(bottom = 3.dp)
+                            )
                         }
                     }
                 }
@@ -711,19 +688,19 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                 modifier = Modifier
                     .padding(top = 6.dp)
                     .minimumInteractiveComponentSize()
-                    .pointerInput(isMainTrayExpanded) {
+                    .pointerInput(isTrayExpanded) {
                         detectHorizontalDragGestures(
                             onDragStart = { dragAccX = 0f },
                             onDragEnd = {
-                                if (dragAccX < -24f) isMainTrayExpanded = false
-                                else if (dragAccX > 24f) isMainTrayExpanded = true
+                                if (dragAccX < -24f) isTrayExpanded = false
+                                else if (dragAccX > 24f) isTrayExpanded = true
                                 dragAccX = 0f
                             },
                             onHorizontalDrag = { _, dragAmount -> dragAccX += dragAmount }
                         )
                     }
                     .clip(leftHandleShape)
-                    .clickable { isMainTrayExpanded = !isMainTrayExpanded }
+                    .clickable { isTrayExpanded = !isTrayExpanded }
                     .testTag("viewer_main_tray_toggle")
             ) {
                 Surface(
@@ -734,9 +711,9 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                         .glassLiveBackdrop(shape = leftHandleShape, variant = GlassVariant.OVERLAY, elevationOverride = 4.dp)
                 ) {
                     Icon(
-                        imageVector = if (isMainTrayExpanded) Icons.Default.ChevronLeft else Icons.Default.ChevronRight,
+                        imageVector = if (isTrayExpanded) Icons.Default.ChevronLeft else Icons.Default.ChevronRight,
                         contentDescription = stringResource(
-                            if (isMainTrayExpanded) R.string.tray_hide_main_tools else R.string.tray_show_main_tools
+                            if (isTrayExpanded) R.string.tray_hide_main_tools else R.string.tray_show_main_tools
                         ),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp).size(18.dp)
@@ -751,360 +728,381 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
             .align(Alignment.TopCenter)
             .fillMaxWidth()
     ) {
-        if (!isLandscapeLeftTray) {
-            // 1. PORTRAIT: COLLAPSIBLE TOP EMBEDDED TOOLS SHEET
-            AnimatedVisibility(
-                visible = isMainTrayExpanded,
-                enter = expandVertically(
-                    expandFrom = Alignment.Top,
-                    animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                ) + slideInVertically(initialOffsetY = { -it / 2 }) + fadeIn(),
-                exit = shrinkVertically(
-                    shrinkTowards = Alignment.Top,
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
-                ) + slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut()
-            ) {
-                val topTrayShape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
-                var mainDragY by remember { mutableFloatStateOf(0f) }
-                Surface(
-                    color = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    shape = topTrayShape,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    border = null,
+        // 1. PORTRAIT MAIN TOOLS SCROLLABLE ROW (embedded inside unified tray below)
+        val mainToolsRowContent: @Composable () -> Unit = {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .glassLiveBackdrop(shape = topTrayShape, variant = GlassVariant.OVERLAY)
-                        .testTag("viewer_top_tools_tray")
+                        .horizontalScroll(trayScrollState)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(trayScrollState)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                trayToolsContent()
-                            }
+                    trayToolsContent()
+                }
 
-                            if (trayScrollState.canScrollBackward) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .width(36.dp)
-                                        .height(54.dp)
-                                        .clip(RoundedCornerShape(bottomStart = 14.dp))
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(traySurfaceColor.copy(alpha = 0.95f), Color.Transparent)
-                                            )
-                                        )
-                                )
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .padding(start = 2.dp)
-                                        .minimumInteractiveComponentSize()
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            trayScope.launch {
-                                                trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
-                                            }
-                                        }
-                                        .testTag("tray_scroll_left_indicator")
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = traySurfaceColor.copy(alpha = 0.98f),
-                                        shadowElevation = 2.dp,
-                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                                        modifier = Modifier.size(22.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                            Icon(
-                                                imageVector = Icons.Default.ChevronLeft,
-                                                contentDescription = stringResource(R.string.scroll_tray_left),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
+                if (trayScrollState.canScrollBackward) {
+                    TrayScrollArrowButton(
+                        icon = Icons.Default.ChevronLeft,
+                        contentDescription = stringResource(R.string.scroll_tray_left),
+                        surfaceColor = traySurfaceColor,
+                        testTagName = "tray_scroll_left_indicator",
+                        onClick = {
+                            trayScope.launch {
+                                trayScrollState.animateScrollTo((trayScrollState.value - 240).coerceAtLeast(0))
                             }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 3.dp)
+                    )
+                }
 
-                            if (trayScrollState.canScrollForward) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .width(36.dp)
-                                        .height(54.dp)
-                                        .clip(RoundedCornerShape(bottomEnd = 14.dp))
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(Color.Transparent, traySurfaceColor.copy(alpha = 0.95f))
-                                            )
-                                        )
-                                )
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .padding(end = 2.dp)
-                                        .minimumInteractiveComponentSize()
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            trayScope.launch {
-                                                trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
-                                            }
-                                        }
-                                        .testTag("tray_scroll_right_indicator")
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = traySurfaceColor.copy(alpha = 0.98f),
-                                        shadowElevation = 2.dp,
-                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                                        modifier = Modifier.size(22.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                            Icon(
-                                                imageVector = Icons.Default.ChevronRight,
-                                                contentDescription = stringResource(R.string.scroll_tray_right),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
+                if (trayScrollState.canScrollForward) {
+                    TrayScrollArrowButton(
+                        icon = Icons.Default.ChevronRight,
+                        contentDescription = stringResource(R.string.scroll_tray_right),
+                        surfaceColor = traySurfaceColor,
+                        testTagName = "tray_scroll_right_indicator",
+                        onClick = {
+                            trayScope.launch {
+                                trayScrollState.animateScrollTo((trayScrollState.value + 240).coerceAtMost(trayScrollState.maxValue))
                             }
-                        }
-
-                        // Sheet-style drag handle to collapse main tools tray
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 20.dp)
-                                .pointerInput(Unit) {
-                                    detectVerticalDragGestures(
-                                        onDragStart = { mainDragY = 0f },
-                                        onDragEnd = {
-                                            if (mainDragY < -20f) isMainTrayExpanded = false
-                                            mainDragY = 0f
-                                        },
-                                        onVerticalDrag = { _, dragAmount -> mainDragY += dragAmount }
-                                    )
-                                }
-                                .clickable { isMainTrayExpanded = false }
-                                .padding(vertical = 4.dp)
-                                .testTag("viewer_main_tray_collapse_handle")
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(34.dp)
-                                        .height(3.5.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowUp,
-                                    contentDescription = stringResource(R.string.tray_hide_main_tools),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                    }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 3.dp)
+                    )
                 }
             }
         }
 
-        // 2. CONTEXTUAL ACTIONS & STATUS AREA
-        val hasActionsRow = hasSelection || showFullScreenToggle || showSettingsButton || (isFullScreen && showFullscreenUndoRedo)
-        val actionsContent: @Composable () -> Unit = {
-            val fillSubTray = !isLandscapeLeftTray
-            Row(
-                modifier = if (fillSubTray) Modifier.fillMaxWidth() else Modifier,
-                horizontalArrangement = Arrangement.spacedBy(6.dp, if (fillSubTray) Alignment.Start else Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isFullScreen && showFullscreenUndoRedo) {
-                    val undoShape = RoundedCornerShape(16.dp)
-                    Surface(
-                        color = Color.Transparent,
-                        shape = undoShape,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        border = null,
-                        modifier = Modifier.glassLiveBackdrop(shape = undoShape, variant = GlassVariant.OVERLAY, elevationOverride = 4.dp)
-                    ) {
+        // 2. CONTEXTUAL SUB-TOOLS & QUICK ACTIONS ROW
+        val hasGizmoSubTools = isAnyGizmoToolActive
+        val hasMultiSelectSubTools = selectionState.isMultiSelectMode || isGroupMulti
+        val hasIsolateSubTools = isolateMode != IsolateMode.OFF
+        val hasContextualSubTools = hasGizmoSubTools || hasMultiSelectSubTools || hasIsolateSubTools
+        val showUndoRedo = showFullscreenUndoRedo
+        val showActionButtons = hasSelection || showFullScreenToggle || showSettingsButton ||
+            onToggleWoodTexturePanel != null || onToggleLightingPanel != null ||
+            onToggleAssemblyGuide != null || onToggleAiAssist != null
+        val hasQuickActions = showActionButtons
+        val hasActionsRow = hasContextualSubTools || hasQuickActions
+
+        val actionsItemsContent: @Composable () -> Unit = {
+            if (hasIsolateSubTools) {
+                SubToolVarietyChip(
+                    selected = isolateMode == IsolateMode.GHOST_OTHERS,
+                    icon = Icons.Default.BlurOn,
+                    label = stringResource(R.string.isolate_mode_ghost),
+                    onClick = { onSelectIsolateMode(IsolateMode.GHOST_OTHERS) },
+                    testTagName = "isolate_chip_ghost"
+                )
+                SubToolVarietyChip(
+                    selected = isolateMode == IsolateMode.HIDE_OTHERS,
+                    icon = Icons.Default.VisibilityOff,
+                    label = stringResource(R.string.isolate_mode_hide),
+                    onClick = { onSelectIsolateMode(IsolateMode.HIDE_OTHERS) },
+                    testTagName = "isolate_chip_hide"
+                )
+                SubToolVarietyChip(
+                    selected = isolateScope == IsolateScope.SELECTED_ONLY,
+                    icon = Icons.Default.CropFree,
+                    label = stringResource(R.string.isolate_scope_selected),
+                    onClick = { onSelectIsolateScope(IsolateScope.SELECTED_ONLY) },
+                    testTagName = "isolate_scope_selected_chip"
+                )
+                SubToolVarietyChip(
+                    selected = isolateScope == IsolateScope.SELECTED_AND_CONNECTED,
+                    icon = Icons.Default.Hub,
+                    label = stringResource(R.string.isolate_scope_connected),
+                    onClick = { onSelectIsolateScope(IsolateScope.SELECTED_AND_CONNECTED) },
+                    testTagName = "isolate_scope_connected_chip"
+                )
+                SubToolVarietyChip(
+                    selected = false,
+                    icon = Icons.Default.Close,
+                    label = stringResource(R.string.isolate_exit),
+                    onClick = { onSelectIsolateMode(IsolateMode.OFF) },
+                    testTagName = "isolate_exit_chip"
+                )
+            } else if (hasGizmoSubTools) {
+                listOf(
+                    Triple(GizmoToolMode.ALL_IN_ONE, Icons.Default.Transform, R.string.gizmo_tool_all_in_one),
+                    Triple(GizmoToolMode.MOVE_ONLY, Icons.Default.ControlCamera, R.string.gizmo_tool_move_only),
+                    Triple(GizmoToolMode.ROTATE_ONLY, Icons.Default.RotateRight, R.string.gizmo_tool_rotate_only),
+                    Triple(GizmoToolMode.SCALE_ONLY, Icons.Default.AspectRatio, R.string.gizmo_tool_scale_only)
+                ).forEach { (mode, icon, labelRes) ->
+                    val isSelectedMode = viewerState.viewerGizmoToolMode == mode
+                    val subTag = when (mode) {
+                        GizmoToolMode.ALL_IN_ONE -> "gizmo_submenu_all_in_one"
+                        GizmoToolMode.MOVE_ONLY -> "gizmo_submenu_move_only"
+                        GizmoToolMode.ROTATE_ONLY -> "gizmo_submenu_rotate_only"
+                        GizmoToolMode.SCALE_ONLY -> "gizmo_submenu_scale_only"
+                    }
+                    SubToolVarietyChip(
+                        selected = isSelectedMode,
+                        icon = icon,
+                        label = stringResource(labelRes),
+                        onClick = { onSelectGizmoToolMode(mode) },
+                        testTagName = subTag
+                    )
+                }
+            } else if (hasMultiSelectSubTools) {
+                if (isGroupMulti) {
+                    AlignDistributeToolbarButton(
+                        selectedCount = effectiveSelectedIds.size,
+                        onAlign = onAlignSelectedParts,
+                        onDistribute = onDistributeSelectedParts
+                    )
+                }
+                if (selectionState.isMultiSelectMode) {
+                    SubToolVarietyChip(
+                        selected = isAdditiveMarquee,
+                        icon = Icons.Default.LibraryAdd,
+                        label = stringResource(R.string.multi_select_add_mode),
+                        onClick = onToggleAdditiveMarquee,
+                        testTagName = "viewer_marquee_add_btn"
+                    )
+                }
+                if (design.parts.size > 1) {
+                    SubToolVarietyChip(
+                        selected = false,
+                        icon = Icons.Default.SelectAll,
+                        label = stringResource(R.string.select_all_parts),
+                        onClick = onSelectAllParts,
+                        testTagName = "viewer_select_all_btn"
+                    )
+                }
+                if (hasSelection) {
+                    SubToolVarietyChip(
+                        selected = false,
+                        icon = Icons.Default.Clear,
+                        label = stringResource(R.string.clear_selection),
+                        onClick = onClearSelection,
+                        testTagName = "viewer_clear_sel_btn"
+                    )
+                }
+            }
+
+            if (hasContextualSubTools && hasQuickActions) {
+                VerticalDivider(
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .height(20.dp),
+                    thickness = 0.8.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                )
+            }
+
+            if (hasSelection) {
+                val dupLabel = stringResource(
+                    if (isGroupMulti) R.string.group_duplicate else R.string.action_duplicate
+                )
+                ViewerTooltipIconButton(
+                    onClick = onDuplicateSelection,
+                    icon = Icons.Default.ContentCopy,
+                    contentDescription = dupLabel,
+                    tooltipText = dupLabel,
+                    enabled = true,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    testTagName = "viewer_duplicate_part_btn"
+                )
+                val hasUnlocked = design.parts.any { it.id in effectiveSelectedIds && !it.isLocked }
+                val deleteLabel = stringResource(if (isGroupMulti) R.string.group_delete else R.string.action_delete)
+                ViewerTooltipIconButton(
+                    onClick = onDeleteSelection,
+                    icon = Icons.Default.Delete,
+                    contentDescription = deleteLabel,
+                    tooltipText = deleteLabel,
+                    enabled = hasUnlocked,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    testTagName = "viewer_delete_part_btn"
+                )
+            }
+            ViewerTooltipIconToggleButton(
+                checked = isModifierSheetOpen,
+                onCheckedChange = { onToggleModifierSheet() },
+                icon = Icons.Default.Tune,
+                contentDescription = stringResource(R.string.modifier_open_btn),
+                tooltipText = stringResource(R.string.tooltip_modifier_sheet),
+                testTagName = "viewer_toggle_modifier_btn"
+            )
+            if (showFullScreenToggle) {
+                ViewerTooltipIconToggleButton(
+                    checked = isFullScreen,
+                    onCheckedChange = { onToggleFullScreen() },
+                    icon = if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                    contentDescription = stringResource(
+                        if (isFullScreen) R.string.exit_fullscreen else R.string.toggle_fullscreen
+                    ),
+                    tooltipText = stringResource(R.string.tooltip_fullscreen),
+                    testTagName = "viewport_fullscreen_toggle"
+                )
+            }
+            if (onToggleWoodTexturePanel != null) {
+                ViewerTooltipIconToggleButton(
+                    checked = isWoodTexturePanelOpen,
+                    onCheckedChange = { onToggleWoodTexturePanel() },
+                    icon = Icons.Default.Texture,
+                    contentDescription = stringResource(R.string.tooltip_wood_texture),
+                    tooltipText = stringResource(R.string.tooltip_wood_texture),
+                    testTagName = "viewer_wood_texture_btn"
+                )
+            }
+            if (onToggleLightingPanel != null) {
+                ViewerTooltipIconToggleButton(
+                    checked = isLightingPanelOpen,
+                    onCheckedChange = { onToggleLightingPanel() },
+                    icon = Icons.Default.WbSunny,
+                    contentDescription = stringResource(R.string.tooltip_lighting),
+                    tooltipText = stringResource(R.string.tooltip_lighting),
+                    testTagName = "viewer_lighting_btn"
+                )
+            }
+            if (onToggleAssemblyGuide != null) {
+                ViewerTooltipIconToggleButton(
+                    checked = isAssemblyGuideOpen,
+                    onCheckedChange = { onToggleAssemblyGuide() },
+                    icon = Icons.Default.FormatListNumbered,
+                    contentDescription = stringResource(R.string.assembly_guide_title),
+                    tooltipText = stringResource(R.string.assembly_guide_title),
+                    testTagName = "viewer_assembly_guide_btn"
+                )
+            }
+            if (onToggleAiAssist != null) {
+                ViewerTooltipIconToggleButton(
+                    checked = isAiAssistOpen,
+                    onCheckedChange = { onToggleAiAssist() },
+                    icon = Icons.Default.AutoAwesome,
+                    contentDescription = stringResource(R.string.tooltip_ai_assist),
+                    tooltipText = stringResource(R.string.tooltip_ai_assist),
+                    testTagName = "viewer_ai_assist_btn"
+                )
+            }
+            if (showSettingsButton) {
+                ViewerTooltipIconButton(
+                    onClick = onOpenViewerSettings,
+                    icon = Icons.Default.Settings,
+                    contentDescription = stringResource(R.string.viewer_settings_btn),
+                    tooltipText = stringResource(R.string.tooltip_settings),
+                    testTagName = "viewer_settings_btn"
+                )
+            }
+        }
+        val actionsContent: @Composable (embeddedInUnifiedTray: Boolean) -> Unit = { embeddedInUnifiedTray ->
+            if (embeddedInUnifiedTray) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("viewer_excluded_actions_pill")
+                ) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(subTrayScrollState)
+                                .widthIn(min = maxWidth)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            actionsItemsContent()
+                        }
+                    }
+
+                    if (subTrayScrollState.canScrollBackward) {
+                        TrayScrollArrowButton(
+                            icon = Icons.Default.ChevronLeft,
+                            contentDescription = stringResource(R.string.scroll_tray_left),
+                            surfaceColor = traySurfaceColor,
+                            testTagName = "sub_tray_scroll_left_indicator",
+                            onClick = {
+                                trayScope.launch {
+                                    subTrayScrollState.animateScrollTo((subTrayScrollState.value - 220).coerceAtLeast(0))
+                                }
+                            },
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = 3.dp)
+                        )
+                    }
+
+                    if (subTrayScrollState.canScrollForward) {
+                        TrayScrollArrowButton(
+                            icon = Icons.Default.ChevronRight,
+                            contentDescription = stringResource(R.string.scroll_tray_right),
+                            surfaceColor = traySurfaceColor,
+                            testTagName = "sub_tray_scroll_right_indicator",
+                            onClick = {
+                                trayScope.launch {
+                                    subTrayScrollState.animateScrollTo((subTrayScrollState.value + 220).coerceAtMost(subTrayScrollState.maxValue))
+                                }
+                            },
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 3.dp)
+                        )
+                    }
+                }
+            } else {
+                val actionsPillShape = RoundedCornerShape(18.dp)
+                Surface(
+                    color = Color.Transparent,
+                    shape = actionsPillShape,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = null,
+                    modifier = Modifier
+                        .glassLiveBackdrop(shape = actionsPillShape, variant = GlassVariant.OVERLAY, elevationOverride = 5.dp)
+                        .testTag("viewer_excluded_actions_pill")
+                ) {
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(subTrayScrollState)
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ViewerTooltipIconButton(
-                                onClick = onUndo,
-                                icon = Icons.AutoMirrored.Filled.Undo,
-                                contentDescription = stringResource(R.string.action_undo),
-                                enabled = canUndo,
-                                size = 32.dp,
-                                iconSize = 16.dp,
-                                testTagName = "fullscreen_undo_btn"
-                            )
-                            ViewerTooltipIconButton(
-                                onClick = onRedo,
-                                icon = Icons.AutoMirrored.Filled.Redo,
-                                contentDescription = stringResource(R.string.action_redo),
-                                enabled = canRedo,
-                                size = 32.dp,
-                                iconSize = 16.dp,
-                                testTagName = "fullscreen_redo_btn"
+                            actionsItemsContent()
+                        }
+
+                        if (subTrayScrollState.canScrollBackward) {
+                            TrayScrollArrowButton(
+                                icon = Icons.Default.ChevronLeft,
+                                contentDescription = stringResource(R.string.scroll_tray_left),
+                                surfaceColor = traySurfaceColor,
+                                testTagName = "sub_tray_scroll_left_indicator",
+                                onClick = {
+                                    trayScope.launch {
+                                        subTrayScrollState.animateScrollTo((subTrayScrollState.value - 220).coerceAtLeast(0))
+                                    }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .padding(start = 2.dp)
                             )
                         }
-                    }
-                }
-                if (hasSelection || showFullScreenToggle || showSettingsButton) {
-                    val actionsPillShape = RoundedCornerShape(18.dp)
-                    Surface(
-                        color = Color.Transparent,
-                        shape = actionsPillShape,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        border = null,
-                        modifier = (if (fillSubTray) Modifier.weight(1f) else Modifier)
-                            .glassLiveBackdrop(shape = actionsPillShape, variant = GlassVariant.OVERLAY, elevationOverride = 5.dp)
-                            .testTag("viewer_excluded_actions_pill")
-                    ) {
-                        BoxWithConstraints(modifier = if (fillSubTray) Modifier.fillMaxWidth() else Modifier) {
-                            val rowMod = if (fillSubTray) {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .widthIn(min = maxWidth)
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                            } else {
-                                Modifier
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 4.dp, vertical = 3.dp)
-                            }
-                            Row(
-                                modifier = rowMod,
-                                horizontalArrangement = if (fillSubTray) {
-                                    Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-                                } else {
-                                    Arrangement.spacedBy(3.dp)
+
+                        if (subTrayScrollState.canScrollForward) {
+                            TrayScrollArrowButton(
+                                icon = Icons.Default.ChevronRight,
+                                contentDescription = stringResource(R.string.scroll_tray_right),
+                                surfaceColor = traySurfaceColor,
+                                testTagName = "sub_tray_scroll_right_indicator",
+                                onClick = {
+                                    trayScope.launch {
+                                        subTrayScrollState.animateScrollTo((subTrayScrollState.value + 220).coerceAtMost(subTrayScrollState.maxValue))
+                                    }
                                 },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                            if (hasSelection) {
-                                val dupLabel = stringResource(
-                                    if (isGroupMulti) R.string.group_duplicate else R.string.action_duplicate
-                                )
-                                ViewerTooltipIconButton(
-                                    onClick = onDuplicateSelection,
-                                    icon = Icons.Default.ContentCopy,
-                                    contentDescription = dupLabel,
-                                    tooltipText = dupLabel,
-                                    enabled = true,
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    testTagName = "viewer_duplicate_part_btn"
-                                )
-                                val hasUnlocked = design.parts.any { it.id in effectiveSelectedIds && !it.isLocked }
-                                val deleteLabel = stringResource(if (isGroupMulti) R.string.group_delete else R.string.action_delete)
-                                ViewerTooltipIconButton(
-                                    onClick = onDeleteSelection,
-                                    icon = Icons.Default.Delete,
-                                    contentDescription = deleteLabel,
-                                    tooltipText = deleteLabel,
-                                    enabled = hasUnlocked,
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                    testTagName = "viewer_delete_part_btn"
-                                )
-                                ViewerTooltipIconToggleButton(
-                                    checked = isModifierSheetOpen,
-                                    onCheckedChange = { onToggleModifierSheet() },
-                                    icon = Icons.Default.Tune,
-                                    contentDescription = stringResource(R.string.modifier_open_btn),
-                                    tooltipText = stringResource(R.string.tooltip_modifier_sheet),
-                                    testTagName = "viewer_toggle_modifier_btn"
-                                )
-                            }
-                            if (showFullScreenToggle) {
-                                ViewerTooltipIconToggleButton(
-                                    checked = isFullScreen,
-                                    onCheckedChange = { onToggleFullScreen() },
-                                    icon = if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                    contentDescription = stringResource(
-                                        if (isFullScreen) R.string.exit_fullscreen else R.string.toggle_fullscreen
-                                    ),
-                                    tooltipText = stringResource(R.string.tooltip_fullscreen),
-                                    testTagName = "viewport_fullscreen_toggle"
-                                )
-                            }
-                            if (onToggleWoodTexturePanel != null) {
-                                ViewerTooltipIconToggleButton(
-                                    checked = isWoodTexturePanelOpen,
-                                    onCheckedChange = { onToggleWoodTexturePanel() },
-                                    icon = Icons.Default.Texture,
-                                    contentDescription = stringResource(R.string.tooltip_wood_texture),
-                                    tooltipText = stringResource(R.string.tooltip_wood_texture),
-                                    testTagName = "viewer_wood_texture_btn"
-                                )
-                            }
-                            if (onToggleLightingPanel != null) {
-                                ViewerTooltipIconToggleButton(
-                                    checked = isLightingPanelOpen,
-                                    onCheckedChange = { onToggleLightingPanel() },
-                                    icon = Icons.Default.WbSunny,
-                                    contentDescription = stringResource(R.string.tooltip_lighting),
-                                    tooltipText = stringResource(R.string.tooltip_lighting),
-                                    testTagName = "viewer_lighting_btn"
-                                )
-                            }
-                            if (onToggleAssemblyGuide != null) {
-                                ViewerTooltipIconToggleButton(
-                                    checked = isAssemblyGuideOpen,
-                                    onCheckedChange = { onToggleAssemblyGuide() },
-                                    icon = Icons.Default.FormatListNumbered,
-                                    contentDescription = stringResource(R.string.assembly_guide_title),
-                                    tooltipText = stringResource(R.string.assembly_guide_title),
-                                    testTagName = "viewer_assembly_guide_btn"
-                                )
-                            }
-                            if (onToggleAiAssist != null) {
-                                ViewerTooltipIconToggleButton(
-                                    checked = isAiAssistOpen,
-                                    onCheckedChange = { onToggleAiAssist() },
-                                    icon = Icons.Default.AutoAwesome,
-                                    contentDescription = stringResource(R.string.tooltip_ai_assist),
-                                    tooltipText = stringResource(R.string.tooltip_ai_assist),
-                                    testTagName = "viewer_ai_assist_btn"
-                                )
-                            }
-                            if (showSettingsButton) {
-                                ViewerTooltipIconButton(
-                                    onClick = onOpenViewerSettings,
-                                    icon = Icons.Default.Settings,
-                                    contentDescription = stringResource(R.string.viewer_settings_btn),
-                                    tooltipText = stringResource(R.string.tooltip_settings),
-                                    testTagName = "viewer_settings_btn"
-                                )
-                            }
-                            }
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = 2.dp)
+                            )
                         }
                     }
                 }
@@ -1145,60 +1143,76 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                 val copiedToastText = stringResource(R.string.dimensions_copied_toast, dimText)
                 val dimChipShape = RoundedCornerShape(50)
                 val dimAccent = if (selectedPart != null) MaterialTheme.colorScheme.primary else null
-                Surface(
-                    onClick = onToggleModifierSheet,
-                    color = Color.Transparent,
-                    shape = dimChipShape,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    border = null,
-                    modifier = Modifier
-                        .widthIn(max = 260.dp)
-                        .defaultMinSize(minHeight = 32.dp)
-                        .glassLiveBackdrop(
-                            shape = dimChipShape,
-                            variant = GlassVariant.OVERLAY,
-                            accentColor = dimAccent,
-                            elevationOverride = 4.dp
-                        )
-                        .testTag("viewer_editable_dimension_chip")
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier.widthIn(max = 260.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    Surface(
+                        color = Color.Transparent,
+                        shape = dimChipShape,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        border = null,
+                        modifier = Modifier
+                            .glassLiveBackdrop(
+                                shape = dimChipShape,
+                                variant = GlassVariant.OVERLAY,
+                                accentColor = dimAccent,
+                                elevationOverride = 4.dp
+                            )
+                            .clip(dimChipShape)
+                            .clickable(onClick = onToggleModifierSheet)
+                            .testTag("viewer_editable_dimension_chip")
                     ) {
-                        Text(
-                            text = dimText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = stringResource(R.string.tap_to_edit_dim),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        IconButton(
-                            onClick = {
-                                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cb?.setPrimaryClip(ClipData.newPlainText("dimensions", dimText))
-                                Toast.makeText(context, copiedToastText, Toast.LENGTH_SHORT).show()
-                            },
+                        Row(
+                            modifier = Modifier.padding(start = 8.dp, end = 26.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = dimText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.tap_to_edit_dim),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                    // Keep visual pill compact (~30dp) while preserving a full 48dp accessible copy target
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(28.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(24.dp)
+                                .offset(x = 8.dp)
+                                .requiredSize(48.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cb?.setPrimaryClip(ClipData.newPlainText("dimensions", dimText))
+                                    Toast.makeText(context, copiedToastText, Toast.LENGTH_SHORT).show()
+                                }
                                 .testTag("viewer_copy_dimension_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = stringResource(R.string.copy_dimensions_desc),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier
+                                    .offset(x = (-8).dp)
+                                    .size(13.dp)
                             )
                         }
                     }
@@ -1208,119 +1222,69 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
 
         val extraStatusChipsContent: @Composable () -> Unit = {
             if (selectionState.isMultiSelectMode || isGroupMulti) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    if (isGroupMulti) {
-                        AlignDistributeToolbarButton(
-                            selectedCount = effectiveSelectedIds.size,
-                            onAlign = onAlignSelectedParts,
-                            onDistribute = onDistributeSelectedParts
+                val hudShape = RoundedCornerShape(50)
+                Surface(
+                    color = Color.Transparent,
+                    shape = hudShape,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = null,
+                    modifier = Modifier
+                        .glassLiveBackdrop(
+                            shape = hudShape,
+                            variant = GlassVariant.OVERLAY,
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            elevationOverride = 4.dp
                         )
-                    }
-                    val hudShape = RoundedCornerShape(16.dp)
-                    Surface(
-                        color = Color.Transparent,
-                        shape = hudShape,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        border = null,
-                        modifier = Modifier
-                            .glassLiveBackdrop(
-                                shape = hudShape,
-                                variant = GlassVariant.OVERLAY,
-                                accentColor = MaterialTheme.colorScheme.primary,
-                                elevationOverride = 4.dp
-                            )
-                            .testTag("viewer_multiselect_hud")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                text = if (effectiveSelectedIds.isEmpty()) {
-                                    stringResource(R.string.multi_select_hint)
-                                } else {
-                                    stringResource(R.string.multi_selected_count, effectiveSelectedIds.size)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            if (selectionState.isMultiSelectMode) {
-                                FilterChip(
-                                    selected = isAdditiveMarquee,
-                                    onClick = onToggleAdditiveMarquee,
-                                    label = { Text(stringResource(R.string.multi_select_add_mode), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
-                                    modifier = Modifier
-                                        .height(28.dp)
-                                        .testTag("viewer_marquee_add_btn")
-                                )
-                            }
-                            if (design.parts.size > 1) {
-                                TextButton(
-                                    onClick = onSelectAllParts,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 32.dp, minHeight = 28.dp)
-                                        .height(28.dp)
-                                        .testTag("viewer_select_all_btn")
-                                ) {
-                                    Text(stringResource(R.string.select_all_parts), style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                            if (hasSelection) {
-                                TextButton(
-                                    onClick = onClearSelection,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 32.dp, minHeight = 28.dp)
-                                        .height(28.dp)
-                                        .testTag("viewer_clear_sel_btn")
-                                ) {
-                                    Text(stringResource(R.string.clear_selection), style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                    }
+                        .testTag("viewer_multiselect_hud")
+                ) {
+                    Text(
+                        text = if (effectiveSelectedIds.isEmpty()) {
+                            stringResource(R.string.multi_select_hint)
+                        } else {
+                            stringResource(R.string.multi_selected_count, effectiveSelectedIds.size)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
                 }
             }
 
-            // Chool Inspection summary pill when single Chool part is selected
-            if (!isGroupMulti && selectedPart != null) {
-                val isCustomSpec = design.spec is com.bilal.woodworks.domain.model.ProductSpec.CustomSpec
-                val breakdown = remember(
-                    design.parts,
-                    design.choolJointAssignments,
-                    isCustomSpec,
-                    selectedPart.id,
-                    joineryState.joineryConnectMode,
-                    joineryState.defaultJointType,
-                    joineryState.jointContactToleranceMm
-                ) {
-                    FrameJoineryEngine.computePartBreakdown(
-                        part = selectedPart,
-                        joints = FrameJoineryEngine.extractFrameJoints(
-                            design,
-                            joineryState.joineryConnectMode,
-                            joineryState.defaultJointType,
-                            joineryState.jointContactToleranceMm.toDouble()
+            // Setup Joints pill when single chool part or multiple parts are selected
+            if (isGroupMulti || selectedPart != null) {
+                val shouldShowJoineryPill = if (isGroupMulti) {
+                    true
+                } else {
+                    val isCustomSpec = design.spec is com.bilal.woodworks.domain.model.ProductSpec.CustomSpec
+                    val breakdown = remember(
+                        design.parts,
+                        design.choolJointAssignments,
+                        isCustomSpec,
+                        selectedPart?.id,
+                        joineryState.joineryConnectMode,
+                        joineryState.defaultJointType,
+                        joineryState.jointContactToleranceMm
+                    ) {
+                        val sp = selectedPart ?: return@remember null
+                        FrameJoineryEngine.computePartBreakdown(
+                            part = sp,
+                            joints = FrameJoineryEngine.extractFrameJoints(
+                                design,
+                                joineryState.joineryConnectMode,
+                                joineryState.defaultJointType,
+                                joineryState.jointContactToleranceMm.toDouble()
+                            )
                         )
-                    )
+                    }
+                    (breakdown?.totalChoolLengthMm ?: 0.0) > 0.5
                 }
-                if (breakdown.totalChoolLengthMm > 0.5) {
-                    val unit = activeUnit
-                    val choolStr = UnitConverter.format(breakdown.totalChoolLengthMm, unit)
-                    val clearStr = "${UnitConverter.format(breakdown.clearLengthMm, unit)} × ${UnitConverter.format(breakdown.clearWidthMm, unit)}"
+                if (shouldShowJoineryPill) {
                     val inspectShape = RoundedCornerShape(50)
                     Surface(
-                        onClick = onToggleModifierSheet,
                         color = Color.Transparent,
                         shape = inspectShape,
                         tonalElevation = 0.dp,
@@ -1333,24 +1297,112 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                                 accentColor = MaterialTheme.colorScheme.primary,
                                 elevationOverride = 4.dp
                             )
+                            .clip(inspectShape)
+                            .clickable(onClick = { onOpenJoinerySetup?.invoke() ?: onToggleModifierSheet() })
                             .testTag("selected_part_inspection_card")
                     ) {
                         Text(
-                            text = "${stringResource(R.string.inspect_chool_length)}: $choolStr • $clearStr",
+                            text = stringResource(R.string.setup_joints_pill),
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
             }
         }
 
+        LaunchedEffect(isLandscapeLeftTray, hasActionsRow, isTrayExpanded) {
+            if (isLandscapeLeftTray && (!hasActionsRow || !isTrayExpanded)) {
+                onTrayHeightChanged(0.dp)
+            }
+        }
+
+        val undoRedoPillContent: @Composable () -> Unit = {
+            if (showUndoRedo) {
+                val pillShape = RoundedCornerShape(50)
+                val undoTint = if (canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
+                val redoTint = if (canRedo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
+                Surface(
+                    color = Color.Transparent,
+                    shape = pillShape,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = null,
+                    modifier = Modifier
+                        .glassLiveBackdrop(
+                            shape = pillShape,
+                            variant = GlassVariant.OVERLAY,
+                            elevationOverride = 4.dp
+                        )
+                        .testTag("viewer_undo_redo_pill")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.height(26.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(width = 36.dp, height = 26.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .offset(x = (-6).dp)
+                                    .requiredSize(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable(enabled = canUndo, onClick = onUndo)
+                                    .testTag("fullscreen_undo_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                                    contentDescription = stringResource(R.string.action_undo),
+                                    tint = undoTint,
+                                    modifier = Modifier
+                                        .offset(x = 6.dp)
+                                        .size(16.dp)
+                                )
+                            }
+                        }
+                        VerticalDivider(
+                            modifier = Modifier.height(14.dp),
+                            thickness = 0.8.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(width = 36.dp, height = 26.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .offset(x = 6.dp)
+                                    .requiredSize(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable(enabled = canRedo, onClick = onRedo)
+                                    .testTag("fullscreen_redo_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Redo,
+                                    contentDescription = stringResource(R.string.action_redo),
+                                    tint = redoTint,
+                                    modifier = Modifier
+                                        .offset(x = (-6).dp)
+                                        .size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (isLandscapeLeftTray) {
-            // LANDSCAPE: Left = Status -> Dims -> Scrollable Multi-Select/Align Row, Right = Collapsible Sub-Tools Sheet
+            // LANDSCAPE: Left = Status -> Dims -> Undo/Redo -> Scrollable Multi-Select/Inspect Row, Right = Sub-tools synced to the single left toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1366,6 +1418,7 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                 ) {
                     ActiveToolStatusPill(selectionState = selectionState)
                     dimensionChipContent()
+                    undoRedoPillContent()
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1375,13 +1428,15 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     }
                 }
                 if (hasActionsRow) {
-                    Column(
-                        modifier = Modifier.padding(start = 6.dp),
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .onSizeChanged { size ->
+                                onTrayHeightChanged(with(density) { size.height.toDp() })
+                            }
                     ) {
-                        AnimatedVisibility(
-                            visible = isSubTrayExpanded,
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = isTrayExpanded,
                             enter = expandVertically(
                                 expandFrom = Alignment.Top,
                                 animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
@@ -1391,187 +1446,179 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                                 animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
                             ) + fadeOut()
                         ) {
-                            actionsContent()
-                        }
-                        var subDragY by remember { mutableFloatStateOf(0f) }
-                        val handleShape = RoundedCornerShape(50)
-                        Surface(
-                            color = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            shape = handleShape,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .pointerInput(isSubTrayExpanded) {
-                                    detectVerticalDragGestures(
-                                        onDragStart = { subDragY = 0f },
-                                        onDragEnd = {
-                                            if (subDragY < -18f) isSubTrayExpanded = false
-                                            else if (subDragY > 18f) isSubTrayExpanded = true
-                                            subDragY = 0f
-                                        },
-                                        onVerticalDrag = { _, dragAmount -> subDragY += dragAmount }
-                                    )
-                                }
-                                .glassLiveBackdrop(shape = handleShape, variant = GlassVariant.OVERLAY, elevationOverride = 3.dp)
-                                .clip(handleShape)
-                                .clickable { isSubTrayExpanded = !isSubTrayExpanded }
-                                .testTag("viewer_sub_tray_toggle")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                if (!isSubTrayExpanded) {
-                                    Text(
-                                        text = stringResource(R.string.tray_show_sub_tools),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
-                                    )
-                                }
-                                Icon(
-                                    imageVector = if (isSubTrayExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = stringResource(
-                                        if (isSubTrayExpanded) R.string.tray_hide_sub_tools else R.string.tray_show_sub_tools
-                                    ),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            actionsContent(false)
                         }
                     }
                 }
             }
         } else {
-            // PORTRAIT: Collapsible Sub-Tools Sheet + Pull-tab Pills when collapsed + Status/Dims below
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                    .testTag("viewer_excluded_actions_row"),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                if (hasActionsRow) {
-                    AnimatedVisibility(
-                        visible = isSubTrayExpanded,
-                        enter = expandVertically(
-                            expandFrom = Alignment.Top,
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                        ) + slideInVertically(initialOffsetY = { -it / 2 }) + fadeIn(),
-                        exit = shrinkVertically(
-                            shrinkTowards = Alignment.Top,
-                            animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
-                        ) + slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut()
-                    ) {
-                        var subDragY by remember { mutableFloatStateOf(0f) }
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                actionsContent()
+            // PORTRAIT: Unified collapsible tray card when expanded; when collapsed, centered Tools pill
+            // shares the top row with the left status/dims column AND the right ViewCube/Home button!
+            var expandedTrayHeightDp by remember { mutableStateOf(0.dp) }
+            LaunchedEffect(isTrayExpanded, expandedTrayHeightDp) {
+                onTrayHeightChanged(if (isTrayExpanded) expandedTrayHeightDp else 0.dp)
+            }
+            val statusColTopPadding by animateDpAsState(
+                targetValue = if (isTrayExpanded) expandedTrayHeightDp + 4.dp else 6.dp,
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                label = "portraitStatusColTopPad"
+            )
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val collapsedTopRowEndPad = if (!isTrayExpanded) {
+                    (maxWidth / 2f + 42.dp).coerceAtLeast(134.dp)
+                } else {
+                    134.dp
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isTrayExpanded,
+                    enter = expandVertically(
+                        expandFrom = Alignment.Top,
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                    ) + slideInVertically(initialOffsetY = { -it / 2 }) + fadeIn(),
+                    exit = shrinkVertically(
+                        shrinkTowards = Alignment.Top,
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+                    ) + slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { size ->
+                            val measured = with(density) { size.height.toDp() }
+                            expandedTrayHeightDp = measured
+                            if (isTrayExpanded) {
+                                onTrayHeightChanged(measured)
                             }
-                            // Compact drag-handle bar to collapse sub tools tray
+                        }
+                ) {
+                    val topTrayShape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
+                    var trayDragY by remember { mutableFloatStateOf(0f) }
+                    Surface(
+                        color = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = topTrayShape,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        border = null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassLiveBackdrop(shape = topTrayShape, variant = GlassVariant.OVERLAY)
+                            .testTag("viewer_top_tools_tray")
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            mainToolsRowContent()
+
+                            if (hasActionsRow) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("viewer_excluded_actions_row")
+                                ) {
+                                    actionsContent(true)
+                                }
+                            }
+
+                            // Single unified drag/tap handle to hide both main and sub tools together
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .widthIn(min = 96.dp)
-                                    .defaultMinSize(minHeight = 20.dp)
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 22.dp)
                                     .pointerInput(Unit) {
                                         detectVerticalDragGestures(
-                                            onDragStart = { subDragY = 0f },
+                                            onDragStart = { trayDragY = 0f },
                                             onDragEnd = {
-                                                if (subDragY < -18f) isSubTrayExpanded = false
-                                                subDragY = 0f
+                                                if (trayDragY < -20f) isTrayExpanded = false
+                                                trayDragY = 0f
                                             },
-                                            onVerticalDrag = { _, dragAmount -> subDragY += dragAmount }
+                                            onVerticalDrag = { _, dragAmount -> trayDragY += dragAmount }
                                         )
                                     }
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable { isSubTrayExpanded = false }
-                                    .padding(horizontal = 14.dp, vertical = 2.dp)
-                                    .testTag("viewer_sub_tray_collapse_handle")
+                                    .clickable { isTrayExpanded = false }
+                                    .padding(vertical = 3.dp)
+                                    .testTag("viewer_main_tray_collapse_handle")
                             ) {
-                                Surface(
-                                    color = Color.Transparent,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.glassLiveBackdrop(
-                                        shape = RoundedCornerShape(50),
-                                        variant = GlassVariant.OVERLAY,
-                                        elevationOverride = 2.dp
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(24.dp)
-                                                .height(3.dp)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f))
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowUp,
-                                            contentDescription = stringResource(R.string.tray_hide_sub_tools),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(34.dp)
+                                            .height(3.5.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowUp,
+                                        contentDescription = stringResource(R.string.tray_hide_main_tools),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(14.dp)
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                // Centered pull-tab pills whenever Main or Sub tools tray is collapsed
-                if (!isMainTrayExpanded || (hasActionsRow && !isSubTrayExpanded)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !isTrayExpanded,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 6.dp)
+                ) {
+                    var pullDragY by remember { mutableFloatStateOf(0f) }
+                    val pillShape = RoundedCornerShape(50)
+                    // Keep pill visually aligned (~24dp tall) on the same top baseline as Active pill & Home button
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.height(24.dp)
                     ) {
-                        if (!isMainTrayExpanded) {
-                            var mainPullDragY by remember { mutableFloatStateOf(0f) }
-                            val pillShape = RoundedCornerShape(50)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .requiredSize(width = 96.dp, height = 48.dp)
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = { pullDragY = 0f },
+                                        onDragEnd = {
+                                            if (pullDragY > 18f) isTrayExpanded = true
+                                            pullDragY = 0f
+                                        },
+                                        onVerticalDrag = { _, dragAmount -> pullDragY += dragAmount }
+                                    )
+                                }
+                                .clip(pillShape)
+                                .clickable { isTrayExpanded = true }
+                                .testTag("viewer_main_tray_expand_pill")
+                        ) {
                             Surface(
                                 color = Color.Transparent,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
                                 shape = pillShape,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .pointerInput(Unit) {
-                                        detectVerticalDragGestures(
-                                            onDragStart = { mainPullDragY = 0f },
-                                            onDragEnd = {
-                                                if (mainPullDragY > 18f) isMainTrayExpanded = true
-                                                mainPullDragY = 0f
-                                            },
-                                            onVerticalDrag = { _, dragAmount -> mainPullDragY += dragAmount }
-                                        )
-                                    }
-                                    .glassLiveBackdrop(shape = pillShape, variant = GlassVariant.OVERLAY, elevationOverride = 4.dp)
-                                    .clip(pillShape)
-                                    .clickable { isMainTrayExpanded = true }
-                                    .testTag("viewer_main_tray_expand_pill")
+                                modifier = Modifier.glassLiveBackdrop(
+                                    shape = pillShape,
+                                    variant = GlassVariant.OVERLAY,
+                                    elevationOverride = 4.dp
+                                )
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .width(16.dp)
-                                            .height(3.dp)
+                                            .width(12.dp)
+                                            .height(2.5.dp)
                                             .clip(RoundedCornerShape(50))
                                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
                                     )
@@ -1580,58 +1627,14 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                     Icon(
                                         imageVector = Icons.Default.KeyboardArrowDown,
                                         contentDescription = stringResource(R.string.tray_show_main_tools),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                        if (hasActionsRow && !isSubTrayExpanded) {
-                            var subPullDragY by remember { mutableFloatStateOf(0f) }
-                            val pillShape = RoundedCornerShape(50)
-                            Surface(
-                                color = Color.Transparent,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                shape = pillShape,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .pointerInput(Unit) {
-                                        detectVerticalDragGestures(
-                                            onDragStart = { subPullDragY = 0f },
-                                            onDragEnd = {
-                                                if (subPullDragY > 18f) isSubTrayExpanded = true
-                                                subPullDragY = 0f
-                                            },
-                                            onVerticalDrag = { _, dragAmount -> subPullDragY += dragAmount }
-                                        )
-                                    }
-                                    .glassLiveBackdrop(shape = pillShape, variant = GlassVariant.OVERLAY, elevationOverride = 4.dp)
-                                    .clip(pillShape)
-                                    .clickable { isSubTrayExpanded = true }
-                                    .testTag("viewer_sub_tray_expand_pill")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.tray_show_sub_tools),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = stringResource(R.string.tray_show_sub_tools),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
                             }
@@ -1639,17 +1642,26 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
                     }
                 }
 
+                // Status pill, compact Dimensions chip, and multi-select/inspect chips rise to top-left when collapsed
                 Column(
                     modifier = Modifier
+                        .align(Alignment.TopStart)
                         .fillMaxWidth()
-                        .padding(end = 134.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                        .padding(start = 6.dp, top = statusColTopPadding),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
-                    ActiveToolStatusPill(selectionState = selectionState)
-                    dimensionChipContent()
+                    Box(modifier = Modifier.padding(end = collapsedTopRowEndPad)) {
+                        ActiveToolStatusPill(selectionState = selectionState)
+                    }
+                    Box(modifier = Modifier.padding(end = 134.dp)) {
+                        dimensionChipContent()
+                    }
+                    undoRedoPillContent()
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier
+                            .padding(end = 134.dp)
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1696,6 +1708,133 @@ fun BoxScope.TopEmbeddedToolsTrayAndActions(
 }
 
 @Composable
+private fun TrayScrollArrowButton(
+    icon: ImageVector,
+    contentDescription: String,
+    surfaceColor: Color,
+    testTagName: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // Keep visual arrow compact (24dp) with zero gradient behind it, while preserving a 48dp touch target
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.size(24.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .requiredSize(48.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
+                .testTag(testTagName)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = surfaceColor.copy(alpha = 0.96f),
+                shadowElevation = 2.dp,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
+                modifier = Modifier.size(22.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = contentDescription,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrayGroupDivider(isVertical: Boolean) {
+    if (isVertical) {
+        HorizontalDivider(
+            modifier = Modifier
+                .width(24.dp)
+                .padding(vertical = 2.dp),
+            thickness = 0.8.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        )
+    } else {
+        VerticalDivider(
+            modifier = Modifier
+                .height(22.dp)
+                .padding(horizontal = 2.dp),
+            thickness = 0.8.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        )
+    }
+}
+
+@Composable
+private fun SubToolVarietyChip(
+    selected: Boolean,
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    testTagName: String
+) {
+    val chipShape = RoundedCornerShape(14.dp)
+    val glass = LocalGlassStyle.current
+    val bgColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.86f)
+    }
+    val fgColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .height(32.dp)
+            .clip(chipShape)
+            .clickable(onClick = onClick)
+            .testTag(testTagName)
+    ) {
+        Surface(
+            shape = chipShape,
+            color = bgColor,
+            border = if (selected) {
+                BorderStroke(1.2.dp, MaterialTheme.colorScheme.primaryContainer)
+            } else {
+                BorderStroke(0.85.dp, glass.outerContrastBorderColor)
+            },
+            tonalElevation = 0.dp,
+            shadowElevation = if (selected) 2.dp else 0.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = fgColor,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = fgColor,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ViewerTrayToolItems(
     selectionState: SelectionState,
     viewerState: ViewerState,
@@ -1703,20 +1842,17 @@ private fun ViewerTrayToolItems(
     isAnyGizmoToolActive: Boolean,
     activeGizmoIcon: ImageVector,
     activeGizmoLabel: String,
-    showGizmoSubMenu: Boolean,
-    onShowGizmoSubMenuChange: (Boolean) -> Unit,
     hasDoors: Boolean,
     hasDrawers: Boolean,
     hasSelection: Boolean,
     isHardwareDrawerOpen: Boolean,
-    isFullScreen: Boolean,
     isExplodedSliderExpanded: Boolean,
     onExplodedSliderExpandedChange: (Boolean) -> Unit,
     isVertical: Boolean,
     onSelectOrbitTool: () -> Unit,
     onTogglePanMode: () -> Unit,
     onToggleMultiSelectMode: () -> Unit,
-    onSelectGizmoToolMode: (GizmoToolMode) -> Unit,
+    onToggleTransformGizmoMode: () -> Unit,
     onToggleEdgeEditMode: () -> Unit,
     onToggleTapeMeasureMode: () -> Unit,
     onToggleWireframeMode: () -> Unit,
@@ -1727,8 +1863,11 @@ private fun ViewerTrayToolItems(
     onToggleHardwareDrawer: () -> Unit,
     onZoomSelectedPart: () -> Unit,
     onCaptureSnapshot: () -> Unit,
-    onOpenArView: (() -> Unit)? = null
+    onOpenArView: (() -> Unit)? = null,
+    isolateMode: IsolateMode = IsolateMode.OFF,
+    onCycleIsolateMode: () -> Unit = {}
 ) {
+    // 1. Navigate & Select
     ViewerTooltipIconToggleButton(
         checked = isOrbitActive,
         onCheckedChange = { onSelectOrbitTool() },
@@ -1745,18 +1884,42 @@ private fun ViewerTrayToolItems(
         tooltipText = stringResource(R.string.tooltip_pan),
         testTagName = "top_pan_btn"
     )
-    ViewerTooltipIconToggleButton(
-        checked = selectionState.isMultiSelectMode,
-        onCheckedChange = { onToggleMultiSelectMode() },
-        icon = Icons.Default.SelectAll,
-        contentDescription = stringResource(R.string.tool_multi_select),
-        tooltipText = stringResource(R.string.tooltip_multi_select),
-        testTagName = "viewer_multiselect_btn"
-    )
+    Box {
+        ViewerTooltipIconToggleButton(
+            checked = selectionState.isMultiSelectMode,
+            onCheckedChange = { onToggleMultiSelectMode() },
+            icon = Icons.Default.SelectAll,
+            contentDescription = stringResource(R.string.tool_multi_select),
+            tooltipText = stringResource(R.string.tooltip_multi_select),
+            testTagName = "viewer_multiselect_btn"
+        )
+        Icon(
+            imageVector = Icons.Default.ArrowDropDown,
+            contentDescription = null,
+            tint = if (selectionState.isMultiSelectMode) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 5.dp, bottom = 5.dp)
+                .size(11.dp)
+        )
+    }
+    if (hasSelection) {
+        ViewerTooltipIconButton(
+            onClick = onZoomSelectedPart,
+            icon = Icons.Default.CenterFocusStrong,
+            contentDescription = stringResource(R.string.zoom_selected_part),
+            testTagName = "zoom_part_btn"
+        )
+    }
+
+    TrayGroupDivider(isVertical = isVertical)
+
+    // 2. Transform & Measure
     Box {
         ViewerTooltipIconToggleButton(
             checked = isAnyGizmoToolActive,
-            onCheckedChange = { onShowGizmoSubMenuChange(true) },
+            onCheckedChange = { onToggleTransformGizmoMode() },
             icon = activeGizmoIcon,
             contentDescription = activeGizmoLabel,
             tooltipText = activeGizmoLabel,
@@ -1772,56 +1935,6 @@ private fun ViewerTrayToolItems(
                 .padding(end = 5.dp, bottom = 5.dp)
                 .size(11.dp)
         )
-        DropdownMenu(
-            expanded = showGizmoSubMenu,
-            onDismissRequest = { onShowGizmoSubMenuChange(false) },
-            modifier = Modifier.testTag("gizmo_tool_submenu")
-        ) {
-            listOf(
-                Triple(GizmoToolMode.ALL_IN_ONE, Icons.Default.Transform, R.string.gizmo_tool_all_in_one),
-                Triple(GizmoToolMode.MOVE_ONLY, Icons.Default.ControlCamera, R.string.gizmo_tool_move_only),
-                Triple(GizmoToolMode.ROTATE_ONLY, Icons.Default.RotateRight, R.string.gizmo_tool_rotate_only),
-                Triple(GizmoToolMode.SCALE_ONLY, Icons.Default.AspectRatio, R.string.gizmo_tool_scale_only)
-            ).forEach { (mode, icon, labelRes) ->
-                val isSelectedMode = viewerState.viewerGizmoToolMode == mode
-                val testTag = when (mode) {
-                    GizmoToolMode.ALL_IN_ONE -> "gizmo_submenu_all_in_one"
-                    GizmoToolMode.MOVE_ONLY -> "gizmo_submenu_move_only"
-                    GizmoToolMode.ROTATE_ONLY -> "gizmo_submenu_rotate_only"
-                    GizmoToolMode.SCALE_ONLY -> "gizmo_submenu_scale_only"
-                }
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(labelRes),
-                            fontWeight = if (isSelectedMode) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = if (isSelectedMode) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    trailingIcon = if (isSelectedMode) {
-                        {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    } else null,
-                    onClick = {
-                        onShowGizmoSubMenuChange(false)
-                        onSelectGizmoToolMode(mode)
-                    },
-                    modifier = Modifier.testTag(testTag)
-                )
-            }
-        }
     }
     ViewerTooltipIconToggleButton(
         checked = selectionState.isEdgeEditMode,
@@ -1839,13 +1952,18 @@ private fun ViewerTrayToolItems(
         tooltipText = stringResource(R.string.tooltip_tape_measure),
         testTagName = "tray_tape_measure_btn"
     )
+    ViewerTooltipIconToggleButton(
+        checked = viewerState.viewerSmartGuidesEnabled,
+        onCheckedChange = { onToggleSmartGuides() },
+        icon = Icons.Default.AlignHorizontalCenter,
+        contentDescription = stringResource(R.string.smart_guides_short),
+        tooltipText = stringResource(R.string.smart_guides_toggle),
+        testTagName = "tray_smart_guides_btn"
+    )
 
-    if (isVertical) {
-        HorizontalDivider(modifier = Modifier.width(24.dp).padding(vertical = 2.dp))
-    } else {
-        VerticalDivider(modifier = Modifier.height(22.dp).padding(horizontal = 2.dp))
-    }
+    TrayGroupDivider(isVertical = isVertical)
 
+    // 3. View & Display
     ViewerTooltipIconToggleButton(
         checked = viewerState.isWireframeMode,
         onCheckedChange = { onToggleWireframeMode() },
@@ -1876,20 +1994,46 @@ private fun ViewerTrayToolItems(
         testTagName = "tray_grid_toggle_btn"
     )
     ViewerTooltipIconToggleButton(
-        checked = viewerState.viewerSmartGuidesEnabled,
-        onCheckedChange = { onToggleSmartGuides() },
-        icon = Icons.Default.AlignHorizontalCenter,
-        contentDescription = stringResource(R.string.smart_guides_short),
-        tooltipText = stringResource(R.string.smart_guides_toggle),
-        testTagName = "tray_smart_guides_btn"
-    )
-    ViewerTooltipIconToggleButton(
         checked = viewerState.showDimensions,
         onCheckedChange = { onToggleDimensions() },
         icon = Icons.Default.Straighten,
         contentDescription = stringResource(R.string.toggle_dimensions),
         testTagName = "tray_dimensions_toggle_btn"
     )
+    ViewerTooltipIconToggleButton(
+        checked = isExplodedSliderExpanded || viewerState.explodedFactor > 0.01f,
+        onCheckedChange = { onExplodedSliderExpandedChange(!isExplodedSliderExpanded) },
+        icon = Icons.Default.Layers,
+        contentDescription = stringResource(R.string.exploded_view),
+        testTagName = "tray_exploded_btn"
+    )
+    if (hasSelection || isolateMode != IsolateMode.OFF) {
+        val isIsolateActive = isolateMode != IsolateMode.OFF
+        Box {
+            ViewerTooltipIconToggleButton(
+                checked = isIsolateActive,
+                onCheckedChange = { onCycleIsolateMode() },
+                icon = Icons.Default.FilterCenterFocus,
+                contentDescription = stringResource(R.string.tool_isolate),
+                tooltipText = stringResource(R.string.tool_isolate),
+                testTagName = "tray_isolate_btn"
+            )
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                tint = if (isIsolateActive) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 5.dp, bottom = 5.dp)
+                    .size(11.dp)
+            )
+        }
+    }
+
+    TrayGroupDivider(isVertical = isVertical)
+
+    // 4. Inspect & Output
     ViewerTooltipIconToggleButton(
         checked = isHardwareDrawerOpen,
         onCheckedChange = { onToggleHardwareDrawer() },
@@ -1898,14 +2042,6 @@ private fun ViewerTrayToolItems(
         tooltipText = stringResource(R.string.tooltip_hardware_catalog),
         testTagName = "viewer_hardware_library_btn"
     )
-    if (hasSelection) {
-        ViewerTooltipIconButton(
-            onClick = onZoomSelectedPart,
-            icon = Icons.Default.CenterFocusStrong,
-            contentDescription = stringResource(R.string.zoom_selected_part),
-            testTagName = "zoom_part_btn"
-        )
-    }
     ViewerTooltipIconButton(
         onClick = onCaptureSnapshot,
         icon = Icons.Default.CameraAlt,
@@ -1923,13 +2059,6 @@ private fun ViewerTrayToolItems(
             testTagName = "tray_view_in_ar_btn"
         )
     }
-    ViewerTooltipIconToggleButton(
-        checked = isExplodedSliderExpanded || viewerState.explodedFactor > 0.01f,
-        onCheckedChange = { onExplodedSliderExpandedChange(!isExplodedSliderExpanded) },
-        icon = Icons.Default.Layers,
-        contentDescription = stringResource(R.string.exploded_view),
-        testTagName = "tray_exploded_btn"
-    )
 }
 
 @Composable

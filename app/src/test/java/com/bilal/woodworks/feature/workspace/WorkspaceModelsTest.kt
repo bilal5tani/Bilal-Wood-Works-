@@ -12,6 +12,10 @@ class WorkspaceModelsTest {
         assertEquals(WorkspaceMode.BLANK_CANVAS, WorkspaceMode.fromRouteArg("scratch", isFreeDesign = false))
         assertEquals(WorkspaceMode.LAYOUT, WorkspaceMode.fromRouteArg("layout", isFreeDesign = false))
         assertEquals(WorkspaceMode.LAYOUT, WorkspaceMode.fromRouteArg("section_edit", isFreeDesign = true))
+        assertEquals(WorkspaceMode.SIMPLE_STUDIO, WorkspaceMode.fromRouteArg("simple_studio", isFreeDesign = false))
+        assertEquals(WorkspaceMode.SIMPLE_STUDIO, WorkspaceMode.fromRouteArg("client_view", isFreeDesign = true))
+        assertEquals(WorkspaceMode.SIMPLE_STUDIO, WorkspaceMode.fromRouteArg("simple", isFreeDesign = false))
+        assertEquals(WorkspaceMode.SIMPLE_STUDIO, WorkspaceMode.fromRouteArg("client", isFreeDesign = true))
     }
 
     @Test

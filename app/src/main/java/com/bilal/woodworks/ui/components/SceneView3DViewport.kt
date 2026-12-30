@@ -47,6 +47,9 @@ import com.bilal.woodworks.data.local.prefs.LightingPreset
 import com.bilal.woodworks.data.local.prefs.ViewportTheme
 import com.bilal.woodworks.domain.calc.FrameChoolJoint
 import com.bilal.woodworks.domain.calc.FrameJoineryEngine
+import com.bilal.woodworks.domain.calc.IsolateMode
+import com.bilal.woodworks.domain.calc.IsolateScope
+import com.bilal.woodworks.domain.calc.computeIsolatedPartIds
 import com.bilal.woodworks.domain.calc.GizmoSize
 import com.bilal.woodworks.domain.calc.GizmoToolMode
 import com.bilal.woodworks.domain.calc.MaterialRateInfo
@@ -94,7 +97,11 @@ import com.bilal.woodworks.ui.components.viewport.captureViewportSnapshot
 import com.bilal.woodworks.ui.components.viewport.collectViewportMarqueePartIndices
 import com.bilal.woodworks.ui.components.viewport.computeViewportFitDistance
 import com.bilal.woodworks.ui.components.viewport.computeViewportProductBoundsM
+import com.bilal.woodworks.ui.components.viewport.applyOfflineRenderQuality
+import com.bilal.woodworks.ui.components.viewport.applyPhotorealisticViewportQuality
+import com.bilal.woodworks.ui.components.viewport.buildStudioStageNodes
 import com.bilal.woodworks.ui.components.viewport.createViewportStudioEnvironment
+import com.bilal.woodworks.ui.components.viewport.restoreInteractiveViewportQuality
 import com.bilal.woodworks.ui.components.viewport.handleViewportDoubleTap
 import com.bilal.woodworks.ui.components.viewport.handleViewportLongPress
 import com.bilal.woodworks.ui.components.viewport.handleViewportSingleTapConfirmed
@@ -104,6 +111,7 @@ import com.bilal.woodworks.ui.components.viewport.rebuildViewportFloorGridAndAxe
 import com.bilal.woodworks.ui.components.viewport.rebuildViewportSceneNodes
 import com.bilal.woodworks.ui.components.viewport.reblurCachedGlassBackdrop
 import com.bilal.woodworks.ui.components.viewport.runLiveGlassBackdropLoop
+import com.bilal.woodworks.ui.components.viewport.ensureViewportGhostNodes
 import com.bilal.woodworks.ui.components.viewport.syncViewportExplodedAndAssemblyTransforms
 import com.bilal.woodworks.ui.components.viewport.syncViewportShadowFlags
 import com.bilal.woodworks.ui.components.viewport.wireframeThemePalette
@@ -203,6 +211,9 @@ fun SceneView3DViewport(
     gizmoScalingSensitivity: Float = 1.0f,
     liveReadoutBottomOffset: Dp = 64.dp,
     viewCubeTopPadding: Dp = 90.dp,
+    showViewCubeFull: Boolean = true,
+    isolateMode: IsolateMode = IsolateMode.OFF,
+    isolateScope: IsolateScope = IsolateScope.SELECTED_AND_CONNECTED,
     focusPartTrigger: Int = 0,
     resetCameraTrigger: Int = 0,
     cameraPresetTrigger: Int = 0,
@@ -263,6 +274,25 @@ fun SceneView3DViewport(
     )
 
     val modelView = rememberView(engine)
+    val studioColorGrading = remember(engine, modelView) {
+        applyPhotorealisticViewportQuality(
+            engine = engine,
+            filamentView = modelView,
+            shadowsEnabled = true
+        )
+    }
+    DisposableEffect(engine, studioColorGrading) {
+        onDispose {
+            studioColorGrading?.let { cg ->
+                runCatching { engine.destroyColorGrading(cg) }
+            }
+        }
+    }
+    LaunchedEffect(modelView, shadowsEnabled) {
+        runCatching {
+            modelView.setShadowType(com.google.android.filament.View.ShadowType.PCF)
+        }
+    }
     val renderer = rememberRenderer(engine)
     val scene = rememberScene(engine)
     val materialLoader = rememberMaterialLoader(engine)
@@ -466,7 +496,8 @@ fun SceneView3DViewport(
             fovDeg = activeFovDeg,
             isOrtho2d = useTrueOrtho2d,
             vpWidth = viewportSize.width,
-            vpHeight = viewportSize.height
+            vpHeight = viewportSize.height,
+            fillFraction = if (isFullScreen) 0.66f else 0.58f
         )
         snapAnimJob = snapScope.launch {
             val anim = Animatable(0f)
@@ -526,7 +557,8 @@ fun SceneView3DViewport(
                 fovDeg = targetFov,
                 isOrtho2d = targetOrtho2d,
                 vpWidth = viewportSize.width,
-                vpHeight = viewportSize.height
+                vpHeight = viewportSize.height,
+                fillFraction = if (isFullScreen) 0.66f else 0.58f
             )
         } else {
             val startHalfTan = tan(Math.toRadians(startFov * 0.5))
@@ -583,6 +615,26 @@ fun SceneView3DViewport(
                 is2dOrthoView -> 8.0
                 cameraPreset == CameraPreset.PERSPECTIVE -> 52.0
                 else -> 22.0
+            }
+            val fitFill = if (isFullScreen) 0.66f else 0.58f
+            if (viewportSize.width > 10 && viewportSize.height > 10) {
+                val (goalTarget, goalHalfExtents) = computeViewportProductBoundsM(
+                    partBindings = partBindingsRef[0],
+                    actualBoundsMm = actualBoundsMm,
+                    framingMaxDimM = framingMaxDimM,
+                    centerTarget = centerTarget
+                )
+                cameraManipulator.target = goalTarget
+                cameraManipulator.distance = computeViewportFitDistance(
+                    cameraManipulator = cameraManipulator,
+                    pose = poseForCameraPreset(cameraPreset),
+                    halfExtents = goalHalfExtents,
+                    fovDeg = activeFovDeg,
+                    isOrtho2d = is2dOrthoView,
+                    vpWidth = viewportSize.width,
+                    vpHeight = viewportSize.height,
+                    fillFraction = fitFill
+                )
             }
             applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height, ortho2d = is2dOrthoView)
             cameraNode.transform = cameraManipulator.getTransform()
@@ -906,6 +958,16 @@ fun SceneView3DViewport(
         partBindings.forEach { it.decalNodes = emptyList() }
     }
 
+    val isolatedPartIds = remember(isolateMode, isolateScope, effectiveSelectedIds, design.parts, choolJoints) {
+        computeIsolatedPartIds(
+            isolateMode = isolateMode,
+            isolateScope = isolateScope,
+            selectedIds = effectiveSelectedIds,
+            parts = design.parts,
+            choolJoints = choolJoints
+        )
+    }
+
     LaunchedEffect(
         partBindings,
         choolBindings,
@@ -916,9 +978,20 @@ fun SceneView3DViewport(
         explodedFactor,
         assemblyVisiblePartIds,
         assemblyHighlightPartIds,
+        isolateMode,
+        isolatedPartIds,
         isWireframeMode,
         centerY
     ) {
+        if (isolateMode == IsolateMode.GHOST_OTHERS && partBindings.isNotEmpty()) {
+            ensureViewportGhostNodes(
+                engine = engine,
+                partBindings = partBindings,
+                childNodes = childNodes,
+                extraPartNodes = extraPartNodes,
+                wireDefaultMat = wireMats.default
+            )
+        }
         syncViewportExplodedAndAssemblyTransforms(
             partBindings = partBindings,
             choolBindings = choolBindings,
@@ -931,7 +1004,9 @@ fun SceneView3DViewport(
             assemblyHighlightPartIds = assemblyHighlightPartIds,
             isWireframeMode = isWireframeMode,
             centerY = centerY,
-            partBvh = partBvh
+            partBvh = partBvh,
+            isolateMode = isolateMode,
+            isolatedPartIds = isolatedPartIds
         )
         if (isWireframeMode) {
             projectedTick++
@@ -940,71 +1015,75 @@ fun SceneView3DViewport(
 
     val rootView = LocalView.current
 
-    LaunchedEffect(design, rates) {
+    LaunchedEffect(design, rates, viewportTheme, maxDimM, isWireframeMode, shadowsEnabled, actualBoundsMm) {
         currentOnSnapshotReady?.invoke {
-            captureViewportSnapshot(rootView, design, rates) { bmp ->
-                currentOnBitmapCaptured(bmp)
+            snapScope.launch {
+                val savedGridNodes = gridNodes.toList()
+                val stageBounds = actualBoundsMm
+                val stageCenterX = stageBounds?.let { (it.first.x / 1000.0).toFloat() } ?: 0f
+                val stageCenterZ = stageBounds?.let { (it.first.z / 1000.0).toFloat() } ?: 0f
+                val stageMinZ = stageBounds?.let { ((it.first.z - it.second.depthZ * 0.5) / 1000.0).toFloat() } ?: (-maxDimM * 0.4f)
+                val stageMinY = stageBounds?.let { ((it.first.y - it.second.heightY * 0.5) / 1000.0).toFloat() } ?: 0f
+                val tempStage = if (!isWireframeMode) {
+                    runCatching {
+                        buildStudioStageNodes(
+                            engine = engine,
+                            materialLoader = materialLoader,
+                            viewportTheme = viewportTheme,
+                            maxDimM = maxDimM,
+                            centerX = stageCenterX,
+                            centerZ = stageCenterZ,
+                            minZ = stageMinZ,
+                            minY = stageMinY.coerceAtMost(0f)
+                        )
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                if (savedGridNodes.isNotEmpty()) {
+                    childNodes.removeAll(savedGridNodes.toSet())
+                }
+                if (tempStage != null) {
+                    childNodes.addAll(tempStage.nodes)
+                    applyOfflineRenderQuality(modelView, shadowsEnabled)
+                }
+                kotlinx.coroutines.delay(200L)
+                var restored = false
+                fun restoreViewportHelpers() {
+                    if (restored) return
+                    restored = true
+                    if (tempStage != null) {
+                        restoreInteractiveViewportQuality(modelView, shadowsEnabled)
+                        childNodes.removeAll(tempStage.nodes.toSet())
+                        tempStage.destroy(engine, materialLoader)
+                    }
+                    if (savedGridNodes.isNotEmpty()) {
+                        savedGridNodes.forEach { n ->
+                            if (n in gridNodes && n !in childNodes) {
+                                childNodes.add(n)
+                            }
+                        }
+                    }
+                }
+                try {
+                    captureViewportSnapshot(rootView, design, rates) { bmp ->
+                        restoreViewportHelpers()
+                        currentOnBitmapCaptured(bmp)
+                    }
+                } catch (t: Throwable) {
+                    restoreViewportHelpers()
+                    throw t
+                }
             }
         }
     }
 
-    val liveGlassStyle = LocalGlassStyle.current
     val liveGlassBackdrop = LocalGlassBackdropState.current
-    val currentBlurRadiusDp by rememberUpdatedState(liveGlassStyle.blurRadiusDp)
-    val currentGlassEnabled by rememberUpdatedState(liveGlassStyle.enabled)
-    val liveOpenProgress by rememberUpdatedState(openProgress)
 
-    val backdropSceneVersion = remember(
-        design,
-        rates,
-        viewportTheme,
-        doorsOpen,
-        explodedFactor,
-        isWireframeMode,
-        shadowsEnabled,
-        lightingBrightness,
-        lightingPreset,
-        lightAzimuthDeg,
-        lightElevationDeg,
-        shadowIntensity,
-        showGrid,
-        showAxes,
-        showJointsInViewer,
-        cameraPresetTrigger,
-        resetCameraTrigger,
-        focusPartTrigger,
-        viewportSize.width,
-        viewportSize.height
-    ) { System.nanoTime() }
-    val currentBackdropSceneVersion by rememberUpdatedState(backdropSceneVersion)
-
-    LaunchedEffect(liveGlassBackdrop, liveGlassStyle.enabled, liveGlassStyle.blurRadiusDp) {
-        if (liveGlassBackdrop == null) return@LaunchedEffect
-        reblurCachedGlassBackdrop(
-            liveGlassBackdrop = liveGlassBackdrop,
-            glassEnabled = liveGlassStyle.enabled,
-            blurRadiusDp = liveGlassStyle.blurRadiusDp,
-            getCurrentGlassEnabled = { currentGlassEnabled },
-            getCurrentBlurRadiusDp = { currentBlurRadiusDp }
-        )
-    }
-
-    LaunchedEffect(liveGlassBackdrop, liveGlassStyle.enabled, liveGlassStyle.blurRadiusDp > 0.5f, rootView) {
-        if (liveGlassBackdrop == null || !liveGlassStyle.enabled || liveGlassStyle.blurRadiusDp <= 0.5f) {
-            return@LaunchedEffect
-        }
-        runLiveGlassBackdropLoop(
-            liveGlassBackdrop = liveGlassBackdrop,
-            rootView = rootView,
-            design = design,
-            rates = rates,
-            cameraManipulator = cameraManipulator,
-            snapScope = snapScope,
-            getCurrentGlassEnabled = { currentGlassEnabled },
-            getCurrentBlurRadiusDp = { currentBlurRadiusDp },
-            getCurrentBackdropSceneVersion = { currentBackdropSceneVersion },
-            getLiveOpenProgress = { liveOpenProgress }
-        )
+    // 3D viewer overlays now use a crisp static translucent frosted tint instead of live PixelCopy blur
+    // so there is zero frame lag and lower battery drain.
+    LaunchedEffect(liveGlassBackdrop) {
+        liveGlassBackdrop?.clear()
     }
 
     val isCustomDesign = design.spec is ProductSpec.CustomSpec
@@ -1096,8 +1175,46 @@ fun SceneView3DViewport(
     val marqueeStartState = remember { mutableStateOf<Offset?>(null) }
     val marqueeEndState = remember { mutableStateOf<Offset?>(null) }
 
-    LaunchedEffect(viewportSize.width, viewportSize.height) {
-        applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height)
+    var lastFittedFullScreen by remember { mutableStateOf<Boolean?>(null) }
+    var lastFittedDesignId by remember { mutableStateOf<String?>(null) }
+    var lastFittedVpW by remember { mutableStateOf(0) }
+    var lastFittedVpH by remember { mutableStateOf(0) }
+    LaunchedEffect(viewportSize.width, viewportSize.height, isFullScreen, design.id) {
+        applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height, ortho2d = useTrueOrtho2d)
+        val hasValidSize = viewportSize.width > 10 && viewportSize.height > 10
+        val sizeChangedMeaningfully = kotlin.math.abs(viewportSize.width - lastFittedVpW) > 40 ||
+            kotlin.math.abs(viewportSize.height - lastFittedVpH) > 40
+        if (hasValidSize && (lastFittedDesignId != design.id || lastFittedFullScreen != isFullScreen || sizeChangedMeaningfully)) {
+            val (goalTarget, goalHalfExtents) = computeViewportProductBoundsM(
+                partBindings = partBindingsRef[0],
+                actualBoundsMm = actualBoundsMm,
+                framingMaxDimM = framingMaxDimM,
+                centerTarget = centerTarget
+            )
+            val currentPose = ViewCubeCameraPose(
+                yawRad = cameraManipulator.yawRad,
+                pitchRad = cameraManipulator.pitchRad,
+                rollRad = cameraManipulator.rollRad
+            )
+            cameraManipulator.target = goalTarget
+            cameraManipulator.distance = computeViewportFitDistance(
+                cameraManipulator = cameraManipulator,
+                pose = currentPose,
+                halfExtents = goalHalfExtents,
+                fovDeg = activeFovDeg,
+                isOrtho2d = useTrueOrtho2d,
+                vpWidth = viewportSize.width,
+                vpHeight = viewportSize.height,
+                fillFraction = if (isFullScreen) 0.66f else 0.58f
+            )
+            cameraNode.transform = cameraManipulator.getTransform()
+            applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height, ortho2d = useTrueOrtho2d)
+            projectedTick++
+            lastFittedDesignId = design.id
+            lastFittedFullScreen = isFullScreen
+            lastFittedVpW = viewportSize.width
+            lastFittedVpH = viewportSize.height
+        }
     }
 
     val currentChoolBindings by rememberUpdatedState(choolBindings)
@@ -1574,6 +1691,7 @@ fun SceneView3DViewport(
                 isPerspectiveFov = usePerspectiveFov,
                 viewportTheme = viewportTheme,
                 compactMode = isCompactViewCube,
+                showOnlyHomeButton = !showViewCubeFull,
                 onSnapPose = { targetPose ->
                     snapCameraSmooth(targetPose, resetTargetAndDist = false)
                 },
