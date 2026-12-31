@@ -413,10 +413,10 @@ fun SceneView3DViewport(
     }
 
     var projectedTick by remember { mutableLongStateOf(0L) }
-    var usePerspectiveFov by remember(cameraPreset) {
+    var usePerspectiveFov by remember {
         mutableStateOf(cameraPreset == CameraPreset.PERSPECTIVE)
     }
-    var useTrueOrtho2d by remember(cameraPreset) {
+    var useTrueOrtho2d by remember {
         mutableStateOf(
             cameraPreset == CameraPreset.TOP ||
                 cameraPreset == CameraPreset.BOTTOM ||
@@ -424,7 +424,7 @@ fun SceneView3DViewport(
                 cameraPreset == CameraPreset.RIGHT
         )
     }
-    var activeFovDeg by remember(cameraPreset) {
+    var activeFovDeg by remember {
         mutableDoubleStateOf(
             when (cameraPreset) {
                 CameraPreset.PERSPECTIVE -> 52.0
@@ -432,6 +432,18 @@ fun SceneView3DViewport(
                 else -> 22.0
             }
         )
+    }
+    LaunchedEffect(cameraPreset) {
+        usePerspectiveFov = cameraPreset == CameraPreset.PERSPECTIVE
+        useTrueOrtho2d = cameraPreset == CameraPreset.TOP ||
+            cameraPreset == CameraPreset.BOTTOM ||
+            cameraPreset == CameraPreset.LEFT ||
+            cameraPreset == CameraPreset.RIGHT
+        activeFovDeg = when (cameraPreset) {
+            CameraPreset.PERSPECTIVE -> 52.0
+            CameraPreset.TOP, CameraPreset.BOTTOM, CameraPreset.LEFT, CameraPreset.RIGHT -> 8.0
+            else -> 22.0
+        }
     }
     var viewportSize by remember { mutableStateOf(IntSize(1, 1)) }
     val snapScope = rememberCoroutineScope()
@@ -1152,25 +1164,42 @@ fun SceneView3DViewport(
         }
     }
 
+    // Stable MutableState holders: touchEnv is remembered once, so keying remember(...) here would
+    // orphan the delegates captured by touchEnv setters whenever selection or baseEditBox changes.
     var activeResizerHandle by remember { mutableStateOf<BoundingBoxResizerHandle?>(null) }
     var uniformResizerCorner by remember { mutableStateOf(true) }
-    var previewBox by remember(baseEditBox, isEdgeEditMode, activeGizmoMode) { mutableStateOf(baseEditBox) }
-    var activeSmartGuides by remember(effectiveSelectedIds, isEdgeEditMode, activeGizmoMode) {
-        mutableStateOf<SmartGuidesResult?>(null)
-    }
+    var previewBox by remember { mutableStateOf(baseEditBox) }
+    var activeSmartGuides by remember { mutableStateOf<SmartGuidesResult?>(null) }
     var lastSmartGuideHapticSig by remember { mutableStateOf("") }
-    var activeMoveHandle by remember(effectiveSelectedIds, isMovePartMode) { mutableStateOf<MoveAxisHandle?>(null) }
-    var activeUniversalHandle by remember(effectiveSelectedIds, activeGizmoMode) { mutableStateOf<UniversalGizmoHandle?>(null) }
-    var movePreviewOffsetM by remember(baseEditBox, activeGizmoMode) { mutableStateOf(Float3(0f, 0f, 0f)) }
-    var activeRotAxis by remember(effectiveSelectedIds, isRotatePartMode) { mutableStateOf<StudioArrayAxis?>(null) }
-    var rotatePreviewTilt by remember(selectedSinglePart?.id, selectedSinglePart?.tiltRotationDeg, activeGizmoMode) {
-        mutableStateOf<RotationDeg?>(null)
+    var activeMoveHandle by remember { mutableStateOf<MoveAxisHandle?>(null) }
+    var activeUniversalHandle by remember { mutableStateOf<UniversalGizmoHandle?>(null) }
+    var movePreviewOffsetM by remember { mutableStateOf(Float3(0f, 0f, 0f)) }
+    var activeRotAxis by remember { mutableStateOf<StudioArrayAxis?>(null) }
+    var rotatePreviewTilt by remember { mutableStateOf<RotationDeg?>(null) }
+    var groupRotatePreview by remember { mutableStateOf<Pair<StudioArrayAxis, Double>?>(null) }
+    var activeRotateProtractor by remember { mutableStateOf<RotateProtractorState?>(null) }
+    LaunchedEffect(baseEditBox, isEdgeEditMode, activeGizmoMode) {
+        previewBox = baseEditBox
     }
-    var groupRotatePreview by remember(effectiveSelectedIds, activeGizmoMode) {
-        mutableStateOf<Pair<StudioArrayAxis, Double>?>(null)
+    LaunchedEffect(baseEditBox, activeGizmoMode) {
+        movePreviewOffsetM = Float3(0f, 0f, 0f)
     }
-    var activeRotateProtractor by remember(effectiveSelectedIds, activeGizmoMode) {
-        mutableStateOf<RotateProtractorState?>(null)
+    LaunchedEffect(effectiveSelectedIds, isEdgeEditMode, activeGizmoMode) {
+        activeSmartGuides = null
+    }
+    LaunchedEffect(effectiveSelectedIds, isMovePartMode) {
+        activeMoveHandle = null
+    }
+    LaunchedEffect(effectiveSelectedIds, activeGizmoMode) {
+        activeUniversalHandle = null
+        groupRotatePreview = null
+        activeRotateProtractor = null
+    }
+    LaunchedEffect(effectiveSelectedIds, isRotatePartMode) {
+        activeRotAxis = null
+    }
+    LaunchedEffect(selectedSinglePart?.id, selectedSinglePart?.tiltRotationDeg, activeGizmoMode) {
+        rotatePreviewTilt = null
     }
     val marqueeStartState = remember { mutableStateOf<Offset?>(null) }
     val marqueeEndState = remember { mutableStateOf<Offset?>(null) }
@@ -1378,17 +1407,17 @@ fun SceneView3DViewport(
             getSelectedPart = { currentSelectedPart },
             getSelectedPartsList = { currentSelectedPartsList },
             getBaseEditBox = { currentBaseEditBox },
-            getPreviewBox = { currentPreviewBox },
-            getMoveOffset = { currentMoveOffset },
-            getRotatePreviewTilt = { currentRotatePreviewTilt },
-            getGroupRotatePreview = { currentGroupRotatePreview },
+            getPreviewBox = { previewBox },
+            getMoveOffset = { movePreviewOffsetM },
+            getRotatePreviewTilt = { rotatePreviewTilt },
+            getGroupRotatePreview = { groupRotatePreview },
             getGizmoSize = { currentGizmoSize },
             getGizmoFlipSensitivity = { currentGizmoFlipSensitivity },
             getGizmoRotationSensitivity = { currentGizmoRotationSensitivity },
             getGizmoScalingSensitivity = { currentGizmoScalingSensitivity },
             getUniformResizerCorner = { currentUniformResizerCorner },
-            getActiveFovDeg = { currentActiveFovDeg },
-            getUseTrueOrtho2d = { currentUseTrueOrtho2d },
+            getActiveFovDeg = { activeFovDeg },
+            getUseTrueOrtho2d = { useTrueOrtho2d },
             getSmartGuidesEnabled = { currentSmartGuidesEnabled },
             getStationaryBoundsMm = { currentStationaryBoundsMm },
             getSnapGridMm = { currentSnapGridMm },

@@ -1053,6 +1053,7 @@ internal fun handleViewportTouchEvent(
                     env.setLastSmartGuideHapticSig("")
                     touchState.draggedResizerHandle = null
                     touchState.startBox = null
+                    env.setPreviewBox(baseBox)
                     if (event.actionMasked == MotionEvent.ACTION_UP) {
                         if (selParts.size > 1) {
                             env.onCommitGroupScale(
@@ -1157,6 +1158,7 @@ internal fun handleViewportTouchEvent(
                     touchState.rotStartAngleDeg = 0.0
                     touchState.lastRotSnapSig = ""
                     touchState.startBox = null
+                    env.setPreviewBox(baseBox)
                     env.setMovePreviewOffsetM(Float3(0f, 0f, 0f))
                     env.setRotatePreviewTilt(null)
                     env.setGroupRotatePreview(null)

@@ -445,6 +445,8 @@ fun Editor3DScreen(
                                             }
                                         },
                                         onOpenClientView = onOpenClientView,
+                                        onOpenModifierSheet = { showToolModifierSheet = true },
+                                        onEnterFullScreen = { isFullScreen = true },
                                         viewModel = viewModel
                                     )
                                 }
@@ -503,6 +505,8 @@ fun Editor3DScreen(
                                             }
                                         },
                                         onOpenClientView = onOpenClientView,
+                                        onOpenModifierSheet = { showToolModifierSheet = true },
+                                        onEnterFullScreen = { isFullScreen = true },
                                         viewModel = viewModel
                                     )
                                 }
@@ -1545,6 +1549,8 @@ private fun ColumnScope.EditorControlsPane(
     isAssemblyOpen: Boolean,
     onToggleAssembly: () -> Unit,
     onOpenClientView: (() -> Unit)?,
+    onOpenModifierSheet: () -> Unit = {},
+    onEnterFullScreen: () -> Unit = {},
     viewModel: EditorViewModel
 ) {
     if (design.isAiEstimate) {
@@ -1632,6 +1638,84 @@ private fun ColumnScope.EditorControlsPane(
         style = MaterialTheme.typography.labelSmall,
         color = if (selectionSlice.isTapeMeasureMode || selectionSlice.isTransformGizmoMode || selectionSlice.isEdgeEditMode || selectionSlice.isMovePartMode || selectionSlice.isPanMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     )
+
+    // Compact 3D Gizmo & Modify quick bar (visible even without entering Fullscreen)
+    androidx.compose.foundation.lazy.LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        item {
+            FilterChip(
+                selected = selectionSlice.isTransformGizmoMode,
+                onClick = { viewModel.toggleTransformGizmoMode() },
+                leadingIcon = { Icon(Icons.Default.Transform, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(stringResource(R.string.tool_universal_gizmo), maxLines = 1, softWrap = false) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("editor_quick_gizmo_all")
+            )
+        }
+        item {
+            FilterChip(
+                selected = selectionSlice.isMovePartMode,
+                onClick = { viewModel.toggleMovePartMode() },
+                leadingIcon = { Icon(Icons.Default.ControlCamera, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(stringResource(R.string.tool_move), maxLines = 1, softWrap = false) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("editor_quick_gizmo_move")
+            )
+        }
+        item {
+            FilterChip(
+                selected = selectionSlice.isEdgeEditMode,
+                onClick = { viewModel.toggleEdgeEditMode() },
+                leadingIcon = { Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(stringResource(R.string.tool_resizer), maxLines = 1, softWrap = false) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("editor_quick_gizmo_resize")
+            )
+        }
+        item {
+            FilterChip(
+                selected = selectionSlice.isRotatePartMode,
+                onClick = { viewModel.toggleRotatePartMode() },
+                leadingIcon = { Icon(Icons.Default.RotateRight, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(stringResource(R.string.tool_rotate), maxLines = 1, softWrap = false) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("editor_quick_gizmo_rotate")
+            )
+        }
+        item {
+            FilledTonalButton(
+                onClick = onOpenModifierSheet,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("editor_quick_modify_btn")
+            ) {
+                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.modifier_open_btn), maxLines = 1, softWrap = false)
+            }
+        }
+        item {
+            OutlinedButton(
+                onClick = onEnterFullScreen,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("editor_quick_fullscreen_btn")
+            ) {
+                Icon(Icons.Default.Fullscreen, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.tooltip_fullscreen), maxLines = 1, softWrap = false)
+            }
+        }
+    }
 
     // Exploded View Slider
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -1773,16 +1857,82 @@ private fun ColumnScope.EditorControlsPane(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                Text(
-                    text = "${stringResource(R.string.selected_part_title)}: ${selectedPart.name}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${stringResource(R.string.selected_part_title)}: ${selectedPart.name}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (selectedPart.isLocked) {
+                        FilledTonalButton(
+                            onClick = { viewModel.toggleFreePartLock(selectedPart.id) },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 40.dp)
+                                .testTag("inspector_unlock_part_btn")
+                        ) {
+                            Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.unlock_part), maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
                 Text(
                     text = "L: ${selectedPart.lengthMm.roundToInt()}mm × W: ${selectedPart.widthMm.roundToInt()}mm × T: ${selectedPart.thicknessMm.roundToInt()}mm (Qty ${selectedPart.quantity})",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onOpenModifierSheet,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inspector_edit_part_modifier_btn")
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.modifier_open_btn),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.toggleFreePartLock(selectedPart.id) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inspector_toggle_lock_btn")
+                    ) {
+                        Icon(
+                            if (selectedPart.isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            stringResource(if (selectedPart.isLocked) R.string.unlock_part else R.string.lock_part),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
 
                 // Material Picker for Selected Part
                 val eligibleRates = ratesList.filter {

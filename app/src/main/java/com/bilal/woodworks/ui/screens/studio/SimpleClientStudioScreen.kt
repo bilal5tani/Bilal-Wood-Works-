@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -176,6 +177,14 @@ fun SimpleClientStudioScreen(
         )
     }
 
+    val selectedPart = remember(design?.parts, uiState.selectedPartId) {
+        design?.parts?.firstOrNull { it.id == uiState.selectedPartId }
+    }
+    val effectiveSelectedIds = remember(uiState.selectedPartIds, uiState.selectedPartId) {
+        if (uiState.selectedPartIds.isNotEmpty()) uiState.selectedPartIds
+        else setOfNotNull(uiState.selectedPartId)
+    }
+
     LaunchedEffect(justSaved) {
         if (justSaved) {
             delay(1600)
@@ -253,7 +262,8 @@ fun SimpleClientStudioScreen(
                 design = design,
                 engine = engine,
                 rates = ratesMap,
-                selectedPartId = null,
+                selectedPartId = uiState.selectedPartId,
+                selectedPartIds = effectiveSelectedIds,
                 selectedCompartmentId = if (showEditTrays) selectedCompId else null,
                 doorsOpen = doorsOpen,
                 explodedFactor = 0f,
@@ -263,7 +273,12 @@ fun SimpleClientStudioScreen(
                 unitSystem = uiState.activeUnit,
                 isFullScreen = true,
                 viewCubeTopPadding = viewCubeTopPadding,
-                onPartTapped = {},
+                onPartTapped = { partId ->
+                    viewModel.selectPart(partId)
+                },
+                onEmptySpaceTapped = {
+                    viewModel.clearSelectionKeepTool()
+                },
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -421,6 +436,94 @@ fun SimpleClientStudioScreen(
                             fontWeight = FontWeight.Bold,
                             color = if (doorsOpen) Color(0xFF231508) else LightPrimary
                         )
+                    }
+                }
+            }
+
+            // Floating Selected Part pill so tapping any item in Simple Studio gives an immediate Edit path
+            AnimatedVisibility(
+                visible = stageMode == SimpleStageMode.VIEW_3D && selectedPart != null,
+                enter = slideInVertically { it / 2 } + fadeIn(),
+                exit = slideOutVertically { it / 2 } + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .then(
+                        if (showEditTrays) Modifier.padding(start = 10.dp, end = 128.dp, bottom = animatedDockPad + 10.dp)
+                        else Modifier
+                            .navigationBarsPadding()
+                            .padding(start = 12.dp, end = 128.dp, bottom = 16.dp)
+                    )
+            ) {
+                selectedPart?.let { part ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = glass.barColor,
+                        border = glass.borderStroke(1.dp),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.testTag("simple_selected_part_pill")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = part.name,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (part.isLocked) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = stringResource(R.string.lock_part),
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "${part.lengthMm.roundToInt()}×${part.widthMm.roundToInt()}×${part.thicknessMm.roundToInt()} mm",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.selectPart(part.id)
+                                    onOpenFullEditor()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 40.dp)
+                                    .testTag("simple_edit_selected_part_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.simple_full_editor_btn),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 }
             }
