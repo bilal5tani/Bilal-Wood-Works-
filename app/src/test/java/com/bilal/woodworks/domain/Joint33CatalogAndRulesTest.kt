@@ -323,4 +323,95 @@ class Joint33CatalogAndRulesTest {
         assertEquals(JointType.Z_CLIP, JointType.fromLegacyName("FIGURE_8"))
         assertEquals(JointType.BUTTERFLY_KEY, JointType.fromLegacyName("BOWTIE"))
     }
+
+    // ==================== SHEET NAIL / SCREW POLICY ====================
+
+    @Test
+    fun sheetPairs_useConfirmatOrNailOrScrew_neverMortiseTenon() {
+        val mdfSide18 = part("s1", PartRole.SIDE, MaterialCategory.SHEET, thicknessMm = 18.0)
+        val mdfShelf18 = part("s2", PartRole.SHELF, MaterialCategory.SHEET, thicknessMm = 18.0)
+        val plySide6 = part("p1", PartRole.SIDE, MaterialCategory.SHEET, thicknessMm = 6.0)
+        val plyBack6 = part("p2", PartRole.BACK, MaterialCategory.SHEET, thicknessMm = 6.0)
+        val solidLeg = part("l1", PartRole.LEG, MaterialCategory.SOLID_WOOD, thicknessMm = 45.0)
+
+        assertEquals(JointType.CONFIRMAT_SCREW, JointCatalog.defaultSheetFastener(mdfSide18, mdfShelf18))
+        assertEquals(JointType.NAIL_AND_GLUE, JointCatalog.defaultSheetFastener(plySide6, plyBack6))
+        assertEquals(JointType.SCREW_AND_GLUE, JointCatalog.defaultSheetFastener(mdfSide18, solidLeg))
+
+        val mixedSuggestion = JointRuleEngine.suggestJoint(mdfShelf18, solidLeg)
+        assertEquals(JointType.SCREW_AND_GLUE, mixedSuggestion.primary)
+        assertFalse(mixedSuggestion.primary.spec.requiresSolidWood)
+
+        val mtOnMixed = JointRuleEngine.validateJoint(
+            JointType.MORTISE_TENON, mdfShelf18, solidLeg, JointContactKind.END_TO_FACE, 40.0
+        )
+        assertFalse(mtOnMixed.isValid)
+        assertTrue(mtOnMixed.reason!!.contains("sheet", ignoreCase = true))
+    }
+
+    @Test
+    fun sheetExtractJoints_autoSmartAssignsFastenersWithZeroExtraCutLength() {
+        val side = WoodPart(
+            id = "cab_side",
+            name = "Cabinet Side",
+            role = PartRole.SIDE,
+            materialCategory = MaterialCategory.SHEET,
+            materialId = "mdf_18",
+            lengthMm = 600.0,
+            widthMm = 300.0,
+            thicknessMm = 18.0,
+            positionMm = com.bilal.woodworks.domain.model.Vector3Mm(0.0, 300.0, 0.0),
+            rotationDeg = com.bilal.woodworks.domain.model.RotationDeg(0.0, 90.0, 0.0)
+        )
+        val shelf = WoodPart(
+            id = "cab_shelf",
+            name = "Cabinet Shelf",
+            role = PartRole.SHELF,
+            materialCategory = MaterialCategory.SHEET,
+            materialId = "mdf_18",
+            lengthMm = 400.0,
+            widthMm = 300.0,
+            thicknessMm = 18.0,
+            positionMm = com.bilal.woodworks.domain.model.Vector3Mm(209.0, 300.0, 0.0),
+            rotationDeg = com.bilal.woodworks.domain.model.RotationDeg(90.0, 0.0, 0.0)
+        )
+        val joints = com.bilal.woodworks.domain.calc.FrameJoineryEngine.extractJointsFromParts(listOf(side, shelf))
+        assertEquals(1, joints.size)
+        assertEquals(JointType.CONFIRMAT_SCREW, joints.first().jointType)
+        val (extraL, extraW) = JointRuleEngine.computeCutListAllowanceMm(joints.first().jointType, 18.0, 300.0, 18.0)
+        assertEquals(0.0, extraL, 0.01)
+        assertEquals(0.0, extraW, 0.01)
+
+        // Legacy solid-wood request on a sheet pair also sanitizes to sheet fastener
+        val forcedLegacy = com.bilal.woodworks.domain.calc.FrameJoineryEngine.extractJointsFromParts(
+            parts = listOf(side, shelf),
+            defaultJointType = JointType.MORTISE_TENON
+        )
+        assertEquals(1, forcedLegacy.size)
+        assertEquals(JointType.CONFIRMAT_SCREW, forcedLegacy.first().jointType)
+    }
+
+    @Test
+    fun migrateLegacyJoinery_convertsSheetMortiseTenonToFasteners() {
+        val sheetSide = part("side_m", PartRole.SIDE, MaterialCategory.SHEET, thicknessMm = 18.0)
+            .copy(jointType = JointType.MORTISE_TENON)
+        val sheetShelf = part("shelf_m", PartRole.SHELF, MaterialCategory.SHEET, thicknessMm = 18.0)
+            .copy(jointType = JointType.MORTISE_TENON)
+        val legacyAssign = com.bilal.woodworks.domain.model.ChoolJointAssignment(
+            id = "a1",
+            tenonPartId = "shelf_m",
+            mortisePartId = "side_m",
+            mode = com.bilal.woodworks.domain.model.ChoolJointOverrideMode.CHOOL_AND_HOLE,
+            jointType = JointType.MORTISE_TENON
+        )
+        val design = com.bilal.woodworks.domain.templates.DesignTemplateGenerator.createDefaultAlmari().copy(
+            id = "d_mig",
+            title = "Legacy Sheet Cabinet",
+            parts = listOf(sheetSide, sheetShelf),
+            choolJointAssignments = listOf(legacyAssign)
+        )
+        val migrated = design.migrateLegacyJoinery()
+        assertTrue(migrated.parts.all { it.jointType == JointType.CONFIRMAT_SCREW })
+        assertEquals(JointType.CONFIRMAT_SCREW, migrated.choolJointAssignments.first().jointType)
+    }
 }

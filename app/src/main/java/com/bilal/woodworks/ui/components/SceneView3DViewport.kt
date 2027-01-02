@@ -114,6 +114,11 @@ import com.bilal.woodworks.ui.components.viewport.runLiveGlassBackdropLoop
 import com.bilal.woodworks.ui.components.viewport.ensureViewportGhostNodes
 import com.bilal.woodworks.ui.components.viewport.syncViewportExplodedAndAssemblyTransforms
 import com.bilal.woodworks.ui.components.viewport.syncViewportShadowFlags
+import com.bilal.woodworks.ui.components.viewport.SnapshotAnglePreset
+import com.bilal.woodworks.ui.components.viewport.SnapshotFrameConfig
+import com.bilal.woodworks.ui.components.viewport.computeSnapshotFrameFit
+import com.bilal.woodworks.ui.components.viewport.computeSnapshotFrameRect
+import com.bilal.woodworks.ui.components.viewport.cropBitmapToNormalizedRect
 import com.bilal.woodworks.ui.components.viewport.wireframeThemePalette
 import com.bilal.woodworks.ui.theme.LocalGlassBackdropState
 import com.bilal.woodworks.ui.theme.LocalGlassStyle
@@ -264,6 +269,12 @@ fun SceneView3DViewport(
         newHeightYMm: Double,
         newDepthZMm: Double
     ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    isSnapshotSetupMode: Boolean = false,
+    snapshotFrameConfig: SnapshotFrameConfig? = null,
+    snapshotFitTrigger: Int = 0,
+    snapshotZoomTrigger: Int = 0,
+    snapshotAnglePreset: SnapshotAnglePreset? = null,
+    snapshotAngleTrigger: Int = 0,
     modifier: Modifier = Modifier,
     overlayContent: @Composable BoxScope.() -> Unit = {}
 ) {
@@ -412,36 +423,36 @@ fun SceneView3DViewport(
         transform = cameraManipulator.getTransform()
     }
 
+    fun isOrtho2dPreset(preset: CameraPreset): Boolean =
+        preset == CameraPreset.FRONT ||
+            preset == CameraPreset.BACK ||
+            preset == CameraPreset.TOP ||
+            preset == CameraPreset.BOTTOM ||
+            preset == CameraPreset.LEFT ||
+            preset == CameraPreset.RIGHT
+
     var projectedTick by remember { mutableLongStateOf(0L) }
     var usePerspectiveFov by remember {
         mutableStateOf(cameraPreset == CameraPreset.PERSPECTIVE)
     }
     var useTrueOrtho2d by remember {
-        mutableStateOf(
-            cameraPreset == CameraPreset.TOP ||
-                cameraPreset == CameraPreset.BOTTOM ||
-                cameraPreset == CameraPreset.LEFT ||
-                cameraPreset == CameraPreset.RIGHT
-        )
+        mutableStateOf(isOrtho2dPreset(cameraPreset))
     }
     var activeFovDeg by remember {
         mutableDoubleStateOf(
-            when (cameraPreset) {
-                CameraPreset.PERSPECTIVE -> 52.0
-                CameraPreset.TOP, CameraPreset.BOTTOM, CameraPreset.LEFT, CameraPreset.RIGHT -> 8.0
+            when {
+                cameraPreset == CameraPreset.PERSPECTIVE -> 52.0
+                isOrtho2dPreset(cameraPreset) -> 8.0
                 else -> 22.0
             }
         )
     }
     LaunchedEffect(cameraPreset) {
         usePerspectiveFov = cameraPreset == CameraPreset.PERSPECTIVE
-        useTrueOrtho2d = cameraPreset == CameraPreset.TOP ||
-            cameraPreset == CameraPreset.BOTTOM ||
-            cameraPreset == CameraPreset.LEFT ||
-            cameraPreset == CameraPreset.RIGHT
-        activeFovDeg = when (cameraPreset) {
-            CameraPreset.PERSPECTIVE -> 52.0
-            CameraPreset.TOP, CameraPreset.BOTTOM, CameraPreset.LEFT, CameraPreset.RIGHT -> 8.0
+        useTrueOrtho2d = isOrtho2dPreset(cameraPreset)
+        activeFovDeg = when {
+            cameraPreset == CameraPreset.PERSPECTIVE -> 52.0
+            isOrtho2dPreset(cameraPreset) -> 8.0
             else -> 22.0
         }
     }
@@ -614,10 +625,7 @@ fun SceneView3DViewport(
     var lastLoadedDesignId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(cameraPreset, cameraPresetTrigger, resetCameraTrigger, design.id) {
-        val is2dOrthoView = cameraPreset == CameraPreset.TOP ||
-            cameraPreset == CameraPreset.BOTTOM ||
-            cameraPreset == CameraPreset.LEFT ||
-            cameraPreset == CameraPreset.RIGHT
+        val is2dOrthoView = isOrtho2dPreset(cameraPreset)
         if (lastLoadedDesignId != design.id) {
             snapAnimJob?.cancel()
             fovAnimJob?.cancel()
@@ -709,6 +717,9 @@ fun SceneView3DViewport(
     val hapticFeedback = LocalHapticFeedback.current
     val currentOnSnapshotReady by rememberUpdatedState(onSnapshotReady)
     val currentOnBitmapCaptured by rememberUpdatedState(onBitmapCaptured)
+    val currentIsSnapshotSetupMode by rememberUpdatedState(isSnapshotSetupMode)
+    val currentSnapshotFrameConfig by rememberUpdatedState(snapshotFrameConfig)
+    val currentSnapViewportSize by rememberUpdatedState(viewportSize)
     val currentOnMarqueeSelected by rememberUpdatedState(onMarqueeSelected)
     val currentOnCommitEdgeResize by rememberUpdatedState(onCommitEdgeResize)
     val currentOnCommitUniversalScale by rememberUpdatedState(onCommitUniversalScale)
@@ -1027,16 +1038,164 @@ fun SceneView3DViewport(
 
     val rootView = LocalView.current
 
+    // Live framing & centering inside the active Snapshot Setup viewfinder rectangle
+    LaunchedEffect(
+        isSnapshotSetupMode,
+        snapshotFitTrigger,
+        snapshotAngleTrigger,
+        snapshotFrameConfig?.aspectRatio
+    ) {
+        val cfg = snapshotFrameConfig ?: return@LaunchedEffect
+        if (!isSnapshotSetupMode) return@LaunchedEffect
+        if (viewportSize.width <= 10 || viewportSize.height <= 10) return@LaunchedEffect
+
+        snapAnimJob?.cancel()
+        fovAnimJob?.cancel()
+
+        val targetPose = if (snapshotAnglePreset != null && snapshotAngleTrigger > 0) {
+            poseForCameraPreset(snapshotAnglePreset.cameraPreset)
+        } else {
+            ViewCubeCameraPose(cameraManipulator.yawRad, cameraManipulator.pitchRad, 0f)
+        }
+        val targetOrtho2d = if (snapshotAnglePreset != null && snapshotAngleTrigger > 0) {
+            snapshotAnglePreset.isOrtho2d
+        } else {
+            useTrueOrtho2d
+        }
+        val targetFov = if (snapshotAnglePreset != null && snapshotAngleTrigger > 0) {
+            when {
+                snapshotAnglePreset.isOrtho2d -> 8.0
+                snapshotAnglePreset.cameraPreset == CameraPreset.PERSPECTIVE -> 52.0
+                else -> 22.0
+            }
+        } else {
+            activeFovDeg
+        }
+        if (snapshotAnglePreset != null && snapshotAngleTrigger > 0) {
+            usePerspectiveFov = snapshotAnglePreset.cameraPreset == CameraPreset.PERSPECTIVE
+            useTrueOrtho2d = targetOrtho2d
+        }
+
+        val (prodCenter, prodHalfExtents) = computeViewportProductBoundsM(
+            partBindings = partBindingsRef[0],
+            actualBoundsMm = actualBoundsMm,
+            framingMaxDimM = framingMaxDimM,
+            centerTarget = centerTarget
+        )
+        val frameRect = computeSnapshotFrameRect(
+            vpW = viewportSize.width.toFloat(),
+            vpH = viewportSize.height.toFloat(),
+            aspectRatio = cfg.aspectRatio,
+            insetTopPx = cfg.insetTopPx,
+            insetBottomPx = cfg.insetBottomPx,
+            insetSidePx = cfg.insetSidePx
+        )
+        val fit = computeSnapshotFrameFit(
+            pose = targetPose,
+            productCenterM = prodCenter,
+            halfExtentsM = prodHalfExtents,
+            fovDeg = targetFov,
+            isOrtho2d = targetOrtho2d,
+            vpW = viewportSize.width.toFloat(),
+            vpH = viewportSize.height.toFloat(),
+            frameRect = frameRect,
+            fillFraction = cfg.fillFraction,
+            maxDistM = cameraManipulator.maxDist
+        )
+        cameraManipulator.maxDist = maxOf(cameraManipulator.maxDist, fit.distanceM * 1.25f)
+
+        val startYaw = cameraManipulator.yawRad
+        val startPitch = cameraManipulator.pitchRad
+        val startTarget = cameraManipulator.target
+        val startDist = cameraManipulator.distance
+        val startFov = activeFovDeg
+        val steps = 10
+        for (i in 1..steps) {
+            val rawT = i.toFloat() / steps.toFloat()
+            val t = 1f - (1f - rawT) * (1f - rawT) * (1f - rawT)
+            cameraManipulator.yawRad = ViewCubeMath.lerpAngle(startYaw, targetPose.yawRad, t)
+            cameraManipulator.pitchRad = startPitch + (targetPose.pitchRad - startPitch) * t
+            cameraManipulator.rollRad = 0f
+            cameraManipulator.target = Float3(
+                startTarget.x + (fit.targetM.x - startTarget.x) * t,
+                startTarget.y + (fit.targetM.y - startTarget.y) * t,
+                startTarget.z + (fit.targetM.z - startTarget.z) * t
+            )
+            cameraManipulator.distance = startDist + (fit.distanceM - startDist) * t
+            activeFovDeg = startFov + (targetFov - startFov) * t.toDouble()
+            applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height, ortho2d = targetOrtho2d)
+            cameraNode.transform = cameraManipulator.getTransform()
+            projectedTick++
+            kotlinx.coroutines.delay(16L)
+        }
+    }
+
+    // Immediate zero-lag distance update while dragging the Frame Fill slider
+    LaunchedEffect(snapshotZoomTrigger) {
+        val cfg = currentSnapshotFrameConfig ?: return@LaunchedEffect
+        if (!currentIsSnapshotSetupMode || snapshotZoomTrigger <= 0) return@LaunchedEffect
+        if (viewportSize.width <= 10 || viewportSize.height <= 10) return@LaunchedEffect
+        snapAnimJob?.cancel()
+        val (prodCenter, prodHalfExtents) = computeViewportProductBoundsM(
+            partBindings = partBindingsRef[0],
+            actualBoundsMm = actualBoundsMm,
+            framingMaxDimM = framingMaxDimM,
+            centerTarget = centerTarget
+        )
+        val frameRect = computeSnapshotFrameRect(
+            vpW = viewportSize.width.toFloat(),
+            vpH = viewportSize.height.toFloat(),
+            aspectRatio = cfg.aspectRatio,
+            insetTopPx = cfg.insetTopPx,
+            insetBottomPx = cfg.insetBottomPx,
+            insetSidePx = cfg.insetSidePx
+        )
+        val currentPose = ViewCubeCameraPose(cameraManipulator.yawRad, cameraManipulator.pitchRad, 0f)
+        val fit = computeSnapshotFrameFit(
+            pose = currentPose,
+            productCenterM = prodCenter,
+            halfExtentsM = prodHalfExtents,
+            fovDeg = activeFovDeg,
+            isOrtho2d = useTrueOrtho2d,
+            vpW = viewportSize.width.toFloat(),
+            vpH = viewportSize.height.toFloat(),
+            frameRect = frameRect,
+            fillFraction = cfg.fillFraction,
+            maxDistM = cameraManipulator.maxDist
+        )
+        cameraManipulator.maxDist = maxOf(cameraManipulator.maxDist, fit.distanceM * 1.25f)
+        cameraManipulator.distance = fit.distanceM
+        cameraManipulator.target = fit.targetM
+        applyProjectionFov(activeFovDeg, viewportSize.width, viewportSize.height, ortho2d = useTrueOrtho2d)
+        cameraNode.transform = cameraManipulator.getTransform()
+        projectedTick++
+    }
+
     LaunchedEffect(design, rates, viewportTheme, maxDimM, isWireframeMode, shadowsEnabled, actualBoundsMm) {
         currentOnSnapshotReady?.invoke {
             snapScope.launch {
+                val activeCropNorm = if (currentIsSnapshotSetupMode && currentSnapshotFrameConfig != null) {
+                    val cfg = currentSnapshotFrameConfig!!
+                    val vp = currentSnapViewportSize
+                    if (vp.width > 10 && vp.height > 10) {
+                        computeSnapshotFrameRect(
+                            vpW = vp.width.toFloat(),
+                            vpH = vp.height.toFloat(),
+                            aspectRatio = cfg.aspectRatio,
+                            insetTopPx = cfg.insetTopPx,
+                            insetBottomPx = cfg.insetBottomPx,
+                            insetSidePx = cfg.insetSidePx
+                        ).toNormalized(vp.width.toFloat(), vp.height.toFloat())
+                    } else null
+                } else null
                 val savedGridNodes = gridNodes.toList()
                 val stageBounds = actualBoundsMm
                 val stageCenterX = stageBounds?.let { (it.first.x / 1000.0).toFloat() } ?: 0f
                 val stageCenterZ = stageBounds?.let { (it.first.z / 1000.0).toFloat() } ?: 0f
                 val stageMinZ = stageBounds?.let { ((it.first.z - it.second.depthZ * 0.5) / 1000.0).toFloat() } ?: (-maxDimM * 0.4f)
                 val stageMinY = stageBounds?.let { ((it.first.y - it.second.heightY * 0.5) / 1000.0).toFloat() } ?: 0f
-                val tempStage = if (!isWireframeMode) {
+                val keepFloorGridInShot = currentIsSnapshotSetupMode && currentSnapshotFrameConfig?.showFloorGrid == true
+                val tempStage = if (!isWireframeMode && !keepFloorGridInShot) {
                     runCatching {
                         buildStudioStageNodes(
                             engine = engine,
@@ -1052,7 +1211,7 @@ fun SceneView3DViewport(
                 } else {
                     null
                 }
-                if (savedGridNodes.isNotEmpty()) {
+                if (!keepFloorGridInShot && savedGridNodes.isNotEmpty()) {
                     childNodes.removeAll(savedGridNodes.toSet())
                 }
                 if (tempStage != null) {
@@ -1069,7 +1228,7 @@ fun SceneView3DViewport(
                         childNodes.removeAll(tempStage.nodes.toSet())
                         tempStage.destroy(engine, materialLoader)
                     }
-                    if (savedGridNodes.isNotEmpty()) {
+                    if (!keepFloorGridInShot && savedGridNodes.isNotEmpty()) {
                         savedGridNodes.forEach { n ->
                             if (n in gridNodes && n !in childNodes) {
                                 childNodes.add(n)
@@ -1080,7 +1239,8 @@ fun SceneView3DViewport(
                 try {
                     captureViewportSnapshot(rootView, design, rates) { bmp ->
                         restoreViewportHelpers()
-                        currentOnBitmapCaptured(bmp)
+                        val cropped = cropBitmapToNormalizedRect(bmp, activeCropNorm)
+                        currentOnBitmapCaptured(cropped)
                     }
                 } catch (t: Throwable) {
                     restoreViewportHelpers()
@@ -1539,9 +1699,15 @@ fun SceneView3DViewport(
             },
             onTouchEvent = { event, _ -> handleViewportTouchEvent(event, touchEnv) },
             onGestureListener = rememberOnGestureListener(
-                onLongPress = { motionEvent, _ -> handleViewportLongPress(motionEvent, touchEnv) },
-                onSingleTapConfirmed = { motionEvent, _ -> handleViewportSingleTapConfirmed(motionEvent, touchEnv) },
-                onDoubleTap = { motionEvent, _ -> handleViewportDoubleTap(motionEvent, touchEnv) }
+                onLongPress = { motionEvent, _ ->
+                    if (!currentIsSnapshotSetupMode) handleViewportLongPress(motionEvent, touchEnv)
+                },
+                onSingleTapConfirmed = { motionEvent, _ ->
+                    if (!currentIsSnapshotSetupMode) handleViewportSingleTapConfirmed(motionEvent, touchEnv)
+                },
+                onDoubleTap = { motionEvent, _ ->
+                    if (!currentIsSnapshotSetupMode) handleViewportDoubleTap(motionEvent, touchEnv)
+                }
             )
         )
 
@@ -1560,6 +1726,10 @@ fun SceneView3DViewport(
                 activeGizmoMode = activeGizmoMode,
                 showDimensions = showDimensions,
                 showAllPartsDimensions = showAllPartsDimensions,
+                isOrtho2d = useTrueOrtho2d,
+                cameraViewDir = cameraManipulator.basis().forwardToEye.let {
+                    Float3(it.x, it.y, it.z)
+                },
                 viewportSize = viewportSize,
                 projectedTick = projectedTick,
                 unitSystem = unitSystem,
@@ -1709,7 +1879,7 @@ fun SceneView3DViewport(
             )
         }
 
-        if (viewportSize.width > 10 && viewportSize.height > 10) {
+        if (!isSnapshotSetupMode && viewportSize.width > 10 && viewportSize.height > 10) {
             @Suppress("UNUSED_VARIABLE")
             val tickRead = projectedTick
             val isCompactViewCube = with(density) { viewportSize.height.toDp() < 360.dp }

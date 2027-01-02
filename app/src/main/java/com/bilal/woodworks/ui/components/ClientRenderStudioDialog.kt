@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -100,6 +101,7 @@ fun ClientRenderStudioDialog(
     estimatedTotal: Double?,
     onSave: (Bitmap) -> Unit,
     onShowMessage: (String) -> Unit,
+    onRetake: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -260,6 +262,27 @@ fun ClientRenderStudioDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                if (onRetake != null) {
+                    TextButton(
+                        onClick = onRetake,
+                        enabled = !isGeneratingAi,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("render_studio_reframe_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PhotoCamera,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.snapshot_setup_reframe_btn),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("render_studio_close_btn")
@@ -302,14 +325,22 @@ fun ClientRenderStudioDialog(
                 }
             }
 
-            // Preview Card
+            // Preview Card (adapts cleanly to captured snapshot aspect ratio)
+            val previewRatio = remember(finalExportBitmap) {
+                if (finalExportBitmap.height > 0) {
+                    (finalExportBitmap.width.toFloat() / finalExportBitmap.height.toFloat()).coerceIn(0.60f, 1.85f)
+                } else {
+                    4f / 3f
+                }
+            }
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(4f / 3f)
+                    .heightIn(max = 340.dp)
+                    .aspectRatio(previewRatio)
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     AnimatedContent(
@@ -320,7 +351,7 @@ fun ClientRenderStudioDialog(
                         Image(
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = design.title,
-                            contentScale = if (includeCardFrame) ContentScale.Fit else ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
                         )
                     }

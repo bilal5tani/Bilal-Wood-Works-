@@ -12,11 +12,6 @@ object RuleValidator {
         val defaultRule = rules.firstOrNull { it.materialCategory == MaterialCategory.SHEET }
             ?: ShopRule(id = "default", materialCategory = MaterialCategory.SHEET, thicknessMm = 19.0)
 
-        val usableSheetL = (defaultRule.sheetLengthMm - 2 * defaultRule.edgeTrimMm).coerceAtLeast(100.0)
-        val usableSheetW = (defaultRule.sheetWidthMm - 2 * defaultRule.edgeTrimMm).coerceAtLeast(100.0)
-        val sheetMaxDim = maxOf(usableSheetL, usableSheetW)
-        val sheetMinDim = minOf(usableSheetL, usableSheetW)
-
         design.parts.forEach { part ->
             val rule = rules.firstOrNull {
                 it.materialCategory == part.materialCategory &&
@@ -50,20 +45,37 @@ object RuleValidator {
             }
 
             if (part.materialCategory == MaterialCategory.SHEET) {
+                val usableSheetL = (rule.sheetLengthMm - 2 * rule.edgeTrimMm).coerceAtLeast(100.0)
+                val usableSheetW = (rule.sheetWidthMm - 2 * rule.edgeTrimMm).coerceAtLeast(100.0)
+                val sheetMaxDim = maxOf(usableSheetL, usableSheetW)
+                val sheetMinDim = minOf(usableSheetL, usableSheetW)
                 val pMax = maxOf(part.lengthMm, part.widthMm)
                 val pMin = minOf(part.lengthMm, part.widthMm)
-                val fitsSheet = when (part.grainDirection) {
-                    GrainDirection.NONE -> pMax <= sheetMaxDim + 0.1 && pMin <= sheetMinDim + 0.1
-                    GrainDirection.ALONG_LENGTH -> part.lengthMm <= usableSheetL + 0.1 && part.widthMm <= usableSheetW + 0.1
-                    GrainDirection.ALONG_WIDTH -> part.widthMm <= usableSheetL + 0.1 && part.lengthMm <= usableSheetW + 0.1
+                val exceeding = when (part.grainDirection) {
+                    GrainDirection.NONE -> when {
+                        pMax > sheetMaxDim + 0.1 -> Triple(pMax, sheetMaxDim, "length")
+                        pMin > sheetMinDim + 0.1 -> Triple(pMin, sheetMinDim, "width")
+                        else -> null
+                    }
+                    GrainDirection.ALONG_LENGTH -> when {
+                        part.lengthMm > usableSheetL + 0.1 -> Triple(part.lengthMm, usableSheetL, "length")
+                        part.widthMm > usableSheetW + 0.1 -> Triple(part.widthMm, usableSheetW, "width")
+                        else -> null
+                    }
+                    GrainDirection.ALONG_WIDTH -> when {
+                        part.widthMm > usableSheetL + 0.1 -> Triple(part.widthMm, usableSheetL, "length")
+                        part.lengthMm > usableSheetW + 0.1 -> Triple(part.lengthMm, usableSheetW, "width")
+                        else -> null
+                    }
                 }
-                if (!fitsSheet) {
+                if (exceeding != null) {
                     suggestions += ShopRuleSuggestion(
                         type = SuggestionType.PART_EXCEEDS_SHEET,
                         targetId = part.id,
                         targetLabel = part.name,
-                        actualMm = pMax,
-                        limitMm = sheetMaxDim
+                        actualMm = exceeding.first,
+                        limitMm = exceeding.second,
+                        dimensionLabel = exceeding.third
                     )
                 }
             }

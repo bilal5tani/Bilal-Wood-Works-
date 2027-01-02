@@ -10,6 +10,7 @@ import com.bilal.woodworks.domain.calc.MaterialRateInfo
 import com.bilal.woodworks.domain.calc.SpatialBvh
 import com.bilal.woodworks.domain.model.DesignModel
 import com.bilal.woodworks.domain.model.JointGeometryKind
+import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.model.MaterialFinishCatalog
 import com.bilal.woodworks.domain.model.Vector3Mm
@@ -184,7 +185,9 @@ internal fun rebuildViewportSceneNodes(
                 )
             }
             activePartMaterials.add(matInstance)
-            val incomingMortiseJoints = choolJoints.filter { it.mortisePartId == part.id }
+            val incomingMortiseJoints = choolJoints.filter { joint ->
+                joint.mortisePartId == part.id && isCarvedMortiseGeometry(joint.jointType.spec.geometryKind)
+            }
             val tilt = part.tiltRotationDeg
             val canCarveMortise = incomingMortiseJoints.isNotEmpty() &&
                 abs(tilt.rx) <= 0.5 && abs(tilt.ry) <= 0.5 && abs(tilt.rz) <= 0.5
@@ -348,67 +351,111 @@ internal fun rebuildViewportSceneNodes(
                 }
             }
         } else {
-            val parentHex = tenonPart.customColorHex
-                ?: rates[tenonPart.materialId]?.colorHex
-                ?: MaterialColorCatalog.factoryDefaultHex(tenonPart.materialId, tenonPart.materialCategory)
-            val baseColor = Color(parentHex)
-            val lum = 0.299f * baseColor.red + 0.587f * baseColor.green + 0.114f * baseColor.blue
-            val groupAccent = Color(joint.jointType.group.colorHex)
-            val tenonShade = when (gKind) {
-                JointGeometryKind.HARDWARE_BRACKET -> Color(0xFFB0BEC5) // Brushed zinc/angle iron hardware box
-                JointGeometryKind.BUTTERFLY_KEY -> Color(0xFF4E342E)    // Contrasting walnut bowtie inlay
-                JointGeometryKind.FASTENER_PIN -> groupAccent.copy(alpha = 0.92f)
-                JointGeometryKind.SCARF -> groupAccent.copy(alpha = 0.85f)
-                else -> if (lum > 0.35f) {
-                    Color(
-                        red = (baseColor.red * 0.78f).coerceIn(0f, 1f),
-                        green = (baseColor.green * 0.71f).coerceIn(0f, 1f),
-                        blue = (baseColor.blue * 0.62f).coerceIn(0f, 1f),
-                        alpha = 1f
-                    )
-                } else {
-                    Color(
-                        red = (baseColor.red + (0.76f - baseColor.red) * 0.28f).coerceIn(0f, 1f),
-                        green = (baseColor.green + (0.56f - baseColor.green) * 0.28f).coerceIn(0f, 1f),
-                        blue = (baseColor.blue + (0.36f - baseColor.blue) * 0.28f).coerceIn(0f, 1f),
-                        alpha = 1f
-                    )
+            val isMetalFastenerPin = joint.jointType == JointType.NAIL_AND_GLUE ||
+                joint.jointType == JointType.SCREW_AND_GLUE ||
+                joint.jointType == JointType.CONFIRMAT_SCREW ||
+                joint.jointType == JointType.POCKET_HOLE ||
+                joint.jointType == JointType.SCREW_AND_PLUG
+            if (isMetalFastenerPin) {
+                val isNail = joint.jointType == JointType.NAIL_AND_GLUE
+                val isBrassScrew = joint.jointType == JointType.SCREW_AND_GLUE ||
+                    joint.jointType == JointType.SCREW_AND_PLUG
+                val pinColor = when {
+                    isBrassScrew -> Color(0xFFD9C07A)
+                    isNail -> Color(0xFFD0D7DE)
+                    else -> Color(0xFFC4CCD4)
                 }
-            }
-            val matInstance = materialLoader.createColorInstance(
-                color = tenonShade,
-                metallic = if (gKind == JointGeometryKind.HARDWARE_BRACKET) 0.75f else 0f,
-                roughness = if (gKind == JointGeometryKind.HARDWARE_BRACKET) 0.35f else 0.86f,
-                reflectance = if (gKind == JointGeometryKind.HARDWARE_BRACKET) 0.55f else 0.15f
-            )
-            activePartMaterials.add(matInstance)
-            tenonNode = if (gKind == JointGeometryKind.DOVETAIL || gKind == JointGeometryKind.BUTTERFLY_KEY) {
-                GeometryNode(
-                    engine = engine,
-                    geometry = buildDovetailWedgeGeometry(engine, sx, sy, sz, tenonLocal.localCutAxis, tenonLocal.localDirectionSign),
-                    materialInstance = matInstance
+                val pinMat = materialLoader.createColorInstance(
+                    color = pinColor,
+                    metallic = 0.85f,
+                    roughness = 0.28f,
+                    reflectance = 0.6f
                 )
+                activePartMaterials.add(pinMat)
+                val longSpanM = when (tenonLocal.localCutAxis) {
+                    ChoolCutAxis.X -> maxOf(sy, sz)
+                    ChoolCutAxis.Y -> maxOf(sx, sz)
+                    ChoolCutAxis.Z -> maxOf(sx, sy)
+                }
+                val pinCount = ((longSpanM / 0.14f).toInt() + 1).coerceIn(2, 6)
+                tenonNode = GeometryNode(
+                    engine = engine,
+                    geometry = buildFastenerPinsGeometry(
+                        engine = engine,
+                        widthM = sx,
+                        heightM = sy,
+                        depthM = sz,
+                        axis = tenonLocal.localCutAxis,
+                        directionSign = tenonLocal.localDirectionSign,
+                        count = pinCount,
+                        isNail = isNail
+                    ),
+                    materialInstance = pinMat
+                )
+                partNodesMap[tenonNode] = tenonPart.id
             } else {
-                CubeNode(
-                    engine = engine,
-                    size = Size(sx, sy, sz),
-                    materialInstance = matInstance
-                )
-            }
-            partNodesMap[tenonNode] = tenonPart.id
-            if (!isHighJointCountLod) {
-                val tenonEdgeGeom = if (gKind == JointGeometryKind.DOVETAIL || gKind == JointGeometryKind.BUTTERFLY_KEY) {
-                    buildDovetailWireframeGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f, tenonLocal.localCutAxis, tenonLocal.localDirectionSign)
-                } else {
-                    buildWireframeBoxGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f)
+                val parentHex = tenonPart.customColorHex
+                    ?: rates[tenonPart.materialId]?.colorHex
+                    ?: MaterialColorCatalog.factoryDefaultHex(tenonPart.materialId, tenonPart.materialCategory)
+                val baseColor = Color(parentHex)
+                val lum = 0.299f * baseColor.red + 0.587f * baseColor.green + 0.114f * baseColor.blue
+                val groupAccent = Color(joint.jointType.group.colorHex)
+                val tenonShade = when (gKind) {
+                    JointGeometryKind.HARDWARE_BRACKET -> Color(0xFFB0BEC5) // Brushed zinc/angle iron hardware box
+                    JointGeometryKind.BUTTERFLY_KEY -> Color(0xFF4E342E)    // Contrasting walnut bowtie inlay
+                    JointGeometryKind.FASTENER_PIN -> groupAccent.copy(alpha = 0.92f)
+                    JointGeometryKind.SCARF -> groupAccent.copy(alpha = 0.85f)
+                    else -> if (lum > 0.35f) {
+                        Color(
+                            red = (baseColor.red * 0.78f).coerceIn(0f, 1f),
+                            green = (baseColor.green * 0.71f).coerceIn(0f, 1f),
+                            blue = (baseColor.blue * 0.62f).coerceIn(0f, 1f),
+                            alpha = 1f
+                        )
+                    } else {
+                        Color(
+                            red = (baseColor.red + (0.76f - baseColor.red) * 0.28f).coerceIn(0f, 1f),
+                            green = (baseColor.green + (0.56f - baseColor.green) * 0.28f).coerceIn(0f, 1f),
+                            blue = (baseColor.blue + (0.36f - baseColor.blue) * 0.28f).coerceIn(0f, 1f),
+                            alpha = 1f
+                        )
+                    }
                 }
-                outlineNode = GeometryNode(
-                    engine = engine,
-                    geometry = tenonEdgeGeom,
-                    materialInstance = tenonEdgeMat
-                ).also { ol ->
-                    extraPartNodes.add(ol)
-                    nodesToAdd.add(ol)
+                val matInstance = materialLoader.createColorInstance(
+                    color = tenonShade,
+                    metallic = if (gKind == JointGeometryKind.HARDWARE_BRACKET) 0.75f else 0f,
+                    roughness = if (gKind == JointGeometryKind.HARDWARE_BRACKET) 0.35f else 0.86f,
+                    reflectance = if (gKind == JointGeometryKind.HARDWARE_BRACKET) 0.55f else 0.15f
+                )
+                activePartMaterials.add(matInstance)
+                tenonNode = if (gKind == JointGeometryKind.DOVETAIL || gKind == JointGeometryKind.BUTTERFLY_KEY) {
+                    GeometryNode(
+                        engine = engine,
+                        geometry = buildDovetailWedgeGeometry(engine, sx, sy, sz, tenonLocal.localCutAxis, tenonLocal.localDirectionSign),
+                        materialInstance = matInstance
+                    )
+                } else {
+                    CubeNode(
+                        engine = engine,
+                        size = Size(sx, sy, sz),
+                        materialInstance = matInstance
+                    )
+                }
+                partNodesMap[tenonNode] = tenonPart.id
+                if (!isHighJointCountLod) {
+                    val tenonEdgeGeom = if (gKind == JointGeometryKind.DOVETAIL || gKind == JointGeometryKind.BUTTERFLY_KEY) {
+                        buildDovetailWireframeGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f, tenonLocal.localCutAxis, tenonLocal.localDirectionSign)
+                    } else {
+                        buildWireframeBoxGeometry(engine, sx + 0.0006f, sy + 0.0006f, sz + 0.0006f)
+                    }
+                    outlineNode = GeometryNode(
+                        engine = engine,
+                        geometry = tenonEdgeGeom,
+                        materialInstance = tenonEdgeMat
+                    ).also { ol ->
+                        extraPartNodes.add(ol)
+                        nodesToAdd.add(ol)
+                    }
                 }
             }
         }
@@ -432,7 +479,9 @@ internal fun rebuildViewportSceneNodes(
         nodesToAdd.add(tenonNode)
 
         val mortiseBinding = bindingByPartId[joint.mortisePartId]
-        if (mortiseBinding != null) {
+        val shouldCreateMortiseNode = mortiseBinding != null &&
+            (isWireframeMode || isCarvedMortiseGeometry(gKind))
+        if (shouldCreateMortiseNode && mortiseBinding != null) {
             val mortisePart = mortiseBinding.part
             val worldMortiseCenter = when (joint.cutAxis) {
                 ChoolCutAxis.X -> Vector3Mm(

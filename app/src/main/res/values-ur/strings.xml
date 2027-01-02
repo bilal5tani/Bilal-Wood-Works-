@@ -562,7 +562,8 @@
     <string name="scroll_tray_right">دائیں ٹولز دیکھیں</string>
     <string name="dim_step_increase">%1$s بڑھائیں</string>
     <string name="dim_step_decrease">%1$s کم کریں</string>
-    <string name="dim_scrub_hint">ٹائپ کریں، تیر دبائیں یا اوپر/نیچے سلائیڈ کریں</string>
+    <string name="dim_scrub_hint">وہیل گھمائیں یا درمیان میں ٹیپ کر کے ٹائپ کریں</string>
+    <string name="dim_quick_type_cd">درست پیمائش ٹائپ کریں</string>
 
     <!-- Smart Guides & Bounding Box Item Resizer -->
     <string name="tool_resizer">آئٹم ری سائزر</string>
@@ -743,6 +744,8 @@
     <string name="wood_teak">ٹیک</string>
     <string name="wood_maple">میپل</string>
     <string name="wood_mahogany">مہوگنی</string>
+    <string name="cam_preset_front">سامنے</string>
+    <string name="cam_preset_back">پیچھے</string>
     <string name="cam_preset_top">اوپر</string>
     <string name="cam_preset_bottom">نیچے</string>
     <string name="cam_preset_left">بائیں</string>
@@ -972,6 +975,8 @@
     <string name="joint_tolerance_title">جوڑ رابطہ فاصلہ (Tolerance)</string>
     <string name="joint_tolerance_subtitle">جوڑ پکڑنے کا زیادہ سے زیادہ گیپ (ڈیفالٹ 4 mm)</string>
     <string name="joint_tolerance_value">%.1f mm</string>
+    <string name="fastener_spec_section_title">کیل اور پیچ کی تفصیل</string>
+    <string name="sheet_joint_note">شیٹس کے لیے چول اور سال کے بجائے کیل، پیچ یا کنفرمیٹ اسکرو استعمال ہوتے ہیں۔</string>
 
     <!-- AR Customer Preview (Part A - Urdu / Roman-Urdu hints) -->
     <string name="ar_view_in_ar">AR میں دیکھیں</string>
@@ -1187,6 +1192,29 @@
     <string name="workspace_menu_actions_label">اعمال</string>
     <string name="tray_show_main_tools">ٹولز</string>
     <string name="tray_hide_main_tools">ٹولز چھپائیں</string>
+    <string name="tray_toggle_tools_cd">ٹولز ریل دکھائیں یا چھپائیں</string>
+    <string name="tray_toggle_subtray_cd">سب ٹرے دکھائیں یا چھپائیں</string>
+    <string name="tool_cat_navigate">کیمرہ</string>
+    <string name="tool_cat_transform">تبدیلی</string>
+    <string name="tool_cat_view">ویو</string>
+    <string name="tool_cat_inspect">جائزہ</string>
+    <string name="tool_desc_orbit">3D ڈیزائن کے گرد کیمرہ آسانی سے گھمائیں</string>
+    <string name="tool_desc_pan">کیمرہ دائیں بائیں یا اوپر نیچے کھسکائیں</string>
+    <string name="tool_desc_multi_select">ایک سے زیادہ پارٹس ایک ساتھ سلیکٹ کریں</string>
+    <string name="tool_desc_zoom_part">منتخب پارٹ پر کیمرہ قریب سے فوکس کریں</string>
+    <string name="tool_desc_gizmo">3D ہینڈلز سے پارٹ ہلائیں، گھمائیں یا سائز بدلیں</string>
+    <string name="tool_desc_resizer">پارٹ کے کنارے کھینچ کر درست سائز سیٹ کریں</string>
+    <string name="tool_desc_tape_measure">کسی بھی دو پوائنٹس کا درمیانی فاصلہ ناپیں</string>
+    <string name="tool_desc_smart_guides">پارٹس کو سیدھ میں جوڑنے کی اسمارٹ لائنز</string>
+    <string name="tool_desc_wireframe">ٹھوس ویو اور وائر فریم کے درمیان تبدیل کریں</string>
+    <string name="tool_desc_doors">اندر کا جائزہ لینے کے لیے دروازے یا دراز کھولیں</string>
+    <string name="tool_desc_grid">فرش کی پیمائش والی گرڈ دکھائیں یا چھپائیں</string>
+    <string name="tool_desc_dimensions">پارٹس پر پیمائش کے لیبل دکھائیں یا چھپائیں</string>
+    <string name="tool_desc_exploded">جوڑ دیکھنے کے لیے تمام پارٹس الگ کر کے دکھائیں</string>
+    <string name="tool_desc_isolate">صرف منتخب پارٹ اور اس سے جڑے حصے دیکھیں</string>
+    <string name="tool_desc_hardware">قبضے، ہینڈلز، پیچ اور جوائنری کیٹلاگ کھولیں</string>
+    <string name="tool_desc_snapshot">ڈیزائن فریم کر کے صاف تصویر محفوظ کریں</string>
+    <string name="tool_desc_ar">اصلی سائز میں فرنیچر اپنے کمرے میں دیکھیں</string>
     <string name="tray_show_sub_tools">سب ٹولز</string>
     <string name="tray_hide_sub_tools">سب ٹولز چھپائیں</string>
     <!-- Client Render Studio (Offline Studio + AI Room Render) -->
@@ -1225,4 +1253,19 @@
     <string name="render_action_save">محفوظ کریں</string>
     <string name="render_action_share_client">کلائنٹ کو بھیجیں</string>
     <string name="action_retry">دوبارہ کوشش</string>
+
+    <!-- Snapshot Setup & Frame Fitting Flow -->
+    <string name="snapshot_setup_title">سنیپ شاٹ سیٹ اپ</string>
+    <string name="snapshot_setup_hint">ماڈل گھمائیں یا زوم کریں • فریم میں پروڈکٹ فٹ کریں</string>
+    <string name="snapshot_setup_fit_frame">فٹ فریم</string>
+    <string name="snapshot_setup_angle_hero">3/4</string>
+    <string name="snapshot_setup_angle_iso">آئسو</string>
+    <string name="snapshot_setup_zoom_label">فریم زوم</string>
+    <string name="snapshot_setup_guide_thirds">گرڈ لائنز</string>
+    <string name="snapshot_setup_guide_grid">فرش گرڈ</string>
+    <string name="snapshot_setup_guide_dims">سائز</string>
+    <string name="snapshot_setup_capture_btn">تصویر لیں</string>
+    <string name="snapshot_setup_reframe_btn">دوبارہ فریم کریں</string>
+    <string name="snapshot_setup_center_cd">پروڈکٹ کو فریم کے بیچ میں فٹ کریں</string>
+    <string name="snapshot_setup_capturing">تصویر لی جا رہی ہے…</string>
 </resources>

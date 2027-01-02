@@ -19,6 +19,7 @@ fun SnapshotShareDialog(
     estimatedTotal: Double?,
     onSave: (Bitmap) -> Unit,
     onShowMessage: (String) -> Unit,
+    onRetake: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     ClientRenderStudioDialog(
@@ -31,6 +32,7 @@ fun SnapshotShareDialog(
         estimatedTotal = estimatedTotal,
         onSave = onSave,
         onShowMessage = onShowMessage,
+        onRetake = onRetake,
         onDismiss = onDismiss
     )
 }

@@ -312,7 +312,7 @@ class FirebaseAiEditorAssistant {
             $scopeNote
             Use ONLY exact partId values from the context above for jointSuggestions.
             Skip GLASS, MIRROR, and HARDWARE parts.
-            Only suggest realistic carpentry joints (DOWEL, MORTISE_TENON, BISCUIT, POCKET_HOLE) where structurally helpful.
+            Only suggest realistic carpentry joints: use CONFIRMAT_SCREW, SCREW_AND_GLUE, NAIL_AND_GLUE, CAM_LOCK, DOWEL, or BISCUIT for SHEET parts (NEVER MORTISE_TENON on sheets); use MORTISE_TENON, DOWEL, or POCKET_HOLE for SOLID_WOOD.
         """.trimIndent()
 
         val jsonText = if (providerType != AiProviderType.FIREBASE_DEFAULT) {
@@ -325,7 +325,7 @@ class FirebaseAiEditorAssistant {
                   "recommendedFinishId": "KEEP|oak_white|walnut_american|teak_burmese|maple_hard|mahogany_honduran",
                   "recommendedFinishReason": "short reason",
                   "jointSuggestions": [
-                    { "partId": "exact_id", "jointType": "DOWEL|MORTISE_TENON|BISCUIT|POCKET_HOLE", "reason": "3-8 word reason" }
+                    { "partId": "exact_id", "jointType": "CONFIRMAT_SCREW|SCREW_AND_GLUE|NAIL_AND_GLUE|CAM_LOCK|DOWEL|MORTISE_TENON|BISCUIT|POCKET_HOLE", "reason": "3-8 word reason" }
                   ]
                 }
             """.trimIndent()

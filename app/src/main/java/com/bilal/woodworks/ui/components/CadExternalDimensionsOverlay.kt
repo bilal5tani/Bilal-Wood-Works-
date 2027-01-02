@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -50,20 +51,24 @@ internal data class CadPartCalloutItem(
     val halfW: Float,
     val halfH: Float,
     val halfD: Float,
-    val isSelected: Boolean
+    val isSelected: Boolean,
+    val worldCorners: List<Float3> = emptyList()
 )
 
 /**
  * AutoCAD / 3ds Max style external engineering dimensioning overlay:
  * - Timber & board textures stay clean (no stickers on faces)
- * - Thin witness/extension lines offset cleanly outside the geometry
- * - Dimension lines with 45° architectural tick marks
- * - Crisp tabular capsule pills outside the silhouette
+ * - Outer W/H/D witness/extension lines with 45° architectural tick marks
+ * - In **3D mode**: ONLY clean outer W/H/D lines are shown (no part pills cluttering the model)
+ * - In **2D ortho mode** (Front, Back, Top, Bottom, Left Side, Right Side): visible-only part
+ *   callout pills are organized cleanly outside the product on all 4 sides (zero overlay on model)
  */
 @Composable
 internal fun CadExternalDimensionsOverlay(
     showDimensions: Boolean,
     showAllPartsDimensions: Boolean,
+    isOrtho2d: Boolean,
+    cameraViewDir: Float3,
     viewportSize: IntSize,
     frameTick: Long,
     dimBox: CadDimBoxMeters?,
@@ -194,92 +199,200 @@ internal fun CadExternalDimensionsOverlay(
             )
         }
 
-        // 4) Optional AutoCAD-style crisp elbow callouts for individual parts (collision-filtered)
-        if (showAllPartsDimensions && partCallouts.size > 1) {
-            val minSpacingPx = 56.dp.toPx()
-            val sortedCandidates = partCallouts.sortedWith(
-                compareByDescending<CadPartCalloutItem> { it.isSelected }
-                    .thenByDescending { it.part.lengthMm * it.part.widthMm }
-            )
-            var drawnCount = 0
-            for (item in sortedCandidates) {
-                if (drawnCount >= 6) break
-                val anchor = project(item.worldCenter) ?: continue
-                if (anchor.x !in 32f..(vpW - 32f) || anchor.y !in 52f..(vpH - 52f)) continue
+        // 4) Individual part callout pills are shown ONLY in 2D orthographic views
+        // (Front, Back, Top, Bottom, Left Side, Right Side) — never floating over the 3D model!
+        if (isOrtho2d && showAllPartsDimensions && partCallouts.isNotEmpty()) {
+            val vLen = kotlin.math.sqrt(
+                cameraViewDir.x * cameraViewDir.x +
+                    cameraViewDir.y * cameraViewDir.y +
+                    cameraViewDir.z * cameraViewDir.z
+            ).coerceAtLeast(1e-5f)
+            val vx = cameraViewDir.x / vLen
+            val vy = cameraViewDir.y / vLen
+            val vz = cameraViewDir.z / vLen
 
-                val outX = anchor.x - centerPx.x
-                val outY = anchor.y - centerPx.y
-                val outLen = hypot(outX, outY).coerceAtLeast(1f)
-                val ux = outX / outLen
-                val uy = outY / outLen
+            // Compute product 2D screen bounding rect from the 8 corners of dimBox
+            val boxCorners = listOf(c000, c100, c110, c010, c001, c101, c111, c011)
+            var pMinX = Float.POSITIVE_INFINITY
+            var pMaxX = Float.NEGATIVE_INFINITY
+            var pMinY = Float.POSITIVE_INFINITY
+            var pMaxY = Float.NEGATIVE_INFINITY
+            for (c in boxCorners) {
+                val p = project(c) ?: continue
+                if (p.x < pMinX) pMinX = p.x
+                if (p.x > pMaxX) pMaxX = p.x
+                if (p.y < pMinY) pMinY = p.y
+                if (p.y > pMaxY) pMaxY = p.y
+            }
+            if (!pMinX.isFinite() || !pMaxX.isFinite() || !pMinY.isFinite() || !pMaxY.isFinite()) return@Canvas
+            val prodRect = Rect(pMinX, pMinY, pMaxX, pMaxY)
+
+            // Project each part's oriented world corners for accurate 2D occlusion culling
+            val projectedParts = partCallouts.mapNotNull { item ->
+                val corners = if (item.worldCorners.size == 8) {
+                    item.worldCorners
+                } else {
+                    val cx = item.worldCenter.x
+                    val cy = item.worldCenter.y
+                    val cz = item.worldCenter.z
+                    listOf(
+                        Float3(cx - item.halfW, cy - item.halfH, cz - item.halfD),
+                        Float3(cx + item.halfW, cy - item.halfH, cz - item.halfD),
+                        Float3(cx - item.halfW, cy + item.halfH, cz - item.halfD),
+                        Float3(cx + item.halfW, cy + item.halfH, cz - item.halfD),
+                        Float3(cx - item.halfW, cy - item.halfH, cz + item.halfD),
+                        Float3(cx + item.halfW, cy - item.halfH, cz + item.halfD),
+                        Float3(cx - item.halfW, cy + item.halfH, cz + item.halfD),
+                        Float3(cx + item.halfW, cy + item.halfH, cz + item.halfD)
+                    )
+                }
+                var minX = Float.POSITIVE_INFINITY
+                var maxX = Float.NEGATIVE_INFINITY
+                var minY = Float.POSITIVE_INFINITY
+                var maxY = Float.NEGATIVE_INFINITY
+                var maxDepth = Float.NEGATIVE_INFINITY
+                var minDepth = Float.POSITIVE_INFINITY
+                var anyProj = false
+                for (c in corners) {
+                    val p = project(c)
+                    if (p != null) {
+                        anyProj = true
+                        if (p.x < minX) minX = p.x
+                        if (p.x > maxX) maxX = p.x
+                        if (p.y < minY) minY = p.y
+                        if (p.y > maxY) maxY = p.y
+                    }
+                    val d = c.x * vx + c.y * vy + c.z * vz
+                    if (d > maxDepth) maxDepth = d
+                    if (d < minDepth) minDepth = d
+                }
+                if (!anyProj || !minX.isFinite() || !minY.isFinite()) return@mapNotNull null
 
                 val lStr = UnitConverter.format(item.part.lengthMm, unitSystem)
                 val wStr = UnitConverter.format(item.part.widthMm, unitSystem)
                 val tStr = UnitConverter.format(item.part.thicknessMm, unitSystem)
-                val shortName = item.part.name.take(12)
-                val text = "$shortName • $lStr×$wStr×$tStr"
+                val cleanName = item.part.name.trim().ifEmpty { "Part" }.take(16)
+                val sRect = Rect(minX, minY, maxX, maxY)
+                ProjectedPart2D(
+                    id = item.part.id,
+                    title = cleanName,
+                    dimsText = "$lStr × $wStr × $tStr",
+                    isSelected = item.isSelected,
+                    screenRect = sRect,
+                    frontDepth = maxDepth,
+                    backDepth = minDepth,
+                    areaScore = (sRect.width * sRect.height).coerceAtLeast(1f)
+                )
+            }
 
-                val measured = textMeasurer.measure(
-                    text = AnnotatedString(text),
-                    style = TextStyle(
-                        color = pillTextColor,
-                        fontSize = 9.sp,
-                        fontWeight = if (item.isSelected) FontWeight.Bold else FontWeight.Medium
+            val visibleParts = Cad2DCalloutLayoutMath.filterVisibleParts(projectedParts)
+            val padH = 6.dp.toPx()
+            val padV = 3.dp.toPx()
+            val lineGapPx = 1.dp.toPx()
+            val titleStyleCache = HashMap<Boolean, TextStyle>(2)
+            val dimsStyle = TextStyle(
+                color = pillTextColor.copy(alpha = 0.85f),
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Medium
+            )
+            val titleLayoutMap = HashMap<String, androidx.compose.ui.text.TextLayoutResult>(visibleParts.size)
+            val dimsLayoutMap = HashMap<String, androidx.compose.ui.text.TextLayoutResult>(visibleParts.size)
+
+            val placedCallouts = Cad2DCalloutLayoutMath.layoutAroundProduct(
+                visibleParts = visibleParts,
+                prodRect = prodRect,
+                viewportW = vpW,
+                viewportH = vpH,
+                topSafePx = 68.dp.toPx(),
+                bottomSafePx = 64.dp.toPx(),
+                sidePadPx = 8.dp.toPx(),
+                outerClearancePx = 38.dp.toPx(),
+                rowGapPx = 4.dp.toPx(),
+                colGapPx = 5.dp.toPx()
+            ) { part ->
+                val tStyle = titleStyleCache.getOrPut(part.isSelected) {
+                    TextStyle(
+                        color = if (part.isSelected) axisColorZ else pillTextColor,
+                        fontSize = 8.5.sp,
+                        fontWeight = if (part.isSelected) FontWeight.Bold else FontWeight.SemiBold
                     )
-                )
-                val padH = 5.dp.toPx()
-                val padV = 2.5.dp.toPx()
-                val bw = measured.size.width + padH * 2f
-                val bh = measured.size.height + padV * 2f
-
-                val elbowDist = 28.dp.toPx()
-                val ex = (anchor.x + ux * elbowDist).coerceIn(bw * 0.5f + 8f, (vpW - bw * 0.5f - 8f).coerceAtLeast(bw * 0.5f + 8f))
-                val ey = (anchor.y + uy * elbowDist).coerceIn(bh * 0.5f + 46f, (vpH - bh * 0.5f - 46f).coerceAtLeast(bh * 0.5f + 46f))
-                val badgeRect = androidx.compose.ui.geometry.Rect(
-                    left = ex - bw * 0.5f,
-                    top = ey - bh * 0.5f,
-                    right = ex + bw * 0.5f,
-                    bottom = ey + bh * 0.5f
-                )
-
-                val overlapsExisting = placedPillRects.any { r ->
-                    val dx = abs(r.center.x - badgeRect.center.x)
-                    val dy = abs(r.center.y - badgeRect.center.y)
-                    dx < (r.width + badgeRect.width) * 0.5f + 8f &&
-                        dy < (r.height + badgeRect.height) * 0.5f + minSpacingPx * 0.25f
                 }
-                if (overlapsExisting) continue
+                val tRes = textMeasurer.measure(AnnotatedString(part.title), style = tStyle, maxLines = 1)
+                val dRes = textMeasurer.measure(AnnotatedString(part.dimsText), style = dimsStyle, maxLines = 1)
+                titleLayoutMap[part.id] = tRes
+                dimsLayoutMap[part.id] = dRes
+                val contentW = maxOf(tRes.size.width, dRes.size.width).toFloat()
+                val contentH = tRes.size.height + lineGapPx + dRes.size.height
+                CalloutPillSize(
+                    widthPx = contentW + padH * 2f,
+                    heightPx = contentH + padV * 2f
+                )
+            }
 
-                placedPillRects.add(badgeRect)
-                drawnCount++
+            // Draw clean orthogonal stepped leader lines first, then crisp pills on top
+            val dotRadius = 2.4.dp.toPx()
+            val leaderStroke = 1.0.dp.toPx()
+            val selLeaderStroke = 1.4.dp.toPx()
+            val cornerR = CornerRadius(6.dp.toPx(), 6.dp.toPx())
 
-                val accent = if (item.isSelected) axisColorZ else calloutLineColor
-                drawCircle(color = accent, radius = 2.5.dp.toPx(), center = anchor)
-                val shelfStart = Offset(ex + if (ux >= 0f) -bw * 0.5f else bw * 0.5f, ey)
+            for (callout in placedCallouts) {
+                val accent = if (callout.part.isSelected) axisColorZ else calloutLineColor
+                val strokeW = if (callout.part.isSelected) selLeaderStroke else leaderStroke
+
+                // Orthogonal stepped leader: anchor dot -> elbow -> pill shelf edge
                 drawLine(
-                    color = accent,
-                    start = anchor,
-                    end = shelfStart,
-                    strokeWidth = 1.dp.toPx(),
+                    color = accent.copy(alpha = if (callout.part.isSelected) 0.92f else 0.65f),
+                    start = callout.anchorPx,
+                    end = callout.elbowPx,
+                    strokeWidth = strokeW,
                     cap = StrokeCap.Round
                 )
+                drawLine(
+                    color = accent.copy(alpha = if (callout.part.isSelected) 0.92f else 0.65f),
+                    start = callout.elbowPx,
+                    end = callout.shelfStartPx,
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+                drawCircle(
+                    color = pillBg,
+                    radius = dotRadius + 1.dp.toPx(),
+                    center = callout.anchorPx
+                )
+                drawCircle(
+                    color = accent,
+                    radius = dotRadius,
+                    center = callout.anchorPx
+                )
+            }
+
+            for (callout in placedCallouts) {
+                val accent = if (callout.part.isSelected) axisColorZ else calloutLineColor
+                val rect = callout.badgeRect
                 drawRoundRect(
                     color = pillBg,
-                    topLeft = badgeRect.topLeft,
-                    size = Size(bw, bh),
-                    cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+                    topLeft = rect.topLeft,
+                    size = rect.size,
+                    cornerRadius = cornerR
                 )
                 drawRoundRect(
-                    color = accent.copy(alpha = 0.55f),
-                    topLeft = badgeRect.topLeft,
-                    size = Size(bw, bh),
-                    cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
-                    style = Stroke(width = 0.8.dp.toPx())
+                    color = if (callout.part.isSelected) accent else accent.copy(alpha = 0.50f),
+                    topLeft = rect.topLeft,
+                    size = rect.size,
+                    cornerRadius = cornerR,
+                    style = Stroke(width = if (callout.part.isSelected) 1.3.dp.toPx() else 0.8.dp.toPx())
                 )
-                drawText(
-                    textLayoutResult = measured,
-                    topLeft = Offset(badgeRect.left + padH, badgeRect.top + padV)
-                )
+                val tRes = titleLayoutMap[callout.part.id]
+                val dRes = dimsLayoutMap[callout.part.id]
+                if (tRes != null && dRes != null) {
+                    val tx = rect.left + padH
+                    val ty = rect.top + padV
+                    drawText(textLayoutResult = tRes, topLeft = Offset(tx, ty))
+                    drawText(
+                        textLayoutResult = dRes,
+                        topLeft = Offset(tx, ty + tRes.size.height + lineGapPx)
+                    )
+                }
             }
         }
     }

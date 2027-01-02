@@ -41,19 +41,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.bilal.woodworks.R
+import com.bilal.woodworks.core.joinery.JointFilterLogic
 import com.bilal.woodworks.domain.calc.FrameChoolJoint
 import com.bilal.woodworks.domain.calc.FrameJoineryEngine
+import com.bilal.woodworks.domain.calc.JointRuleEngine
 import com.bilal.woodworks.domain.calc.TouchJoinCandidate
 import com.bilal.woodworks.domain.model.ChoolJointOverrideMode
 import com.bilal.woodworks.domain.model.DesignModel
+import com.bilal.woodworks.domain.model.JointCatalog
+import com.bilal.woodworks.domain.model.JointGeometryKind
 import com.bilal.woodworks.domain.model.JointGroup
 import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.JoineryConnectMode
+import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.model.ProductSpec
 import com.bilal.woodworks.domain.model.WoodPart
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
 import java.util.Locale
 
 @Composable
@@ -72,6 +79,7 @@ fun JoineryPresetTemplateChips(
     selectedJointType: JointType?,
     onSelectJointType: (JointType?) -> Unit,
     testTagPrefix: String = "joinery_template",
+    presetChoices: List<JointType?> = JointFilterLogic.quickPresetChoices,
     modifier: Modifier = Modifier
 ) {
     com.bilal.woodworks.core.joinery.JointPicker(
@@ -80,6 +88,7 @@ fun JoineryPresetTemplateChips(
         mode = com.bilal.woodworks.core.joinery.JointPickerMode.PRESET_CHIPS,
         autoModeSelected = selectedJointType == null,
         onSelectAutoMode = { onSelectJointType(null) },
+        presetChoices = presetChoices,
         onSelectNullableJoint = onSelectJointType,
         testTagPrefix = testTagPrefix,
         modifier = modifier
@@ -141,17 +150,24 @@ fun ChoolJoinAssignmentDialog(
     val primaryTenon = if (firstIsA) candidate.partA else candidate.partB
     val primaryMortise = if (firstIsA) candidate.partB else candidate.partA
     val existing = candidate.existingAssignment
+    val involvesSheet = candidate.partA.materialCategory == MaterialCategory.SHEET ||
+        candidate.partB.materialCategory == MaterialCategory.SHEET
 
     var selectedJointType by remember(
         candidate.partA.id,
         candidate.partB.id,
         existing,
-        defaultJointType
+        defaultJointType,
+        involvesSheet
     ) {
-        mutableStateOf(
-            existing?.resolvedJointType?.takeIf { it != JointType.BUTT }
-                ?: defaultJointType
-        )
+        val raw = existing?.resolvedJointType?.takeIf { it != JointType.BUTT }
+            ?: defaultJointType
+        val sanitized = if (involvesSheet && raw != null && raw.spec.requiresSolidWood) {
+            JointCatalog.defaultSheetFastener(candidate.partA, candidate.partB)
+        } else {
+            raw
+        }
+        mutableStateOf(sanitized)
     }
 
     var directionChoice by remember(candidate.partA.id, candidate.partB.id, existing) {
@@ -336,8 +352,20 @@ fun ChoolJoinAssignmentDialog(
                             JoineryPresetTemplateChips(
                                 selectedJointType = selectedJointType,
                                 onSelectJointType = { selectedJointType = it },
+                                presetChoices = if (involvesSheet) {
+                                    JointFilterLogic.sheetQuickPresetChoices
+                                } else {
+                                    JointFilterLogic.quickPresetChoices
+                                },
                                 testTagPrefix = "chool_dialog_template"
                             )
+                            if (involvesSheet) {
+                                Text(
+                                    text = stringResource(R.string.sheet_joint_note),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
 
@@ -391,8 +419,69 @@ fun ChoolJoinAssignmentDialog(
                         }
                     }
 
-                    // Section 3: Editable Tenon Dimensions
-                    AnimatedVisibility(visible = directionChoice != JointDirectionChoice.PLAIN_BUTT) {
+                    // Section 3: Editable Tenon Dimensions (or Nail/Screw Fastener Spec Card for sheet/fastener joints)
+                    val effectiveDialogJoint = selectedJointType
+                        ?: autoPreview?.jointType
+                        ?: if (involvesSheet) JointCatalog.defaultSheetFastener(activeTenonPart, activeMortisePart) else null
+                    val isFastenerOrHardware = effectiveDialogJoint?.spec?.geometryKind == JointGeometryKind.FASTENER_PIN ||
+                        effectiveDialogJoint?.spec?.geometryKind == JointGeometryKind.HARDWARE_BRACKET
+                    AnimatedVisibility(visible = directionChoice != JointDirectionChoice.PLAIN_BUTT && isFastenerOrHardware) {
+                        val fastenerType = effectiveDialogJoint ?: JointType.SCREW_AND_GLUE
+                        val fastenerParams = remember(
+                            fastenerType,
+                            activeTenonPart.thicknessMm,
+                            activeTenonPart.widthMm,
+                            activeMortisePart.thicknessMm,
+                            autoPreview?.tenonWidthMm
+                        ) {
+                            val contactLen = max(autoPreview?.tenonWidthMm ?: activeTenonPart.widthMm, 40.0)
+                            JointRuleEngine.computeProportionParams(
+                                type = fastenerType,
+                                tenonThicknessMm = activeTenonPart.thicknessMm,
+                                tenonWidthMm = activeTenonPart.widthMm,
+                                mortiseThicknessMm = activeMortisePart.thicknessMm,
+                                contactLengthMm = contactLen
+                            )
+                        }
+                        val spec = fastenerType.spec
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("chool_dialog_fastener_spec_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.fastener_spec_section_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = fastenerParams.summarySpecText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${stringResource(R.string.joint_picker_tools_label)} ${spec.toolSummary}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = spec.tipRomanUrdu,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    AnimatedVisibility(visible = directionChoice != JointDirectionChoice.PLAIN_BUTT && !isFastenerOrHardware) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surface,
@@ -725,35 +814,43 @@ private fun TenonDimField(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
+    var showTypeDialog by remember { mutableStateOf(false) }
+    val step = when (unitSuffix.lowercase()) {
+        "mm" -> 1.0
+        "cm" -> 0.1
+        "in" -> 0.1
+        else -> 0.1
+    }
+    val numericVal = value.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+    val maxVal = when (unitSuffix.lowercase()) {
+        "mm" -> maxOf(150.0, numericVal + 20.0)
+        "cm" -> maxOf(15.0, numericVal + 2.0)
+        else -> maxOf(6.0, numericVal + 1.0)
+    }
+    val itemCount = (((maxVal / step).roundToInt()) + 1).coerceAtLeast(1)
+    val selectedIdx = DrumWheelMath.indexForValue(numericVal, 0.0, step, itemCount - 1)
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        ExpressiveDrumWheel(
+            label = "$label ($unitSuffix)",
+            selectedIndex = selectedIdx,
+            itemCount = itemCount,
+            itemLabel = { idx ->
+                val v = idx * step
+                if (step >= 1.0) v.roundToInt().toString() else UnitConverter.formatEditableDecimal(v)
             },
-            suffix = {
-                Text(
-                    text = unitSuffix,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            onSelectedIndexChange = { idx ->
+                val v = idx * step
+                val formatted = if (step >= 1.0) v.roundToInt().toString() else UnitConverter.formatEditableDecimal(v)
+                onValueChange(formatted)
             },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(testTag)
+            compact = true,
+            onCenterTap = { showTypeDialog = true },
+            testTag = testTag,
+            modifier = Modifier.fillMaxWidth()
         )
         Text(
             text = formattedPreview,
@@ -769,6 +866,20 @@ private fun TenonDimField(
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
+        )
+    }
+
+    if (showTypeDialog) {
+        DrumQuickTypeDialog(
+            title = "$label ($unitSuffix)",
+            initialText = value,
+            unitSuffix = unitSuffix,
+            allowDecimal = true,
+            onConfirm = { raw ->
+                onValueChange(raw)
+                showTypeDialog = false
+            },
+            onDismiss = { showTypeDialog = false }
         )
     }
 }

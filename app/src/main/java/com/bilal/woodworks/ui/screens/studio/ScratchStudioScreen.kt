@@ -140,6 +140,20 @@ fun ScratchStudioScreen(
     }
     var isAssemblyAutoPlaying by remember(design?.id) { mutableStateOf(false) }
     var pendingSnapshotBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var isSnapshotSetupMode by remember { mutableStateOf(false) }
+    var isCapturingSnapshot by remember { mutableStateOf(false) }
+    var wasFullScreenBeforeSnapshot by remember { mutableStateOf(false) }
+    var snapshotFrameConfig by remember {
+        mutableStateOf(com.bilal.woodworks.ui.components.viewport.SnapshotFrameConfig())
+    }
+    var snapshotActiveAngle by remember {
+        mutableStateOf<com.bilal.woodworks.ui.components.viewport.SnapshotAnglePreset?>(
+            com.bilal.woodworks.ui.components.viewport.SnapshotAnglePreset.HERO_3_4
+        )
+    }
+    var snapshotFitTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var snapshotZoomTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var snapshotAngleTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(settings.aiAssistEnabled) {
         if (!settings.aiAssistEnabled) showAiAssistPanel = false
     }
@@ -147,6 +161,27 @@ fun ScratchStudioScreen(
     var showSaveTemplateDialog by remember { mutableStateOf(false) }
     var showMaterialLibraryDrawer by remember { mutableStateOf(false) }
     var showHardwareDrawer by remember { mutableStateOf(false) }
+    fun enterSnapshotSetup() {
+        wasFullScreenBeforeSnapshot = isFullScreen
+        isFullScreen = true
+        showToolModifierSheet = false
+        showWoodCreateSheet = false
+        showMaterialLibraryDrawer = false
+        showHardwareDrawer = false
+        showWoodTexturePanel = false
+        showLightingPanel = false
+        showAiAssistPanel = false
+        showAssemblyGuide = false
+        isAssemblyAutoPlaying = false
+        isCapturingSnapshot = false
+        isSnapshotSetupMode = true
+        snapshotFitTrigger++
+    }
+    fun exitSnapshotSetup() {
+        isCapturingSnapshot = false
+        isSnapshotSetupMode = false
+        isFullScreen = wasFullScreenBeforeSnapshot
+    }
     var isAdditiveMarquee by remember { mutableStateOf(false) }
     var snapshotTrigger by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingCutPrimitive by remember { mutableStateOf<FreePrimitiveType?>(null) }
@@ -269,7 +304,7 @@ fun ScratchStudioScreen(
                             onCuttingClick = onOpenCuttingLayout,
                             onQuotePdfClick = onOpenQuotation,
                             onArClick = if (isArSupported) onOpenArView else null,
-                            onSnapshotClick = { snapshotTrigger?.invoke() },
+                            onSnapshotClick = { enterSnapshotSetup() },
                             onAssemblyClick = {
                                 val next = !showAssemblyGuide
                                 showAssemblyGuide = next
@@ -411,14 +446,14 @@ fun ScratchStudioScreen(
                         design = design,
                         engine = engine,
                         rates = ratesMap,
-                        selectedPartId = selectionSlice.selectedPartId,
-                        selectedPartIds = effectiveSelectedIds,
-                        selectedCompartmentId = selectionSlice.selectedCompartmentId,
+                        selectedPartId = if (isSnapshotSetupMode) null else selectionSlice.selectedPartId,
+                        selectedPartIds = if (isSnapshotSetupMode) emptySet() else effectiveSelectedIds,
+                        selectedCompartmentId = if (isSnapshotSetupMode) null else selectionSlice.selectedCompartmentId,
                         doorsOpen = viewerSlice.doorsOpen,
                         explodedFactor = viewerSlice.explodedFactor,
                         assemblyVisiblePartIds = assemblyVisibleIds,
                         assemblyHighlightPartIds = assemblyHighlightIds,
-                        showDimensions = viewerSlice.showDimensions,
+                        showDimensions = if (isSnapshotSetupMode) snapshotFrameConfig.showDimensions else viewerSlice.showDimensions,
                         showAllPartsDimensions = viewerSlice.showAllPartsDimensions,
                         cameraPreset = viewerSlice.cameraPreset,
                         unitSystem = designSlice.activeUnit,
@@ -446,28 +481,33 @@ fun ScratchStudioScreen(
                         },
                         onSnapshotReady = { trigger -> snapshotTrigger = trigger },
                         onBitmapCaptured = { bmp ->
+                            isCapturingSnapshot = false
+                            if (isSnapshotSetupMode) {
+                                isSnapshotSetupMode = false
+                                isFullScreen = wasFullScreenBeforeSnapshot
+                            }
                             pendingSnapshotBitmap = bmp
                         },
                         isFullScreen = isFullScreen,
                         isWireframeMode = viewerSlice.isWireframeMode,
-                        isTransformGizmoMode = selectionSlice.isTransformGizmoMode,
-                        isEdgeEditMode = selectionSlice.isEdgeEditMode,
-                        isMovePartMode = selectionSlice.isMovePartMode,
-                        isRotatePartMode = selectionSlice.isRotatePartMode,
-                        isScalePartMode = selectionSlice.isScalePartMode,
+                        isTransformGizmoMode = if (isSnapshotSetupMode) false else selectionSlice.isTransformGizmoMode,
+                        isEdgeEditMode = if (isSnapshotSetupMode) false else selectionSlice.isEdgeEditMode,
+                        isMovePartMode = if (isSnapshotSetupMode) false else selectionSlice.isMovePartMode,
+                        isRotatePartMode = if (isSnapshotSetupMode) false else selectionSlice.isRotatePartMode,
+                        isScalePartMode = if (isSnapshotSetupMode) false else selectionSlice.isScalePartMode,
                         isPanMode = selectionSlice.isPanMode,
-                        isMultiSelectMode = selectionSlice.isMultiSelectMode,
+                        isMultiSelectMode = if (isSnapshotSetupMode) false else selectionSlice.isMultiSelectMode,
                         isAdditiveMarquee = isAdditiveMarquee,
-                        isTapeMeasureMode = selectionSlice.isTapeMeasureMode,
+                        isTapeMeasureMode = if (isSnapshotSetupMode) false else selectionSlice.isTapeMeasureMode,
                         tapeMeasureAnchorA = selectionSlice.tapeMeasureAnchorA,
                         tapeMeasureActive = selectionSlice.tapeMeasureActive,
                         pinnedTapeMeasurements = selectionSlice.pinnedTapeMeasurements,
                         onTapeMeasurePartTapped = { id, name, boundsMm, hitWorldMm ->
                             viewModel.recordTapeMeasureTap(id, name, boundsMm, hitWorldMm)
                         },
-                        showGrid = viewerSlice.viewerShowGrid,
+                        showGrid = if (isSnapshotSetupMode) snapshotFrameConfig.showFloorGrid else viewerSlice.viewerShowGrid,
                         gridSpacingMm = viewerSlice.viewerGridSpacingMm,
-                        showAxes = viewerSlice.viewerShowAxes,
+                        showAxes = if (isSnapshotSetupMode) snapshotFrameConfig.showFloorGrid else viewerSlice.viewerShowAxes,
                         viewportTheme = viewerSlice.viewerTheme,
                         lightingBrightness = viewerSlice.viewerLightingBrightness,
                         lightingPreset = viewerSlice.viewerLightingPreset,
@@ -525,8 +565,41 @@ fun ScratchStudioScreen(
                                 newDimsMm = FreeDesignEngine.BoundingBoxMm(nw, nh, nd)
                             )
                         },
+                        isSnapshotSetupMode = isSnapshotSetupMode,
+                        snapshotFrameConfig = snapshotFrameConfig,
+                        snapshotFitTrigger = snapshotFitTrigger,
+                        snapshotZoomTrigger = snapshotZoomTrigger,
+                        snapshotAnglePreset = snapshotActiveAngle,
+                        snapshotAngleTrigger = snapshotAngleTrigger,
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        if (isSnapshotSetupMode) {
+                            com.bilal.woodworks.ui.components.SnapshotSetupOverlay(
+                                config = snapshotFrameConfig,
+                                isCapturing = isCapturingSnapshot,
+                                activeAnglePreset = snapshotActiveAngle,
+                                onConfigChange = { snapshotFrameConfig = it },
+                                onFitFrame = {
+                                    snapshotFitTrigger++
+                                },
+                                onSelectAngle = { angle ->
+                                    snapshotActiveAngle = angle
+                                    snapshotAngleTrigger++
+                                },
+                                onFillChange = { newFill ->
+                                    snapshotFrameConfig = snapshotFrameConfig.copy(fillFraction = newFill)
+                                    snapshotZoomTrigger++
+                                },
+                                onCapture = {
+                                    if (!isCapturingSnapshot) {
+                                        isCapturingSnapshot = true
+                                        snapshotTrigger?.invoke()
+                                    }
+                                },
+                                onCancel = { exitSnapshotSetup() }
+                            )
+                            return@SceneView3DViewport
+                        }
                         val addItemFirstMsg = stringResource(R.string.rotate_add_item_first)
                         TopEmbeddedToolsTrayAndActions(
                             design = design,
@@ -625,7 +698,7 @@ fun ScratchStudioScreen(
                                 }
                             },
                             onZoomSelectedPart = { viewModel.requestZoomToSelectedPart() },
-                            onCaptureSnapshot = { snapshotTrigger?.invoke() },
+                            onCaptureSnapshot = { enterSnapshotSetup() },
                             onExplodedChange = { viewModel.setExplodedFactor(it) },
                             onDuplicateSelection = { viewModel.duplicateSelectedPartsGroup() },
                             onDeleteSelection = { viewModel.deleteSelectedPart() },
@@ -926,6 +999,10 @@ fun ScratchStudioScreen(
                                 },
                                 onShowMessage = { msg ->
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
+                                },
+                                onRetake = {
+                                    pendingSnapshotBitmap = null
+                                    enterSnapshotSetup()
                                 },
                                 onDismiss = { pendingSnapshotBitmap = null }
                             )

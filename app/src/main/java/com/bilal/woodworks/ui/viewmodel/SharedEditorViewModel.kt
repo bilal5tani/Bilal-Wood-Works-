@@ -2363,7 +2363,17 @@ class EditorViewModel(
         val filtered = current.choolJointAssignments.filterNot {
             FrameJoineryEngine.canonicalPairKey(it.tenonPartId, it.mortisePartId) == canonKey
         }
-        val effectiveType = if (mode == ChoolJointOverrideMode.PLAIN_BUTT) JointType.BUTT else jointType
+        val partA = current.parts.firstOrNull { it.id == tenonPartId }
+        val partB = current.parts.firstOrNull { it.id == mortisePartId }
+        val involvesSheet = partA?.materialCategory == MaterialCategory.SHEET ||
+            partB?.materialCategory == MaterialCategory.SHEET
+        val effectiveType = when {
+            mode == ChoolJointOverrideMode.PLAIN_BUTT -> JointType.BUTT
+            involvesSheet && jointType != null && jointType.spec.requiresSolidWood &&
+                partA != null && partB != null ->
+                JointCatalog.defaultSheetFastener(partA, partB)
+            else -> jointType
+        }
         val entry = ChoolJointAssignment(
             id = "assign_$canonKey",
             tenonPartId = tenonPartId,

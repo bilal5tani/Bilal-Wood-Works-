@@ -8,8 +8,11 @@ import com.google.android.filament.RenderableManager
 import dev.romainguy.kotlin.math.Float2
 import dev.romainguy.kotlin.math.Float3
 import io.github.sceneview.geometries.Geometry
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 internal fun addDashedSegment3D(
@@ -644,5 +647,149 @@ internal fun buildAxisLineGeometry(
             )
         )
         .indices(listOf(0, 1))
+        .build(engine)
+}
+
+internal fun isCarvedMortiseGeometry(kind: com.bilal.woodworks.domain.model.JointGeometryKind): Boolean =
+    kind == com.bilal.woodworks.domain.model.JointGeometryKind.TENON_MORTISE ||
+        kind == com.bilal.woodworks.domain.model.JointGeometryKind.DOVETAIL ||
+        kind == com.bilal.woodworks.domain.model.JointGeometryKind.FINGER ||
+        kind == com.bilal.woodworks.domain.model.JointGeometryKind.LAP ||
+        kind == com.bilal.woodworks.domain.model.JointGeometryKind.DADO_GROOVE ||
+        kind == com.bilal.woodworks.domain.model.JointGeometryKind.BUTTERFLY_KEY
+
+/**
+ * Builds a single merged triangle mesh containing a neat row of metallic nail or screw pins
+ * (flat octagonal head at the joint seam + cylindrical shaft along [axis] toward [directionSign]).
+ */
+internal fun buildFastenerPinsGeometry(
+    engine: Engine,
+    widthM: Float,
+    heightM: Float,
+    depthM: Float,
+    axis: ChoolCutAxis,
+    directionSign: Float,
+    count: Int,
+    isNail: Boolean
+): Geometry {
+    val sign = if (directionSign >= 0f) 1f else -1f
+    val axisDir: Float3
+    val cutHalf: Float
+    val longDir: Float3
+    val longSpan: Float
+    val shortDir: Float3
+    val shortSpan: Float
+
+    when (axis) {
+        ChoolCutAxis.X -> {
+            axisDir = Float3(sign, 0f, 0f)
+            cutHalf = (widthM * 0.5f).coerceAtLeast(0.004f)
+            if (heightM >= depthM) {
+                longDir = Float3(0f, 1f, 0f); longSpan = heightM
+                shortDir = Float3(0f, 0f, 1f); shortSpan = depthM
+            } else {
+                longDir = Float3(0f, 0f, 1f); longSpan = depthM
+                shortDir = Float3(0f, 1f, 0f); shortSpan = heightM
+            }
+        }
+        ChoolCutAxis.Y -> {
+            axisDir = Float3(0f, sign, 0f)
+            cutHalf = (heightM * 0.5f).coerceAtLeast(0.004f)
+            if (widthM >= depthM) {
+                longDir = Float3(1f, 0f, 0f); longSpan = widthM
+                shortDir = Float3(0f, 0f, 1f); shortSpan = depthM
+            } else {
+                longDir = Float3(0f, 0f, 1f); longSpan = depthM
+                shortDir = Float3(1f, 0f, 0f); shortSpan = widthM
+            }
+        }
+        ChoolCutAxis.Z -> {
+            axisDir = Float3(0f, 0f, sign)
+            cutHalf = (depthM * 0.5f).coerceAtLeast(0.004f)
+            if (widthM >= heightM) {
+                longDir = Float3(1f, 0f, 0f); longSpan = widthM
+                shortDir = Float3(0f, 1f, 0f); shortSpan = heightM
+            } else {
+                longDir = Float3(0f, 1f, 0f); longSpan = heightM
+                shortDir = Float3(1f, 0f, 0f); shortSpan = widthM
+            }
+        }
+    }
+
+    val safeShort = shortSpan.coerceAtLeast(0.004f)
+    val actualCount = count.coerceIn(2, 6)
+    val headRadius = (if (isNail) 0.0026f else 0.0042f).coerceAtMost((safeShort * 0.42f).coerceAtLeast(0.0018f))
+    val shaftRadius = (if (isNail) 0.0012f else 0.0019f).coerceAtMost(headRadius * 0.58f)
+    val headThickness = if (isNail) 0.0013f else 0.0022f
+    val shaftLen = (cutHalf * 2f).coerceIn(0.010f, 0.055f)
+    val startAxial = -cutHalf - 0.0004f
+    val endHeadAxial = startAxial + headThickness
+    val endShaftAxial = startAxial + shaftLen
+    val edgeInset = (safeShort * 0.35f).coerceAtMost(0.025f)
+    val usableHalf = (longSpan * 0.5f - edgeInset).coerceAtLeast(0.003f)
+
+    val sides = 8
+    val vertices = ArrayList<Geometry.Vertex>(actualCount * sides * 12)
+    val indices = ArrayList<Int>(actualCount * sides * 18)
+    val uv = Float2(0.5f, 0.5f)
+
+    fun addTriOutward(a: Float3, b: Float3, c: Float3, refCenter: Float3) {
+        val e1 = b - a
+        val e2 = c - a
+        val nx = e1.y * e2.z - e1.z * e2.y
+        val ny = e1.z * e2.x - e1.x * e2.z
+        val nz = e1.x * e2.y - e1.y * e2.x
+        val len = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f)
+        val triCenter = (a + b + c) * (1f / 3f)
+        val toOut = triCenter - refCenter
+        val flip = (nx * toOut.x + ny * toOut.y + nz * toOut.z) < 0f
+        val n = if (flip) Float3(-nx / len, -ny / len, -nz / len) else Float3(nx / len, ny / len, nz / len)
+        val base = vertices.size
+        vertices.add(Geometry.Vertex(position = a, normal = n, uvCoordinate = uv))
+        vertices.add(Geometry.Vertex(position = b, normal = n, uvCoordinate = uv))
+        vertices.add(Geometry.Vertex(position = c, normal = n, uvCoordinate = uv))
+        if (flip) {
+            indices.add(base); indices.add(base + 2); indices.add(base + 1)
+        } else {
+            indices.add(base); indices.add(base + 1); indices.add(base + 2)
+        }
+    }
+
+    fun addCylinder(offsetLong: Float, a0: Float, a1: Float, radius: Float) {
+        val baseOffset = longDir * offsetLong
+        val c0 = baseOffset + axisDir * a0
+        val c1 = baseOffset + axisDir * a1
+        val mid = (c0 + c1) * 0.5f
+        for (s in 0 until sides) {
+            val th0 = (2.0 * PI * s / sides).toFloat()
+            val th1 = (2.0 * PI * ((s + 1) % sides) / sides).toFloat()
+            val r0 = (shortDir * cos(th0) + longDir * sin(th0)) * radius
+            val r1 = (shortDir * cos(th1) + longDir * sin(th1)) * radius
+            val p00 = c0 + r0
+            val p01 = c0 + r1
+            val p10 = c1 + r0
+            val p11 = c1 + r1
+            // Side quad
+            addTriOutward(p00, p01, p11, mid)
+            addTriOutward(p00, p11, p10, mid)
+            // Bottom cap
+            addTriOutward(c0, p01, p00, mid)
+            // Top cap
+            addTriOutward(c1, p10, p11, mid)
+        }
+    }
+
+    for (i in 0 until actualCount) {
+        val frac = if (actualCount == 1) 0f else (i.toFloat() / (actualCount - 1).toFloat())
+        val longPos = -usableHalf + 2f * usableHalf * frac
+        // Head at shoulder face
+        addCylinder(longPos, startAxial, endHeadAxial, headRadius)
+        // Shaft extending into receiving part
+        addCylinder(longPos, endHeadAxial, endShaftAxial, shaftRadius)
+    }
+
+    return Geometry.Builder(RenderableManager.PrimitiveType.TRIANGLES)
+        .vertices(vertices)
+        .indices(indices)
         .build(engine)
 }

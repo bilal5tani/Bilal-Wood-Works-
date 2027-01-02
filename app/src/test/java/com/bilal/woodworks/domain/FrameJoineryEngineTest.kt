@@ -410,7 +410,14 @@ class FrameJoineryEngineTest {
             positionMm = Vector3Mm(203.0, 300.0, 0.0),
             rotationDeg = RotationDeg(rx = 90.0, ry = 0.0, rz = 0.0)
         )
-        val joints = FrameJoineryEngine.extractJointsFromParts(listOf(side, shelf))
+        val autoJoints = FrameJoineryEngine.extractJointsFromParts(listOf(side, shelf))
+        assertEquals(1, autoJoints.size)
+        assertEquals(JointType.NAIL_AND_GLUE, autoJoints.first().jointType)
+
+        val joints = FrameJoineryEngine.extractJointsFromParts(
+            parts = listOf(side, shelf),
+            defaultJointType = JointType.DADO_HOUSING
+        )
         assertEquals(1, joints.size)
         val j = joints.first()
         assertEquals(JointType.DADO_HOUSING, j.jointType)
@@ -747,7 +754,14 @@ class FrameJoineryEngineTest {
             positionMm = Vector3Mm(220.0, 300.0, 0.0),
             rotationDeg = RotationDeg(rx = 90.0, ry = 0.0, rz = 0.0)
         )
-        val dadoJoints = FrameJoineryEngine.extractJointsFromParts(listOf(thickSide, thickShelf))
+        val autoSheetJoints = FrameJoineryEngine.extractJointsFromParts(listOf(thickSide, thickShelf))
+        assertEquals(1, autoSheetJoints.size)
+        assertEquals(JointType.CONFIRMAT_SCREW, autoSheetJoints.first().jointType)
+
+        val dadoJoints = FrameJoineryEngine.extractJointsFromParts(
+            parts = listOf(thickSide, thickShelf),
+            defaultJointType = JointType.DADO_HOUSING
+        )
         assertEquals(1, dadoJoints.size)
         assertEquals(JointType.DADO_HOUSING, dadoJoints.first().jointType)
         assertTrue(

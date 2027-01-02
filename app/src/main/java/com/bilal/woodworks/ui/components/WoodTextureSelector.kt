@@ -301,8 +301,8 @@ fun WoodTextureSelectorPanel(
 
 /**
  * Compact floating 2D view button:
- * - Tap cycles through Top → Bottom → Left → Right → Top.
- * - Long-press expands all 4 views above the button; drag and release to switch directly.
+ * - Tap cycles through Front → Back → Top → Bottom → Left → Right → Front.
+ * - Long-press expands all 6 views above the button; drag and release to switch directly.
  */
 @Composable
 fun CameraPresetChipBar(
@@ -311,11 +311,21 @@ fun CameraPresetChipBar(
     modifier: Modifier = Modifier
 ) {
     val cycleOrder = remember {
-        listOf(CameraPreset.TOP, CameraPreset.BOTTOM, CameraPreset.LEFT, CameraPreset.RIGHT)
+        listOf(
+            CameraPreset.FRONT,
+            CameraPreset.BACK,
+            CameraPreset.TOP,
+            CameraPreset.BOTTOM,
+            CameraPreset.LEFT,
+            CameraPreset.RIGHT
+        )
     }
+    val presetRows = remember(cycleOrder) { cycleOrder.chunked(2) }
     val isInCycle = activePreset in cycleOrder
     val labelForPreset: @Composable (CameraPreset) -> String = { preset ->
         when (preset) {
+            CameraPreset.FRONT -> stringResource(R.string.cam_preset_front)
+            CameraPreset.BACK -> stringResource(R.string.cam_preset_back)
             CameraPreset.TOP -> stringResource(R.string.cam_preset_top)
             CameraPreset.BOTTOM -> stringResource(R.string.cam_preset_bottom)
             CameraPreset.LEFT -> stringResource(R.string.cam_preset_left)
@@ -353,50 +363,57 @@ fun CameraPresetChipBar(
                     modifier = Modifier.padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    cycleOrder.forEach { preset ->
-                        val isHovered = hoveredPreset == preset
-                        val isActive = activePreset == preset
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = when {
-                                isHovered -> MaterialTheme.colorScheme.primary
-                                isActive -> MaterialTheme.colorScheme.primaryContainer
-                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 112.dp, minHeight = 40.dp)
-                                .onGloballyPositioned { coords ->
-                                    itemBoundsInRoot[preset] = coords.boundsInRoot()
-                                }
-                                .testTag("camera_preset_option_${preset.name.lowercase()}")
+                    presetRows.forEach { rowPresets ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isActive) Icons.Default.Check else Icons.Default.CropFree,
-                                    contentDescription = null,
-                                    tint = when {
-                                        isHovered -> MaterialTheme.colorScheme.onPrimary
-                                        isActive -> MaterialTheme.colorScheme.onPrimaryContainer
-                                        else -> MaterialTheme.colorScheme.primary
-                                    },
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "${labelForPreset(preset)} 2D",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isHovered || isActive) FontWeight.Bold else FontWeight.Medium,
+                            rowPresets.forEach { preset ->
+                                val isHovered = hoveredPreset == preset
+                                val isActive = activePreset == preset
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
                                     color = when {
-                                        isHovered -> MaterialTheme.colorScheme.onPrimary
-                                        isActive -> MaterialTheme.colorScheme.onPrimaryContainer
-                                        else -> MaterialTheme.colorScheme.onSurface
+                                        isHovered -> MaterialTheme.colorScheme.primary
+                                        isActive -> MaterialTheme.colorScheme.primaryContainer
+                                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                                     },
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 108.dp, minHeight = 44.dp)
+                                        .onGloballyPositioned { coords ->
+                                            itemBoundsInRoot[preset] = coords.boundsInRoot()
+                                        }
+                                        .testTag("camera_preset_option_${preset.name.lowercase()}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isActive) Icons.Default.Check else Icons.Default.CropFree,
+                                            contentDescription = null,
+                                            tint = when {
+                                                isHovered -> MaterialTheme.colorScheme.onPrimary
+                                                isActive -> MaterialTheme.colorScheme.onPrimaryContainer
+                                                else -> MaterialTheme.colorScheme.primary
+                                            },
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "${labelForPreset(preset)} 2D",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (isHovered || isActive) FontWeight.Bold else FontWeight.Medium,
+                                            color = when {
+                                                isHovered -> MaterialTheme.colorScheme.onPrimary
+                                                isActive -> MaterialTheme.colorScheme.onPrimaryContainer
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            },
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

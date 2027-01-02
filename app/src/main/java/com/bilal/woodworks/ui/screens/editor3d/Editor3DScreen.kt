@@ -118,6 +118,20 @@ fun Editor3DScreen(
     }
     var isAssemblyAutoPlaying by remember(design?.id) { mutableStateOf(false) }
     var pendingSnapshotBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var isSnapshotSetupMode by remember { mutableStateOf(false) }
+    var isCapturingSnapshot by remember { mutableStateOf(false) }
+    var wasFullScreenBeforeSnapshot by remember { mutableStateOf(false) }
+    var snapshotFrameConfig by remember {
+        mutableStateOf(com.bilal.woodworks.ui.components.viewport.SnapshotFrameConfig())
+    }
+    var snapshotActiveAngle by remember {
+        mutableStateOf<com.bilal.woodworks.ui.components.viewport.SnapshotAnglePreset?>(
+            com.bilal.woodworks.ui.components.viewport.SnapshotAnglePreset.HERO_3_4
+        )
+    }
+    var snapshotFitTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var snapshotZoomTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var snapshotAngleTrigger by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(settings.aiAssistEnabled) {
         if (!settings.aiAssistEnabled) showAiAssistPanel = false
     }
@@ -126,6 +140,26 @@ fun Editor3DScreen(
     var showHardwareDrawer by remember { mutableStateOf(false) }
     var isFullScreen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showToolModifierSheet by remember { mutableStateOf(false) }
+    fun enterSnapshotSetup() {
+        wasFullScreenBeforeSnapshot = isFullScreen
+        isFullScreen = true
+        showToolModifierSheet = false
+        showMaterialLibraryDrawer = false
+        showHardwareDrawer = false
+        showWoodTexturePanel = false
+        showLightingPanel = false
+        showAiAssistPanel = false
+        showAssemblyGuide = false
+        isAssemblyAutoPlaying = false
+        isCapturingSnapshot = false
+        isSnapshotSetupMode = true
+        snapshotFitTrigger++
+    }
+    fun exitSnapshotSetup() {
+        isCapturingSnapshot = false
+        isSnapshotSetupMode = false
+        isFullScreen = wasFullScreenBeforeSnapshot
+    }
     var showJoinerySetupPopup by remember { mutableStateOf(false) }
     var showFullJointsWorkbench by remember { mutableStateOf(false) }
     var isolateMode by remember { mutableStateOf(com.bilal.woodworks.domain.calc.IsolateMode.OFF) }
@@ -285,7 +319,7 @@ fun Editor3DScreen(
                                 onArClick = if (isArSupported) {
                                     { showArEntrySheet = true }
                                 } else null,
-                                onSnapshotClick = { snapshotTrigger?.invoke() },
+                                onSnapshotClick = { enterSnapshotSetup() },
                                 onAssemblyClick = {
                                     val next = !showAssemblyGuide
                                     showAssemblyGuide = next
@@ -428,7 +462,7 @@ fun Editor3DScreen(
                                         onOpenArClick = if (isArSupported) {
                                             { showArEntrySheet = true }
                                         } else null,
-                                        onSnapshotClick = { snapshotTrigger?.invoke() },
+                                        onSnapshotClick = { enterSnapshotSetup() },
                                         isAssemblyOpen = showAssemblyGuide,
                                         onToggleAssembly = {
                                             val next = !showAssemblyGuide
@@ -488,7 +522,7 @@ fun Editor3DScreen(
                                         onOpenArClick = if (isArSupported) {
                                             { showArEntrySheet = true }
                                         } else null,
-                                        onSnapshotClick = { snapshotTrigger?.invoke() },
+                                        onSnapshotClick = { enterSnapshotSetup() },
                                         isAssemblyOpen = showAssemblyGuide,
                                         onToggleAssembly = {
                                             val next = !showAssemblyGuide
@@ -571,14 +605,14 @@ fun Editor3DScreen(
                         design = design,
                         engine = engine,
                         rates = ratesMap,
-                        selectedPartId = selectionSlice.selectedPartId,
-                        selectedPartIds = effectiveSelectedIds,
-                        selectedCompartmentId = selectionSlice.selectedCompartmentId,
+                        selectedPartId = if (isSnapshotSetupMode) null else selectionSlice.selectedPartId,
+                        selectedPartIds = if (isSnapshotSetupMode) emptySet() else effectiveSelectedIds,
+                        selectedCompartmentId = if (isSnapshotSetupMode) null else selectionSlice.selectedCompartmentId,
                         doorsOpen = viewerSlice.doorsOpen,
                         explodedFactor = viewerSlice.explodedFactor,
                         assemblyVisiblePartIds = assemblyVisibleIds,
                         assemblyHighlightPartIds = assemblyHighlightIds,
-                        showDimensions = viewerSlice.showDimensions,
+                        showDimensions = if (isSnapshotSetupMode) snapshotFrameConfig.showDimensions else viewerSlice.showDimensions,
                         showAllPartsDimensions = viewerSlice.showAllPartsDimensions,
                         cameraPreset = viewerSlice.cameraPreset,
                         unitSystem = designSlice.activeUnit,
@@ -606,29 +640,34 @@ fun Editor3DScreen(
                         },
                         onSnapshotReady = { trigger -> snapshotTrigger = trigger },
                         onBitmapCaptured = { bmp ->
+                            isCapturingSnapshot = false
+                            if (isSnapshotSetupMode) {
+                                isSnapshotSetupMode = false
+                                isFullScreen = wasFullScreenBeforeSnapshot
+                            }
                             pendingSnapshotBitmap = bmp
                         },
                         isFullScreen = isFullScreen,
                         onToggleFullScreen = { isFullScreen = !isFullScreen },
                         isWireframeMode = viewerSlice.isWireframeMode,
-                        isTransformGizmoMode = selectionSlice.isTransformGizmoMode,
-                        isEdgeEditMode = selectionSlice.isEdgeEditMode,
-                        isMovePartMode = selectionSlice.isMovePartMode,
-                        isRotatePartMode = selectionSlice.isRotatePartMode,
-                        isScalePartMode = selectionSlice.isScalePartMode,
+                        isTransformGizmoMode = if (isSnapshotSetupMode) false else selectionSlice.isTransformGizmoMode,
+                        isEdgeEditMode = if (isSnapshotSetupMode) false else selectionSlice.isEdgeEditMode,
+                        isMovePartMode = if (isSnapshotSetupMode) false else selectionSlice.isMovePartMode,
+                        isRotatePartMode = if (isSnapshotSetupMode) false else selectionSlice.isRotatePartMode,
+                        isScalePartMode = if (isSnapshotSetupMode) false else selectionSlice.isScalePartMode,
                         isPanMode = selectionSlice.isPanMode,
-                        isMultiSelectMode = selectionSlice.isMultiSelectMode,
+                        isMultiSelectMode = if (isSnapshotSetupMode) false else selectionSlice.isMultiSelectMode,
                         isAdditiveMarquee = isAdditiveMarquee,
-                        isTapeMeasureMode = selectionSlice.isTapeMeasureMode,
+                        isTapeMeasureMode = if (isSnapshotSetupMode) false else selectionSlice.isTapeMeasureMode,
                         tapeMeasureAnchorA = selectionSlice.tapeMeasureAnchorA,
                         tapeMeasureActive = selectionSlice.tapeMeasureActive,
                         pinnedTapeMeasurements = selectionSlice.pinnedTapeMeasurements,
                         onTapeMeasurePartTapped = { id, name, boundsMm, hitWorldMm ->
                             viewModel.recordTapeMeasureTap(id, name, boundsMm, hitWorldMm)
                         },
-                        showGrid = viewerSlice.viewerShowGrid,
+                        showGrid = if (isSnapshotSetupMode) snapshotFrameConfig.showFloorGrid else viewerSlice.viewerShowGrid,
                         gridSpacingMm = viewerSlice.viewerGridSpacingMm,
-                        showAxes = viewerSlice.viewerShowAxes,
+                        showAxes = if (isSnapshotSetupMode) snapshotFrameConfig.showFloorGrid else viewerSlice.viewerShowAxes,
                         viewportTheme = viewerSlice.viewerTheme,
                         lightingBrightness = viewerSlice.viewerLightingBrightness,
                         lightingPreset = viewerSlice.viewerLightingPreset,
@@ -687,8 +726,41 @@ fun Editor3DScreen(
                                 newDimsMm = FreeDesignEngine.BoundingBoxMm(nw, nh, nd)
                             )
                         },
+                        isSnapshotSetupMode = isSnapshotSetupMode,
+                        snapshotFrameConfig = snapshotFrameConfig,
+                        snapshotFitTrigger = snapshotFitTrigger,
+                        snapshotZoomTrigger = snapshotZoomTrigger,
+                        snapshotAnglePreset = snapshotActiveAngle,
+                        snapshotAngleTrigger = snapshotAngleTrigger,
                         modifier = viewportModifier
                     ) {
+                        if (isSnapshotSetupMode) {
+                            com.bilal.woodworks.ui.components.SnapshotSetupOverlay(
+                                config = snapshotFrameConfig,
+                                isCapturing = isCapturingSnapshot,
+                                activeAnglePreset = snapshotActiveAngle,
+                                onConfigChange = { snapshotFrameConfig = it },
+                                onFitFrame = {
+                                    snapshotFitTrigger++
+                                },
+                                onSelectAngle = { angle ->
+                                    snapshotActiveAngle = angle
+                                    snapshotAngleTrigger++
+                                },
+                                onFillChange = { newFill ->
+                                    snapshotFrameConfig = snapshotFrameConfig.copy(fillFraction = newFill)
+                                    snapshotZoomTrigger++
+                                },
+                                onCapture = {
+                                    if (!isCapturingSnapshot) {
+                                        isCapturingSnapshot = true
+                                        snapshotTrigger?.invoke()
+                                    }
+                                },
+                                onCancel = { exitSnapshotSetup() }
+                            )
+                            return@SceneView3DViewport
+                        }
                         if (isFullScreen) {
                         TopEmbeddedToolsTrayAndActions(
                             design = design,
@@ -757,7 +829,7 @@ fun Editor3DScreen(
                                 }
                             },
                             onZoomSelectedPart = { viewModel.requestZoomToSelectedPart() },
-                            onCaptureSnapshot = { snapshotTrigger?.invoke() },
+                            onCaptureSnapshot = { enterSnapshotSetup() },
                             onOpenArView = if (isArSupported) {
                                 { showArEntrySheet = true }
                             } else null,
@@ -904,12 +976,41 @@ fun Editor3DScreen(
                             }
                         }
 
-                        if (isFullScreen && !showToolModifierSheet && !selectionSlice.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
-                            SelectionModifierUpArrowPill(
-                                selectedCount = effectiveSelectedIds.size,
-                                partName = selectedPart?.name,
-                                onClick = { showToolModifierSheet = true }
+                        if (!showToolModifierSheet && !selectionSlice.isTapeMeasureMode && !showLightingPanel && !showWoodTexturePanel && !showAiAssistPanel && !showAssemblyGuide) {
+                            com.bilal.woodworks.ui.components.CameraPresetChipBar(
+                                activePreset = viewerSlice.cameraPreset,
+                                onSelectPreset = { preset -> viewModel.setCameraPreset(preset) },
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(start = 12.dp, bottom = 14.dp, end = 84.dp)
+                                    .testTag("editor_2d_view_btn")
                             )
+
+                            if (isFullScreen) {
+                                SelectionModifierUpArrowPill(
+                                    selectedCount = effectiveSelectedIds.size,
+                                    partName = selectedPart?.name,
+                                    onClick = { showToolModifierSheet = true },
+                                    modifier = Modifier
+                                        .widthIn(max = 152.dp)
+                                        .padding(bottom = 2.dp)
+                                )
+
+                                FloatingActionButton(
+                                    onClick = { showAddPartDialog = true },
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = 14.dp, bottom = 14.dp)
+                                        .testTag("editor_fullscreen_add_fab")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = stringResource(R.string.add_custom_part)
+                                    )
+                                }
+                            }
                         }
                         }
                     }
@@ -1079,6 +1180,10 @@ fun Editor3DScreen(
                             },
                             onShowMessage = { msg ->
                                 scope.launch { snackbarHostState.showSnackbar(msg) }
+                            },
+                            onRetake = {
+                                pendingSnapshotBitmap = null
+                                enterSnapshotSetup()
                             },
                             onDismiss = { pendingSnapshotBitmap = null }
                         )

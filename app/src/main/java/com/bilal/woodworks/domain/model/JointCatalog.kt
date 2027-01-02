@@ -480,7 +480,7 @@ object JointCatalog {
             minBoardThicknessMm = 8.0,
             minOverlapMm = 10.0,
             supportsTenonSwap = true,
-            isStructuralChool = true,
+            isStructuralChool = false,
             defaultDepthRatio = 0.33,
             maxDepthRatio = 0.50,
             minDepthMm = 2.0,
@@ -507,7 +507,7 @@ object JointCatalog {
             minBoardThicknessMm = 6.0,
             minOverlapMm = 12.0,
             supportsTenonSwap = true,
-            isStructuralChool = true,
+            isStructuralChool = false,
             defaultDepthRatio = 0.33,
             maxDepthRatio = 0.50,
             minDepthMm = 2.0,
@@ -534,7 +534,7 @@ object JointCatalog {
             minBoardThicknessMm = 8.0,
             minOverlapMm = 12.0,
             supportsTenonSwap = true,
-            isStructuralChool = true,
+            isStructuralChool = false,
             defaultDepthRatio = 0.33,
             maxDepthRatio = 0.50,
             minDepthMm = 2.0,
@@ -1361,13 +1361,26 @@ object JointCatalog {
             .firstOrNull { it.hardwareId == hardwareItemId || it.rateId == hardwareItemId }
             ?.defaultUnitRate
 
+    fun defaultSheetFastener(partA: WoodPart, partB: WoodPart): JointType {
+        val minT = minOf(partA.thicknessMm, partB.thicknessMm)
+        val involvesBack = partA.role == PartRole.BACK || partB.role == PartRole.BACK ||
+            partA.role == PartRole.DRAWER_BOTTOM || partB.role == PartRole.DRAWER_BOTTOM
+        val bothSheet = partA.materialCategory == MaterialCategory.SHEET &&
+            partB.materialCategory == MaterialCategory.SHEET
+        return when {
+            involvesBack || minT < 12.0 -> JointType.NAIL_AND_GLUE
+            bothSheet && minT >= 15.0 -> JointType.CONFIRMAT_SCREW
+            else -> JointType.SCREW_AND_GLUE
+        }
+    }
+
     fun isValidForMaterial(type: JointType, tenon: WoodPart, mortise: WoodPart): Boolean {
         val spec = specOf(type)
         val minT = minOf(tenon.thicknessMm, mortise.thicknessMm)
         if (minT < spec.minBoardThicknessMm * 0.75) return false
         if (spec.requiresSolidWood &&
-            tenon.materialCategory != MaterialCategory.SOLID_WOOD &&
-            mortise.materialCategory != MaterialCategory.SOLID_WOOD
+            (tenon.materialCategory != MaterialCategory.SOLID_WOOD ||
+                mortise.materialCategory != MaterialCategory.SOLID_WOOD)
         ) {
             return false
         }

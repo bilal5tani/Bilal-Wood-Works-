@@ -37,6 +37,7 @@ import com.bilal.woodworks.R
 import com.bilal.woodworks.data.local.db.MaterialRateEntity
 import com.bilal.woodworks.data.local.prefs.AppSettings
 import com.bilal.woodworks.domain.model.MaterialCategory
+import com.bilal.woodworks.ui.components.ExpressiveSingleDrumField
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.components.MaterialColorSelectorBlock
 import com.bilal.woodworks.ui.theme.LocalGlassStyle
@@ -349,12 +350,16 @@ fun RatesScreen(
                         )
                     }
                     if (rate.category != MaterialCategory.HARDWARE && rate.category != MaterialCategory.FINISHING) {
-                        OutlinedTextField(
-                            value = thickStr,
-                            onValueChange = { thickStr = it },
-                            label = { Text(stringResource(R.string.as_default_thickness_label)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
+                        ExpressiveSingleDrumField(
+                            label = stringResource(R.string.as_default_thickness_label),
+                            value = thickStr.toDoubleOrNull() ?: rate.defaultThicknessMm,
+                            minValue = 1.0,
+                            maxValue = 150.0,
+                            step = 0.5,
+                            unitSuffix = "mm",
+                            allowDecimal = true,
+                            onValueChange = { thickStr = if (it % 1.0 == 0.0) it.toInt().toString() else String.format(Locale.US, "%.1f", it) },
+                            testTag = "rates_edit_thickness_drum",
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -463,12 +468,16 @@ fun RatesScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = thickStr,
-                        onValueChange = { thickStr = it },
-                        label = { Text(stringResource(R.string.as_default_thickness_label)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
+                    ExpressiveSingleDrumField(
+                        label = stringResource(R.string.as_default_thickness_label),
+                        value = thickStr.toDoubleOrNull() ?: 25.4,
+                        minValue = 1.0,
+                        maxValue = 150.0,
+                        step = 0.5,
+                        unitSuffix = "mm",
+                        allowDecimal = true,
+                        onValueChange = { thickStr = if (it % 1.0 == 0.0) it.toInt().toString() else String.format(Locale.US, "%.1f", it) },
+                        testTag = "rates_add_thickness_drum",
                         modifier = Modifier.fillMaxWidth()
                     )
                     HorizontalDivider()

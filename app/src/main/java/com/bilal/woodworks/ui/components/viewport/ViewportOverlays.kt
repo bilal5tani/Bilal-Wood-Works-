@@ -93,6 +93,8 @@ internal fun ViewportCadDimensionsSection(
     activeGizmoMode: GizmoToolMode?,
     showDimensions: Boolean,
     showAllPartsDimensions: Boolean,
+    isOrtho2d: Boolean,
+    cameraViewDir: Float3,
     viewportSize: IntSize,
     projectedTick: Long,
     unitSystem: UnitSystem,
@@ -166,22 +168,46 @@ internal fun ViewportCadDimensionsSection(
             }
         }
     }
-    val partCallouts = remember(partBindings, effectiveSelectedIds, showAllPartsDimensions) {
-        if (!showAllPartsDimensions) emptyList()
+    val partCallouts = remember(partBindings, effectiveSelectedIds, showAllPartsDimensions, isOrtho2d) {
+        if (!isOrtho2d || !showAllPartsDimensions) emptyList()
         else partBindings.map { b ->
+            val hx = b.boxW * 0.5f
+            val hy = b.boxH * 0.5f
+            val hz = b.boxD * 0.5f
+            val corners = ArrayList<Float3>(8)
+            for (sySign in -1..1 step 2) {
+                val ly = (sySign * hy).toDouble()
+                for (szSign in -1..1 step 2) {
+                    val lz = (szSign * hz).toDouble()
+                    for (sxSign in -1..1 step 2) {
+                        val lx = (sxSign * hx).toDouble()
+                        val r = FreeDesignEngine.rotateVecByQuat(b.totalQuat, lx, ly, lz)
+                        corners.add(
+                            Float3(
+                                b.worldX + r.x.toFloat(),
+                                b.worldY + r.y.toFloat(),
+                                b.worldZ + r.z.toFloat()
+                            )
+                        )
+                    }
+                }
+            }
             CadPartCalloutItem(
                 part = b.part,
                 worldCenter = Float3(b.worldX, b.worldY, b.worldZ),
-                halfW = b.boxW * 0.5f,
-                halfH = b.boxH * 0.5f,
-                halfD = b.boxD * 0.5f,
-                isSelected = b.part.id in effectiveSelectedIds
+                halfW = hx,
+                halfH = hy,
+                halfD = hz,
+                isSelected = b.part.id in effectiveSelectedIds,
+                worldCorners = corners
             )
         }
     }
     CadExternalDimensionsOverlay(
         showDimensions = showDimensions,
         showAllPartsDimensions = showAllPartsDimensions,
+        isOrtho2d = isOrtho2d,
+        cameraViewDir = cameraViewDir,
         viewportSize = viewportSize,
         frameTick = projectedTick,
         dimBox = cadDimBox,

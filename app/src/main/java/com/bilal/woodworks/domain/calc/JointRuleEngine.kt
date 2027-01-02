@@ -161,14 +161,14 @@ object JointRuleEngine {
             )
         }
 
-        // Solid wood check for structural traditional joinery (e.g. Dovetails, Scarf, Wedged Tenon, Bowtie)
+        // Solid wood check for structural traditional joinery (e.g. Chool/Tenon, Dovetails, Scarf, Wedged Tenon, Bowtie)
         if (spec.requiresSolidWood &&
-            partA.materialCategory != MaterialCategory.SOLID_WOOD &&
-            partB.materialCategory != MaterialCategory.SOLID_WOOD
+            (partA.materialCategory != MaterialCategory.SOLID_WOOD ||
+                partB.materialCategory != MaterialCategory.SOLID_WOOD)
         ) {
             return JointValidityResult(
                 isValid = false,
-                reason = "${spec.displayLabel} requires at least one Solid Wood part (not sheet/glass only)."
+                reason = "${spec.displayLabel} is only for Solid Wood parts — use Nail, Screw, or Confirmat Screw for sheet boards."
             )
         }
 
@@ -788,77 +788,149 @@ object JointRuleEngine {
                     if (bothSolid) {
                         add(JointType.MORTISE_TENON)
                         if (showAdvanced) add(JointType.WEDGED_TENON)
+                        add(JointType.LOOSE_TENON)
                     }
-                    add(JointType.LOOSE_TENON)
-                    add(JointType.DOWEL)
-                    add(JointType.L_BRACKET)
                     add(JointType.SCREW_AND_GLUE)
+                    add(JointType.L_BRACKET)
+                    add(JointType.DOWEL)
+                    if (!bothSolid) add(JointType.CONFIRMAT_SCREW)
                 }
-                list to "Legs and aprons carry heavy racking loads — Chool-Saal (M&T) is strongest."
+                val reason = if (bothSolid) {
+                    "Legs and aprons carry heavy racking loads — Chool-Saal (M&T) is strongest."
+                } else {
+                    "Sheet/mixed frame joints hold cleanly with screws, glue, or L-brackets."
+                }
+                list to reason
             }
 
             // Door frame rail & stile
             PartRole.DOOR_RAIL in roles && PartRole.DOOR_STILE in roles -> {
                 val list = buildList {
-                    add(JointType.HAUNCHED_TENON)
-                    if (showAdvanced) add(JointType.STUB_TENON)
-                    add(JointType.MORTISE_TENON)
+                    if (bothSolid) {
+                        add(JointType.HAUNCHED_TENON)
+                        if (showAdvanced) add(JointType.STUB_TENON)
+                        add(JointType.MORTISE_TENON)
+                        add(JointType.BRIDLE)
+                    }
+                    add(JointType.SCREW_AND_GLUE)
                     add(JointType.DOWEL)
-                    add(JointType.BRIDLE)
+                    if (!bothSolid) add(JointType.NAIL_AND_GLUE)
                 }
-                list to "Door frames stay twist-free with a Haunched Tenon or Stub Tenon."
+                val reason = if (bothSolid) {
+                    "Door frames stay twist-free with a Haunched Tenon or Stub Tenon."
+                } else {
+                    "Sheet door panels use screws, glue, nails, or dowels instead of Chool-Saal."
+                }
+                list to reason
             }
 
             // Drawer corner
-            PartRole.DRAWER_FRONT in roles && PartRole.DRAWER_SIDE in roles ->
-                listOf(
-                    JointType.HALF_BLIND_DOVETAIL,
-                    JointType.FINGER_BOX,
-                    JointType.RABBET,
-                    JointType.POCKET_HOLE,
-                    JointType.NAIL_AND_GLUE
-                ) to "Drawer fronts resist pulling forces best with Half-Blind Dovetail or Finger Box."
+            PartRole.DRAWER_FRONT in roles && PartRole.DRAWER_SIDE in roles -> {
+                if (bothSolid) {
+                    listOf(
+                        JointType.HALF_BLIND_DOVETAIL,
+                        JointType.FINGER_BOX,
+                        JointType.RABBET,
+                        JointType.POCKET_HOLE,
+                        JointType.NAIL_AND_GLUE
+                    ) to "Drawer fronts resist pulling forces best with Half-Blind Dovetail or Finger Box."
+                } else {
+                    listOf(
+                        JointType.CONFIRMAT_SCREW,
+                        JointType.NAIL_AND_GLUE,
+                        JointType.SCREW_AND_GLUE,
+                        JointType.POCKET_HOLE
+                    ) to "Sheet drawer boxes assemble fast and strong with screws or nails + glue."
+                }
+            }
 
             // Shelf or divider into side panel
             (PartRole.SHELF in roles || PartRole.PARTITION in roles) && PartRole.SIDE in roles -> {
-                val list = buildList {
-                    if (showAdvanced && bothSolid) add(JointType.SLIDING_DOVETAIL)
-                    add(JointType.DADO_HOUSING)
-                    add(JointType.DOWEL)
-                    add(JointType.CONFIRMAT_SCREW)
-                    add(JointType.L_BRACKET)
+                val anySheet = partA.materialCategory == MaterialCategory.SHEET ||
+                    partB.materialCategory == MaterialCategory.SHEET
+                if (anySheet) {
+                    val minT = minOf(partA.thicknessMm, partB.thicknessMm)
+                    val list = if (minT < 12.0) {
+                        listOf(
+                            JointType.NAIL_AND_GLUE,
+                            JointType.SCREW_AND_GLUE,
+                            JointType.L_BRACKET,
+                            JointType.DADO_HOUSING
+                        )
+                    } else {
+                        listOf(
+                            JointType.CONFIRMAT_SCREW,
+                            JointType.SCREW_AND_GLUE,
+                            JointType.NAIL_AND_GLUE,
+                            JointType.CAM_LOCK,
+                            JointType.DOWEL
+                        )
+                    }
+                    list to "Sheet shelves and partitions fasten best with Confirmat screws, wood screws, or nails + glue."
+                } else {
+                    val list = buildList {
+                        if (showAdvanced && bothSolid) add(JointType.SLIDING_DOVETAIL)
+                        add(JointType.DADO_HOUSING)
+                        add(JointType.DOWEL)
+                        add(JointType.CONFIRMAT_SCREW)
+                        add(JointType.L_BRACKET)
+                    }
+                    list to "Fixed shelves carry downward weight cleanly inside a 1/3-depth Dado."
                 }
-                list to "Fixed shelves carry downward weight cleanly inside a 1/3-depth Dado."
             }
 
             // Back panel into side/top/bottom
-            PartRole.BACK in roles ->
-                listOf(JointType.RABBET, JointType.GROOVE, JointType.NAIL_AND_GLUE) to
-                    "Cabinet backs recess cleanly in a Rabbet or nail flush with glue."
+            PartRole.BACK in roles -> {
+                val anySheet = partA.materialCategory == MaterialCategory.SHEET ||
+                    partB.materialCategory == MaterialCategory.SHEET
+                if (anySheet) {
+                    listOf(JointType.NAIL_AND_GLUE, JointType.SCREW_AND_GLUE, JointType.RABBET) to
+                        "Back sheet fastens quickly and cleanly with finish nails + glue (or screws)."
+                } else {
+                    listOf(JointType.RABBET, JointType.GROOVE, JointType.NAIL_AND_GLUE) to
+                        "Cabinet backs recess cleanly in a Rabbet or nail flush with glue."
+                }
+            }
 
             // Carcass corner (MDF / plywood / wardrobe box)
-            bothSheet && (PartRole.SIDE in roles || PartRole.TOP in roles || PartRole.BOTTOM in roles) ->
-                listOf(
-                    JointType.CONFIRMAT_SCREW,
-                    JointType.CAM_LOCK,
-                    JointType.DADO_HOUSING,
-                    JointType.POCKET_HOLE,
-                    JointType.SCREW_AND_GLUE
-                ) to "MDF/plywood carcass corners hold tightest with Confirmat screws or Cam-Lock (KD)."
+            bothSheet && (PartRole.SIDE in roles || PartRole.TOP in roles || PartRole.BOTTOM in roles) -> {
+                val minT = minOf(partA.thicknessMm, partB.thicknessMm)
+                if (minT < 12.0) {
+                    listOf(
+                        JointType.NAIL_AND_GLUE,
+                        JointType.SCREW_AND_GLUE,
+                        JointType.L_BRACKET
+                    ) to "Thin sheet panels join cleanly with nails + glue or screws."
+                } else {
+                    listOf(
+                        JointType.CONFIRMAT_SCREW,
+                        JointType.SCREW_AND_GLUE,
+                        JointType.CAM_LOCK,
+                        JointType.POCKET_HOLE,
+                        JointType.NAIL_AND_GLUE
+                    ) to "MDF/plywood carcass corners hold tightest with Confirmat screws, wood screws, or nails + glue."
+                }
+            }
 
             // Picture frame / mitered corner
-            contactKind == JointContactKind.CORNER_MITER ->
-                listOf(JointType.SPLINE_MITER, JointType.MITER, JointType.HALF_LAP, JointType.BRIDLE) to
-                    "Mitered corners gain major strength from a hardwood spline key."
+            contactKind == JointContactKind.CORNER_MITER -> {
+                val list = buildList {
+                    add(JointType.SPLINE_MITER)
+                    add(JointType.MITER)
+                    add(JointType.HALF_LAP)
+                    if (bothSolid) add(JointType.BRIDLE) else add(JointType.NAIL_AND_GLUE)
+                }
+                list to "Mitered corners gain major strength from a hardwood spline key."
+            }
 
-            // Default solid frame vs general joinery
+            // Default solid frame vs sheet/mixed joinery
             bothSolid ->
                 listOf(JointType.MORTISE_TENON, JointType.HALF_LAP, JointType.DOWEL, JointType.SCREW_AND_GLUE) to
                     "Solid wood frame pair favors traditional Mortise & Tenon or Half-Lap."
 
             else ->
-                listOf(JointType.SCREW_AND_GLUE, JointType.DOWEL, JointType.L_BRACKET, JointType.BUTT) to
-                    "Practical versatile joinery with fast assembly and solid hold."
+                listOf(JointType.SCREW_AND_GLUE, JointType.NAIL_AND_GLUE, JointType.CONFIRMAT_SCREW, JointType.DOWEL, JointType.L_BRACKET) to
+                    "Sheet and mixed joints use screws, nails + glue, or brackets instead of Chool-Saal."
         }
 
         val validCandidates = candidates.filter { candidate ->

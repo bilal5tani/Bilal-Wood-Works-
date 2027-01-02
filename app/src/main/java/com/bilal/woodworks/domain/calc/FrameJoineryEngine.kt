@@ -1126,7 +1126,13 @@ object FrameJoineryEngine {
         if (pA != pB) {
             val (tenon, mortise) = if (pA < pB) aRaw to bRaw else bRaw to aRaw
             if (!isValidStructuralPair(tenon.part, mortise.part)) return null
-            val reason = "${tenon.part.name} gets the Chool (lower structural priority than ${mortise.part.name})"
+            val bothSolid = tenon.part.materialCategory == MaterialCategory.SOLID_WOOD &&
+                mortise.part.materialCategory == MaterialCategory.SOLID_WOOD
+            val reason = if (bothSolid) {
+                "${tenon.part.name} gets the Chool (lower structural priority than ${mortise.part.name})"
+            } else {
+                "${tenon.part.name} fastens into ${mortise.part.name} with nails/screws (sheet board)"
+            }
             return AutoDecision(tenon, mortise, reason)
         }
 
@@ -1247,7 +1253,9 @@ object FrameJoineryEngine {
     }
 
     /**
-     * Resolves the joint type with strict validity checks (no blind DADO_HOUSING fallback).
+     * Resolves the joint type with strict material rules:
+     * - Solid Wood ↔ Solid Wood → Mortise & Tenon (Chool-Saal) when thick enough.
+     * - Sheet ↔ Sheet or Sheet ↔ Solid Wood → Nails / Confirmat / Wood Screws (never Chool-Saal!).
      */
     private fun resolveJointType(
         tenon: WoodPart,
@@ -1255,26 +1263,25 @@ object FrameJoineryEngine {
         forceAllowAnyRole: Boolean,
         requestedType: JointType?
     ): JointType? {
-        if (requestedType != null) {
-            return if (requestedType == JointType.BUTT) null else requestedType
-        }
         val bothSolidWood = tenon.materialCategory == MaterialCategory.SOLID_WOOD &&
             mortise.materialCategory == MaterialCategory.SOLID_WOOD
-        val anySolidWood = tenon.materialCategory == MaterialCategory.SOLID_WOOD ||
-            mortise.materialCategory == MaterialCategory.SOLID_WOOD
-        val sheetLike = tenon.materialCategory == MaterialCategory.SHEET &&
+        val involvesSheet = tenon.materialCategory == MaterialCategory.SHEET ||
             mortise.materialCategory == MaterialCategory.SHEET
         val minT = minOf(tenon.thicknessMm, mortise.thicknessMm)
 
-        return when {
-            bothSolidWood || (anySolidWood &&
-                tenon.role !in setOf(PartRole.TOP, PartRole.BOTTOM, PartRole.SHELF, PartRole.PLINTH) &&
-                (forceAllowAnyRole || mortise.role != PartRole.APRON_RAIL)) -> {
-                if (minT >= 10.0) JointType.MORTISE_TENON else null
+        if (requestedType != null) {
+            if (requestedType == JointType.BUTT) return null
+            // Never place Chool/Tenon/Dovetail joints on sheet panels
+            if (involvesSheet && requestedType.spec.requiresSolidWood) {
+                return if (minT >= 4.0) JointCatalog.defaultSheetFastener(tenon, mortise) else null
             }
-            (sheetLike || (tenon.role in setOf(PartRole.SHELF, PartRole.TOP, PartRole.BOTTOM, PartRole.PLINTH, PartRole.PARTITION) &&
-                mortise.materialCategory in setOf(MaterialCategory.SHEET, MaterialCategory.SOLID_WOOD))) &&
-                minT >= 4.0 -> JointType.DADO_HOUSING
+            return requestedType
+        }
+
+        return when {
+            bothSolidWood -> if (minT >= 10.0) JointType.MORTISE_TENON else null
+            involvesSheet && minT >= 4.0 -> JointCatalog.defaultSheetFastener(tenon, mortise)
+            forceAllowAnyRole && minT >= 10.0 -> JointType.SCREW_AND_GLUE
             else -> null
         }
     }

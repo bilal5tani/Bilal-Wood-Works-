@@ -646,7 +646,8 @@
     <string name="scroll_tray_down">Scroll tools down</string>
     <string name="dim_step_increase">Increase %1$s</string>
     <string name="dim_step_decrease">Decrease %1$s</string>
-    <string name="dim_scrub_hint">Type, tap arrows, or drag up/down</string>
+    <string name="dim_scrub_hint">Scroll wheel or tap center to type</string>
+    <string name="dim_quick_type_cd">Type exact value</string>
 
     <!-- Smart Guides & Bounding Box Item Resizer -->
     <string name="tool_resizer">Item Resizer</string>
@@ -891,6 +892,8 @@
     <string name="wood_teak">Teak</string>
     <string name="wood_maple">Maple</string>
     <string name="wood_mahogany">Mahogany</string>
+    <string name="cam_preset_front">Front</string>
+    <string name="cam_preset_back">Back</string>
     <string name="cam_preset_top">Top</string>
     <string name="cam_preset_bottom">Bottom</string>
     <string name="cam_preset_left">Left</string>
@@ -1120,6 +1123,8 @@
     <string name="joint_tolerance_title">Joint Contact Tolerance</string>
     <string name="joint_tolerance_subtitle">Max gap between parts treated as touching (default 4 mm)</string>
     <string name="joint_tolerance_value">%.1f mm</string>
+    <string name="fastener_spec_section_title">Nail &amp; Screw Fastener Specs</string>
+    <string name="sheet_joint_note">Sheet boards use nails, screws, or confirmat screws instead of mortise &amp; tenon (chool/saal).</string>
 
     <!-- AR Customer Preview (Part A) -->
     <string name="ar_view_in_ar">View in AR</string>
@@ -1335,6 +1340,29 @@
     <string name="workspace_menu_actions_label">Actions</string>
     <string name="tray_show_main_tools">Tools</string>
     <string name="tray_hide_main_tools">Hide tools</string>
+    <string name="tray_toggle_tools_cd">Show or hide tools rail</string>
+    <string name="tray_toggle_subtray_cd">Show or hide sub-tray</string>
+    <string name="tool_cat_navigate">Navigate</string>
+    <string name="tool_cat_transform">Transform</string>
+    <string name="tool_cat_view">View</string>
+    <string name="tool_cat_inspect">Inspect</string>
+    <string name="tool_desc_orbit">Rotate camera freely around the 3D design</string>
+    <string name="tool_desc_pan">Slide camera sideways or up and down</string>
+    <string name="tool_desc_multi_select">Select multiple parts together for bulk edits</string>
+    <string name="tool_desc_zoom_part">Focus camera tightly on the selected part</string>
+    <string name="tool_desc_gizmo">Move, rotate, or scale parts with 3D handles</string>
+    <string name="tool_desc_resizer">Stretch part edges directly to exact sizes</string>
+    <string name="tool_desc_tape_measure">Measure distance between any two points</string>
+    <string name="tool_desc_smart_guides">Snap parts cleanly with live alignment guides</string>
+    <string name="tool_desc_wireframe">Switch between solid view and edge wireframe</string>
+    <string name="tool_desc_doors">Open or close doors and drawers to inspect inside</string>
+    <string name="tool_desc_grid">Show or hide the floor measurement grid</string>
+    <string name="tool_desc_dimensions">Show or hide live dimension labels on parts</string>
+    <string name="tool_desc_exploded">Separate parts outward to inspect construction</string>
+    <string name="tool_desc_isolate">Focus only on selected part and connected pieces</string>
+    <string name="tool_desc_hardware">Browse hinges, handles, screws, and joinery</string>
+    <string name="tool_desc_snapshot">Frame and capture a high-quality preview image</string>
+    <string name="tool_desc_ar">Place real-size furniture inside your room</string>
     <string name="tray_show_sub_tools">Sub tools</string>
     <string name="tray_hide_sub_tools">Hide sub tools</string>
     <!-- Client Render Studio (Offline Studio + AI Room Render) -->
@@ -1373,4 +1401,19 @@
     <string name="render_action_save">Save</string>
     <string name="render_action_share_client">Share with Client</string>
     <string name="action_retry">Retry</string>
+
+    <!-- Snapshot Setup & Frame Fitting Flow -->
+    <string name="snapshot_setup_title">Snapshot Setup</string>
+    <string name="snapshot_setup_hint">Orbit or pinch to adjust • Product fits inside frame</string>
+    <string name="snapshot_setup_fit_frame">Fit Frame</string>
+    <string name="snapshot_setup_angle_hero">3/4</string>
+    <string name="snapshot_setup_angle_iso">Iso</string>
+    <string name="snapshot_setup_zoom_label">Frame Fill</string>
+    <string name="snapshot_setup_guide_thirds">Thirds</string>
+    <string name="snapshot_setup_guide_grid">Grid</string>
+    <string name="snapshot_setup_guide_dims">Dims</string>
+    <string name="snapshot_setup_capture_btn">Capture</string>
+    <string name="snapshot_setup_reframe_btn">Reframe</string>
+    <string name="snapshot_setup_center_cd">Center and fit product in frame</string>
+    <string name="snapshot_setup_capturing">Capturing…</string>
 </resources>

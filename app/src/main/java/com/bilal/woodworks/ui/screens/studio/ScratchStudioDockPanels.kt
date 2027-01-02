@@ -33,6 +33,7 @@ import com.bilal.woodworks.domain.model.*
 import com.bilal.woodworks.domain.units.UnitConverter
 import com.bilal.woodworks.domain.units.UnitSystem
 import com.bilal.woodworks.ui.components.EdgeBandingSelectorCard
+import com.bilal.woodworks.ui.components.ExpressiveSingleDrumField
 import com.bilal.woodworks.ui.components.GrainDirectionToggleCard
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.components.MaterialColorSelectorBlock
@@ -523,12 +524,16 @@ fun StudioArrayBuilderCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
-                    value = gapText,
-                    onValueChange = { gapText = it },
-                    label = { Text("${stringResource(R.string.array_gap)} (mm)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                ExpressiveSingleDrumField(
+                    label = stringResource(R.string.array_gap),
+                    value = (gapText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0),
+                    minValue = 0.0,
+                    maxValue = 1000.0,
+                    step = 5.0,
+                    unitSuffix = "mm",
+                    onValueChange = { gapText = it.roundToInt().toString() },
+                    compact = true,
+                    testTag = "studio_array_gap_drum",
                     modifier = Modifier.weight(1f)
                 )
                 Button(

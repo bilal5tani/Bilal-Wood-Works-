@@ -34,10 +34,28 @@ object JointFilterLogic {
         JointType.HALF_LAP,
         JointType.THROUGH_DOVETAIL,
         JointType.DADO_HOUSING,
+        JointType.CONFIRMAT_SCREW,
+        JointType.SCREW_AND_GLUE,
+        JointType.NAIL_AND_GLUE,
         JointType.DOWEL,
         JointType.BISCUIT,
         JointType.POCKET_HOLE,
         JointType.CAM_LOCK
+    )
+
+    /** Quick-pick joint templates for sheet boards (MDF/ply/particle/melamine) — no chool/tenon/dovetail. */
+    val sheetQuickPresetChoices: List<JointType?> = listOf(
+        null,
+        JointType.CONFIRMAT_SCREW,
+        JointType.SCREW_AND_GLUE,
+        JointType.NAIL_AND_GLUE,
+        JointType.CAM_LOCK,
+        JointType.DOWEL,
+        JointType.BISCUIT,
+        JointType.POCKET_HOLE,
+        JointType.DADO_HOUSING,
+        JointType.RABBET,
+        JointType.L_BRACKET
     )
 
     fun filterJointTypes(

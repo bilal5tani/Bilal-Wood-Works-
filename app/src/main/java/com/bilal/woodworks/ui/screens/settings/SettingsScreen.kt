@@ -109,6 +109,7 @@ import com.bilal.woodworks.domain.model.JointCatalog
 import com.bilal.woodworks.domain.model.JointType
 import com.bilal.woodworks.domain.model.MaterialCategory
 import com.bilal.woodworks.domain.units.UnitSystem
+import com.bilal.woodworks.ui.components.ExpressiveSingleDrumField
 import com.bilal.woodworks.ui.components.MaterialColorCatalog
 import com.bilal.woodworks.ui.components.MaterialColorSelectorBlock
 import com.bilal.woodworks.ui.screens.settings.viewer.PickerBottomSheet
@@ -1730,38 +1731,55 @@ fun SettingsScreen(
                                 verticalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)
                             ) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)) {
-                                    OutlinedTextField(
-                                        value = maxDoor,
-                                        onValueChange = { maxDoor = it },
-                                        label = { Text(stringResource(R.string.max_door_width_label) + " (mm)") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        singleLine = true,
+                                    ExpressiveSingleDrumField(
+                                        label = stringResource(R.string.max_door_width_label),
+                                        value = maxDoor.toDoubleOrNull() ?: rule.maxDoorWidthMm,
+                                        minValue = 200.0,
+                                        maxValue = 1500.0,
+                                        step = 10.0,
+                                        unitSuffix = "mm",
+                                        onValueChange = { maxDoor = formatSettingDecimal(it) },
+                                        compact = true,
+                                        testTag = "settings_rule_max_door",
                                         modifier = Modifier.weight(1f)
                                     )
-                                    OutlinedTextField(
-                                        value = maxShelf,
-                                        onValueChange = { maxShelf = it },
-                                        label = { Text(stringResource(R.string.max_shelf_span_label) + " (mm)") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        singleLine = true,
+                                    ExpressiveSingleDrumField(
+                                        label = stringResource(R.string.max_shelf_span_label),
+                                        value = maxShelf.toDoubleOrNull() ?: rule.maxShelfSpanMm,
+                                        minValue = 200.0,
+                                        maxValue = 2400.0,
+                                        step = 10.0,
+                                        unitSuffix = "mm",
+                                        onValueChange = { maxShelf = formatSettingDecimal(it) },
+                                        compact = true,
+                                        testTag = "settings_rule_max_shelf",
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(ViewerSettingsDimens.grid)) {
-                                    OutlinedTextField(
-                                        value = kerf,
-                                        onValueChange = { kerf = it },
-                                        label = { Text(stringResource(R.string.saw_kerf_label) + " (mm)") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        singleLine = true,
+                                    ExpressiveSingleDrumField(
+                                        label = stringResource(R.string.saw_kerf_label),
+                                        value = kerf.toDoubleOrNull() ?: rule.sawKerfMm,
+                                        minValue = 0.0,
+                                        maxValue = 12.0,
+                                        step = 0.5,
+                                        unitSuffix = "mm",
+                                        onValueChange = { kerf = formatSettingDecimal(it) },
+                                        allowDecimal = true,
+                                        compact = true,
+                                        testTag = "settings_rule_kerf",
                                         modifier = Modifier.weight(1f)
                                     )
-                                    OutlinedTextField(
-                                        value = trim,
-                                        onValueChange = { trim = it },
-                                        label = { Text(stringResource(R.string.edge_trim_label) + " (mm)") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        singleLine = true,
+                                    ExpressiveSingleDrumField(
+                                        label = stringResource(R.string.edge_trim_label),
+                                        value = trim.toDoubleOrNull() ?: rule.edgeTrimMm,
+                                        minValue = 0.0,
+                                        maxValue = 50.0,
+                                        step = 1.0,
+                                        unitSuffix = "mm",
+                                        onValueChange = { trim = formatSettingDecimal(it) },
+                                        compact = true,
+                                        testTag = "settings_rule_trim",
                                         modifier = Modifier.weight(1f)
                                     )
                                 }

@@ -642,30 +642,55 @@ data class DesignModel(
     fun migrateLegacyJoinery(): DesignModel {
         val hasLegacyPartMap = partJointOverrides.isNotEmpty()
         val hasLegacyTemplates = choolJointAssignments.any { it.template != null }
-        if (!hasLegacyPartMap && !hasLegacyTemplates) return this
-
-        val migratedParts = if (hasLegacyPartMap) {
-            parts.map { part ->
-                val legacy = partJointOverrides[part.id]
-                if (legacy != null && part.jointType == JointType.BUTT) part.copy(jointType = legacy) else part
-            }
-        } else {
-            parts
+        val hasSheetChoolPart = parts.any {
+            it.materialCategory == MaterialCategory.SHEET && it.jointType.spec.requiresSolidWood
         }
-        val migratedSpec = if (hasLegacyPartMap && spec is ProductSpec.CustomSpec) {
-            spec.copy(
-                customParts = spec.customParts.map { part ->
-                    val legacy = partJointOverrides[part.id]
-                    if (legacy != null && part.jointType == JointType.BUTT) part.copy(jointType = legacy) else part
+        val partById = parts.associateBy { it.id }
+        val hasSheetChoolAssignment = choolJointAssignments.any { a ->
+            val j = a.resolvedJointType
+            val pA = partById[a.tenonPartId]
+            val pB = partById[a.mortisePartId]
+            j != null && j.spec.requiresSolidWood &&
+                (pA?.materialCategory == MaterialCategory.SHEET || pB?.materialCategory == MaterialCategory.SHEET)
+        }
+        if (!hasLegacyPartMap && !hasLegacyTemplates && !hasSheetChoolPart && !hasSheetChoolAssignment) return this
+
+        fun sanitizePartJoint(part: WoodPart): WoodPart {
+            val legacy = if (hasLegacyPartMap) partJointOverrides[part.id] else null
+            val candidate = if (legacy != null && part.jointType == JointType.BUTT) legacy else part.jointType
+            val sanitized = if (part.materialCategory == MaterialCategory.SHEET && candidate.spec.requiresSolidWood) {
+                if (part.role == PartRole.BACK || part.role == PartRole.DRAWER_BOTTOM || part.thicknessMm < 12.0) {
+                    JointType.NAIL_AND_GLUE
+                } else {
+                    JointType.CONFIRMAT_SCREW
                 }
-            )
+            } else {
+                candidate
+            }
+            return if (sanitized != part.jointType) part.copy(jointType = sanitized) else part
+        }
+
+        val migratedParts = parts.map(::sanitizePartJoint)
+        val migratedSpec = if (spec is ProductSpec.CustomSpec) {
+            spec.copy(customParts = spec.customParts.map(::sanitizePartJoint))
         } else {
             spec
         }
+        val migratedPartById = migratedParts.associateBy { it.id }
         val migratedAssignments = choolJointAssignments.map { assignment ->
-            if (assignment.template != null) {
+            val resolved = assignment.resolvedJointType
+            val pA = migratedPartById[assignment.tenonPartId]
+            val pB = migratedPartById[assignment.mortisePartId]
+            val replacement = if (resolved != null && resolved.spec.requiresSolidWood && pA != null && pB != null &&
+                (pA.materialCategory == MaterialCategory.SHEET || pB.materialCategory == MaterialCategory.SHEET)
+            ) {
+                JointCatalog.defaultSheetFastener(pA, pB)
+            } else {
+                resolved
+            }
+            if (assignment.template != null || replacement != assignment.jointType) {
                 assignment.copy(
-                    jointType = assignment.resolvedJointType,
+                    jointType = replacement,
                     template = null
                 )
             } else {
@@ -707,7 +732,8 @@ data class ShopRuleSuggestion(
     val targetId: String,
     val targetLabel: String,
     val actualMm: Double,
-    val limitMm: Double
+    val limitMm: Double,
+    val dimensionLabel: String? = null
 )
 
 sealed class ResizeOutcome {
